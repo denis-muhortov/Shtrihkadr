@@ -1,0 +1,117 @@
+<Window
+    x:Class="Shtrihkadr.HelpWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Shtrihkadr"
+    Title="Справка">
+    <Grid x:Name="Root" Background="{ThemeResource SkWindowBaseBrush}">
+        <Grid.Resources>
+            <Style x:Key="HelpHeading" TargetType="TextBlock" BasedOn="{StaticResource SkTextStrong}">
+                <Setter Property="FontSize" Value="16"/>
+                <Setter Property="Margin" Value="0,12,0,2"/>
+            </Style>
+        </Grid.Resources>
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      IsTabStop="True" AutomationProperties.AutomationId="HelpContent" AutomationProperties.Name="Справка">
+            <StackPanel Padding="28,24,28,28" Spacing="8">
+                <Image x:Name="Logo" Width="222" Height="48" HorizontalAlignment="Left" AutomationProperties.Name="Штрихкадр"/>
+                <TextBlock Style="{StaticResource SkTitle}" Text="Запишите экран. Выделите главное."
+                           AutomationProperties.HeadingLevel="Level1"/>
+
+                <TextBlock Style="{StaticResource HelpHeading}" Text="Как пользоваться" AutomationProperties.HeadingLevel="Level2"/>
+                <Grid ColumnSpacing="12" RowSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <local:SkIcon Glyph="record" VerticalAlignment="Top"/>
+                    <TextBlock Grid.Column="1" Style="{StaticResource SkText}"
+                               Text="Выберите источник и нажмите «Запись». Пауза и «Стоп» остаются на той же панели."/>
+                    <local:SkIcon Grid.Row="1" Glyph="microphone" VerticalAlignment="Top"/>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource SkText}"
+                               Text="Звук компьютера и микрофон включаются отдельно. Щелчок правой кнопкой по значку открывает выбор устройства."/>
+                    <local:SkIcon Grid.Row="2" Glyph="screenshot" VerticalAlignment="Top"/>
+                    <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource SkText}"
+                               Text="Камера во время записи снимает текущий кадр, в ожидании выделяет новую область. Стрелка рядом открывает остальные режимы."/>
+                    <local:SkIcon Grid.Row="3" Glyph="pen" VerticalAlignment="Top"/>
+                    <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource SkText}"
+                               Text="Перо открывает палитру рисования. Esc возвращает обычное управление."/>
+                    <local:SkIcon Grid.Row="4" Glyph="shield" VerticalAlignment="Top"/>
+                    <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource SkText}"
+                               Text="Щит закрывает участок плашкой. Обведите поле, проверьте предпросмотр и нажмите «Применить»."/>
+                    <local:SkIcon Grid.Row="5" Glyph="history" VerticalAlignment="Top"/>
+                    <TextBlock Grid.Row="5" Grid.Column="1" Style="{StaticResource SkText}"
+                               Text="Двадцать последних файлов открываются из меню пунктом «Последние файлы»."/>
+                </Grid>
+
+                <TextBlock Style="{StaticResource HelpHeading}" Text="Сочетания клавиш" AutomationProperties.HeadingLevel="Level2"/>
+                <Grid x:Name="Keys" ColumnSpacing="16" RowSpacing="6" AutomationProperties.AutomationId="HelpHotkeys">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                </Grid>
+                <TextBlock Style="{StaticResource SkCaption}"
+                           Text="Esc отменяет текущий шаг. F6 на панели переводит к сообщениям рядом с ней."/>
+                <Button x:Name="EditKeys" AutomationProperties.AutomationId="HelpEditHotkeys" Style="{StaticResource SkTextButton}"
+                        AutomationProperties.Name="Изменить сочетания" ToolTipService.ToolTip="Открыть настройки клавиш">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <local:SkIcon Glyph="hotkey"/>
+                        <TextBlock Text="Изменить сочетания" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <TextBlock Style="{StaticResource HelpHeading}" Text="Важно знать" AutomationProperties.HeadingLevel="Level2"/>
+                <Grid ColumnSpacing="12" RowSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <local:SkIcon Glyph="mask" VerticalAlignment="Top"/>
+                    <TextBlock Grid.Column="1" Style="{StaticResource SkText}"
+                               Text="Плашка надёжнее размытия и мозаики: за ними детали могут остаться различимыми. Маска держится за место в кадре и не следует за строкой при прокрутке."/>
+                    <local:SkIcon Grid.Row="1" Glyph="speaker" VerticalAlignment="Top"/>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource SkText}"
+                               Text="Звук компьютера включает все программы: музыку, звонки и уведомления."/>
+                    <local:SkIcon Grid.Row="2" Glyph="warning" VerticalAlignment="Top"/>
+                    <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource SkText}"
+                               Text="Защищённые окна, экран блокировки и запросы контроля учётных записей (UAC) не записываются."/>
+                    <local:SkIcon Grid.Row="3" Glyph="folder" VerticalAlignment="Top"/>
+                    <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource SkText}"
+                               Text="Всё хранится только на этом компьютере. Нет аккаунта и телеметрии."/>
+                </Grid>
+
+                <TextBlock Style="{StaticResource HelpHeading}" Text="О программе" AutomationProperties.HeadingLevel="Level2"/>
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <Image x:Name="Mark" Width="64" Height="64" AutomationProperties.AccessibilityView="Raw"/>
+                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Style="{StaticResource SkTextStrong}" Text="Штрихкадр"/>
+                        <TextBlock x:Name="Version" AutomationProperties.AutomationId="HelpVersion" Style="{StaticResource SkCaption}"/>
+                        <TextBlock Style="{StaticResource SkCaption}" Text="Запись экрана и снимки с разметкой"/>
+                    </StackPanel>
+                </StackPanel>
+                <Button x:Name="Diagnostics" AutomationProperties.AutomationId="HelpDiagnostics" Style="{StaticResource SkTextButton}"
+                        AutomationProperties.Name="Диагностика" ToolTipService.ToolTip="Открыть отчёт в настройках">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <local:SkIcon Glyph="info"/>
+                        <TextBlock Text="Диагностика" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

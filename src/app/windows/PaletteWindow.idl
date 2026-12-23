@@ -1,0 +1,9 @@
+namespace Shtrihkadr
+{
+    // Инструменты рисования у панели.
+    [default_interface]
+    runtimeclass PaletteWindow : Microsoft.UI.Xaml.Window
+    {
+        PaletteWindow();
+    }
+}

@@ -1,0 +1,9 @@
+namespace Shtrihkadr
+{
+    // Проверка и разметка снимка до сохранения.
+    [default_interface]
+    runtimeclass ShotEditorWindow : Microsoft.UI.Xaml.Window
+    {
+        ShotEditorWindow();
+    }
+}

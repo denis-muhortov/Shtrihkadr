@@ -5,38 +5,155 @@
     xmlns:local="using:Shtrihkadr"
     Title="Штрихкадр">
     <Grid x:Name="Root" Padding="12">
-        <Border x:Name="Card" Height="{StaticResource SkPanelHeight}" CornerRadius="{StaticResource SkPanelRadius}"
+        <Border x:Name="Card" MinHeight="{StaticResource SkPanelHeight}" CornerRadius="{StaticResource SkPanelRadius}"
                 Background="{ThemeResource SkSurfaceBrush}" BorderBrush="{ThemeResource SkSurfaceStrokeBrush}" BorderThickness="1">
-            <StackPanel x:Name="ReadyRow" Orientation="Horizontal" Spacing="4" Margin="10,0" VerticalAlignment="Center">
-                <Grid x:Name="Grip" Width="24" Height="36" Background="Transparent">
+            <StackPanel x:Name="Row" Orientation="Horizontal" Margin="6,0" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Button x:Name="Grip" AutomationProperties.AutomationId="Grip" Style="{StaticResource SkIconButton}" Padding="0">
                     <local:SkIcon Glyph="grip" Size="20" Foreground="{ThemeResource SkGripBrush}"/>
-                </Grid>
-                <Button x:Name="SourceButton" AutomationProperties.AutomationId="Source" Style="{StaticResource SkSourceButton}">
+                </Button>
+
+                <Button x:Name="SourceButton" Style="{StaticResource SkSourceButton}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <local:SkIcon Glyph="monitor"/>
-                        <TextBlock Text="Экран 1" VerticalAlignment="Center"/>
+                        <local:SkIcon x:Name="SourceIcon" Glyph="monitor"/>
+                        <TextBlock x:Name="SourceTitle" MaxWidth="160" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                   VerticalAlignment="Center"/>
                         <local:SkIcon Glyph="chevron-down" Size="16"/>
                     </StackPanel>
                 </Button>
-                <Border Style="{StaticResource SkDivider}"/>
-                <Button x:Name="MicrophoneButton" AutomationProperties.AutomationId="Microphone" Style="{StaticResource SkIconButton}">
-                    <local:SkIcon Glyph="microphone-off"/>
-                </Button>
-                <Button x:Name="SpeakerButton" AutomationProperties.AutomationId="Speaker" Style="{StaticResource SkIconButton}">
-                    <local:SkIcon Glyph="speaker"/>
-                </Button>
-                <Button x:Name="RecordButton" AutomationProperties.AutomationId="Record" Style="{StaticResource SkRecordButton}">
+
+                <StackPanel x:Name="CountGroup" Orientation="Horizontal" Spacing="8" Margin="4,0,8,0" Visibility="Collapsed">
+                    <local:SkIcon Glyph="countdown" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="CountDigit" Style="{StaticResource SkTimer}" FontSize="28" MinWidth="20"
+                               TextAlignment="Center" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="CountName" Style="{StaticResource SkText}" MaxWidth="140" TextWrapping="NoWrap"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel x:Name="LiveGroup" Orientation="Horizontal" Spacing="8" Margin="4,0,8,0" Visibility="Collapsed">
+                    <Ellipse Width="12" Height="12" Fill="{ThemeResource SkLiveDotBrush}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TimerText" AutomationProperties.AutomationId="Timer" Style="{StaticResource SkTimer}"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <Border x:Name="PauseGroup" Background="{ThemeResource SkPauseBackBrush}" CornerRadius="{StaticResource SkButtonRadius}"
+                        Padding="8,6" Margin="0,0,4,0" VerticalAlignment="Center" Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <local:SkIcon Glyph="record"/>
-                        <TextBlock Text="Запись" VerticalAlignment="Center"/>
+                        <local:SkIcon Glyph="pause" Foreground="{ThemeResource SkPauseForeBrush}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="PauseLabel" Style="{StaticResource SkTextStrong}" MaxWidth="160" TextWrapping="NoWrap"
+                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource SkPauseForeBrush}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="PauseTimer" AutomationProperties.AutomationId="PauseTimer" Style="{StaticResource SkTimer}"
+                                   Foreground="{ThemeResource SkPauseForeBrush}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel x:Name="AttentionGroup" Orientation="Horizontal" Spacing="8" Margin="4,4,8,4" Visibility="Collapsed">
+                    <local:SkIcon Glyph="warning" Foreground="{ThemeResource SkPauseForeBrush}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="AttentionText" AutomationProperties.AutomationId="Attention" Style="{StaticResource SkTextStrong}"
+                               MaxWidth="200" MaxLines="3" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel x:Name="SavingGroup" Spacing="4" Margin="8,0,12,0" VerticalAlignment="Center" Visibility="Collapsed">
+                    <TextBlock Text="Сохраняем…" Style="{StaticResource SkTextStrong}"/>
+                    <ProgressBar x:Name="SavingBar" AutomationProperties.AutomationId="Saving" Width="160" Maximum="100"/>
+                </StackPanel>
+
+                <Button x:Name="SkipButton" Style="{StaticResource SkAccentButton}" Visibility="Collapsed">
+                    <TextBlock Text="Начать сразу"/>
+                </Button>
+                <Button x:Name="RestartButton" Style="{StaticResource SkIconButton}" Visibility="Collapsed">
+                    <local:SkIcon Glyph="restart"/>
+                </Button>
+                <Button x:Name="CancelButton" Style="{StaticResource SkTextButton}" Visibility="Collapsed">
+                    <TextBlock Text="Отмена"/>
+                </Button>
+                <Button x:Name="PrimaryButton" AutomationProperties.AutomationId="AttentionAction" Style="{StaticResource SkAccentButton}"
+                        Margin="0,0,4,0" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <local:SkIcon x:Name="PrimaryIcon" Glyph="resume"/>
+                        <TextBlock x:Name="PrimaryText" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
-                <Border Style="{StaticResource SkDivider}"/>
-                <Button x:Name="CameraButton" AutomationProperties.AutomationId="Camera" Style="{StaticResource SkIconButton}">
+                <Button x:Name="PauseButton" Style="{StaticResource SkIconButton}" Background="{ThemeResource SkControlBrush}"
+                        MinWidth="40" Margin="0,0,4,0" Visibility="Collapsed">
+                    <local:SkIcon Glyph="pause"/>
+                </Button>
+                <Button x:Name="ResumeButton" Style="{StaticResource SkAccentButton}" Padding="12,8" Margin="0,0,4,0" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <local:SkIcon Glyph="resume"/>
+                        <TextBlock x:Name="ResumeText" Text="Продолжить" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="StopButton" Style="{StaticResource SkRecordButton}" Padding="10,8" MinWidth="40" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <local:SkIcon Glyph="stop"/>
+                        <TextBlock x:Name="StopText" Text="Сохранить уже снятое" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    </StackPanel>
+                </Button>
+
+                <Border x:Name="DividerA" Style="{StaticResource SkDivider}"/>
+
+                <Button x:Name="MicButton" Style="{StaticResource SkIconButton}" Padding="8,5">
+                    <Grid Width="20" Height="26">
+                        <local:SkIcon x:Name="MicIcon" Glyph="microphone-off" VerticalAlignment="Top"/>
+                        <local:SkIcon x:Name="MicWarn" Glyph="warning" Size="11" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                      Margin="0,-4,-6,0" Foreground="{ThemeResource SkDangerBrush}" Visibility="Collapsed"/>
+                        <Grid x:Name="MicMeter" Height="3" VerticalAlignment="Bottom" CornerRadius="1.5"
+                              Background="{ThemeResource SkMeterBackBrush}" Visibility="Collapsed">
+                            <Border x:Name="MicLevel" Width="0" HorizontalAlignment="Left" Background="{ThemeResource SkMeterFillBrush}"/>
+                        </Grid>
+                    </Grid>
+                </Button>
+                <Button x:Name="SpeakerButton" Style="{StaticResource SkIconButton}" Padding="8,5">
+                    <Grid Width="20" Height="26">
+                        <local:SkIcon x:Name="SpeakerIcon" Glyph="speaker-off" VerticalAlignment="Top"/>
+                        <local:SkIcon x:Name="SpeakerWarn" Glyph="warning" Size="11" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                      Margin="0,-4,-6,0" Foreground="{ThemeResource SkDangerBrush}" Visibility="Collapsed"/>
+                        <Grid x:Name="SpeakerMeter" Height="3" VerticalAlignment="Bottom" CornerRadius="1.5"
+                              Background="{ThemeResource SkMeterBackBrush}" Visibility="Collapsed">
+                            <Border x:Name="SpeakerLevel" Width="0" HorizontalAlignment="Left" Background="{ThemeResource SkMeterFillBrush}"/>
+                        </Grid>
+                    </Grid>
+                </Button>
+
+                <Button x:Name="RecordButton" Style="{StaticResource SkRecordButton}" Margin="4,0,0,0">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <local:SkIcon Glyph="record"/>
+                        <TextBlock x:Name="RecordText" Text="Запись" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <Border x:Name="DividerB" Style="{StaticResource SkDivider}"/>
+
+                <ToggleButton x:Name="PenButton" Style="{StaticResource SkIconToggle}" Visibility="Collapsed">
+                    <Grid>
+                        <local:SkIcon Glyph="pen"/>
+                    </Grid>
+                </ToggleButton>
+                <Button x:Name="ShieldButton" Style="{StaticResource SkIconButton}" Visibility="Collapsed">
+                    <Grid Width="20" Height="20">
+                        <local:SkIcon Glyph="shield"/>
+                        <Border x:Name="ShieldBadge" MinWidth="14" Height="14" CornerRadius="7" Padding="3,0" Margin="0,-6,-8,0"
+                                HorizontalAlignment="Right" VerticalAlignment="Top" Background="{ThemeResource SkAccentBrush}"
+                                Visibility="Collapsed">
+                            <TextBlock x:Name="ShieldCount" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" Foreground="{ThemeResource SkAccentForeBrush}"/>
+                        </Border>
+                    </Grid>
+                </Button>
+
+                <Border x:Name="DividerC" Style="{StaticResource SkDivider}"/>
+
+                <Button x:Name="CameraButton" Style="{StaticResource SkIconButton}">
                     <local:SkIcon Glyph="screenshot"/>
                 </Button>
-                <Button x:Name="MoreButton" AutomationProperties.AutomationId="More" Style="{StaticResource SkIconButton}">
+                <Button x:Name="CameraMenuButton" Style="{StaticResource SkIconButton}" Padding="0">
+                    <local:SkIcon Glyph="chevron-down" Size="16"/>
+                </Button>
+                <Button x:Name="MoreButton" Style="{StaticResource SkIconButton}">
                     <local:SkIcon Glyph="more"/>
+                </Button>
+                <Button x:Name="ExpandButton" Style="{StaticResource SkIconButton}" Visibility="Collapsed">
+                    <local:SkIcon Glyph="expand"/>
                 </Button>
             </StackPanel>
         </Border>

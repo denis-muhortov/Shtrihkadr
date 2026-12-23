@@ -72,10 +72,6 @@ void AppCore::selectSource(const CaptureTarget& target) {
     }
     const bool changed = !state_.source || !(state_.source->target == target);
     state_.source = view;
-    if (target.kind == TargetKind::Region) {
-        const auto monitor = findMonitor(target.monitorDevice);
-        if (monitor) lastVideoRegion_ = LastRegion{target.monitorDevice, target.region, monitor->bounds.size()};
-    }
     if (changed) {
         setDrawing(false);
         masks_ = {};  // маски закреплены за местом в прежнем кадре

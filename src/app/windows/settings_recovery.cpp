@@ -1,0 +1,96 @@
+#include "pch.h"
+#include "settings_recovery.h"
+
+#include "../../core/base/text.h"
+#include "../model/messages.h"
+#include "../shell/dialogs.h"
+#include "help_common.h"
+
+namespace sk::prefs {
+namespace {
+
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+
+// Пока контроллер собирает ролик, повторное нажатие дало бы второй файл.
+void lock(StackPanel const& buttons) {
+    for (const auto& child : buttons.Children()) child.as<Button>().IsEnabled(false);
+}
+
+}  // namespace
+
+void RecoveryList::build(Form& form, HWND window, const FrameworkElement& root) {
+    window_ = window;
+    root_ = root;
+    form.heading(L"Незавершённые записи");
+    empty_ = form.note(L"Проверяем…");
+    list_ = column(12);
+    form.add(list_);
+    auto refresh = action(Icon::Refresh, L"Обновить", L"SettingsRecoveryRefresh", [weak = weak_from_this()] {
+        if (const auto self = weak.lock()) self->reload();
+    });
+    ui::describeElement(refresh, L"Обновить список незавершённых записей");
+    refresh.HorizontalAlignment(HorizontalAlignment::Left);
+    form.add(refresh);
+}
+
+void RecoveryList::reload() {
+    const int generation = ++generation_;
+    app().unfinished([weak = weak_from_this(), generation](std::vector<UnfinishedSession> found) {
+        const auto self = weak.lock();
+        if (self && generation == self->generation_) self->show(std::move(found));
+    });
+}
+
+void RecoveryList::show(std::vector<UnfinishedSession> sessions) {
+    std::erase_if(sessions, [](const UnfinishedSession& s) { return s.manifest.segments.empty(); });
+    list_.Children().Clear();
+    empty_.Text(sessions.empty() ? L"Незавершённых записей нет." : L"Готовые фрагменты сохранились.");
+    int number = 0;
+    for (const auto& session : sessions) append(session, number++);
+}
+
+void RecoveryList::append(const UnfinishedSession& session, int number) {
+    auto block = column(6);
+    const std::wstring name = toWide(session.manifest.outputName);
+    block.Children().Append(ui::text(name));
+    block.Children().Append(ui::text(
+        durationText(session.manifest.duration()) + L" · " + bytesText(session.bytes), L"SkCaption"));
+
+    auto buttons = line(8);
+    const std::wstring suffix = std::to_wstring(number);
+    const auto weak = weak_from_this();
+    auto restore = action(Icon::Restore, L"Восстановить", L"SettingsRecoveryRestore" + suffix, [session, buttons] {
+        lock(buttons);
+        app().retryRecovery(session, {});  // пустой путь — папка, где лежат фрагменты
+    });
+    auto elsewhere = action(Icon::Folder, L"Выбрать папку", L"SettingsRecoveryFolder" + suffix,
+                            [weak, session, buttons] {
+                                const auto self = weak.lock();
+                                if (!self) return;
+                                const auto chosen = pickFolder(self->window_, app().folder(MediaKind::Video));
+                                if (!chosen) return;
+                                lock(buttons);
+                                app().retryRecovery(session, *chosen);
+                            });
+    auto remove = action(Icon::Trash, L"Удалить", L"SettingsRecoveryDelete" + suffix,
+                         [weak, session, buttons, name] {
+                             const auto self = weak.lock();
+                             if (!self) return;
+                             help::confirm(self->root_, L"Удалить незавершённую запись?",
+                                           name + L"\nФрагменты попадут в корзину.", L"Удалить", [session, buttons] {
+                                               lock(buttons);
+                                               app().discardRecovery(session);
+                                           });
+                         });
+    ui::describeElement(restore, L"Восстановить " + name);
+    ui::describeElement(elsewhere, L"Выбрать папку и восстановить " + name);
+    ui::describeElement(remove, L"Удалить " + name);
+    buttons.Children().Append(restore);
+    buttons.Children().Append(elsewhere);
+    buttons.Children().Append(remove);
+    block.Children().Append(buttons);
+    list_.Children().Append(block);
+}
+
+}  // namespace sk::prefs

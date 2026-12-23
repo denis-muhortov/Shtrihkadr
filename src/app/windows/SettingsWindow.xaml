@@ -1,0 +1,50 @@
+<Window
+    x:Class="Shtrihkadr.SettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Shtrihkadr"
+    Title="Настройки">
+    <Grid x:Name="Root" Background="{ThemeResource SkWindowBaseBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="NavColumn" Width="232"/>
+            <ColumnDefinition x:Name="ContentColumn" Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <Border x:Name="NavPane" Background="{ThemeResource SkSurfaceBrush}" BorderBrush="{ThemeResource SkDividerBrush}"
+                BorderThickness="0,0,1,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Padding="12" Spacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,6,12,12">
+                        <Image x:Name="BrandMark" Width="16" Height="16" VerticalAlignment="Center"
+                               AutomationProperties.AccessibilityView="Raw"/>
+                        <TextBlock Style="{StaticResource SkTextStrong}" Text="Настройки"/>
+                    </StackPanel>
+                    <StackPanel x:Name="NavList" Spacing="4" XYFocusKeyboardNavigation="Enabled"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <Grid x:Name="ContentPane" Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid Padding="24,16,24,8" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="BackButton" AutomationProperties.AutomationId="SettingsBack" Style="{StaticResource SkIconButton}"
+                        Visibility="Collapsed">
+                    <local:SkIcon Glyph="back"/>
+                </Button>
+                <TextBlock x:Name="SectionTitle" Grid.Column="1" AutomationProperties.AutomationId="SettingsTitle"
+                           AutomationProperties.HeadingLevel="Level1" Style="{StaticResource SkTitle}" VerticalAlignment="Center"/>
+            </Grid>
+            <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <Grid x:Name="SectionHost" Padding="24,0,24,24" MaxWidth="720"/>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>

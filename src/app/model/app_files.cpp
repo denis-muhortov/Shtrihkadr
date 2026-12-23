@@ -257,6 +257,7 @@ void AppCore::recover(std::vector<UnfinishedSession> sessions, std::filesystem::
             post([this, result] {
                 // Восстановление могло закончиться уже во время новой записи: её состояние не трогаем.
                 windows_->closeCard("recovery");
+                notify(AppChange::History);  // перечень незавершённых изменился, даже если история выключена
                 if (result->error) {
                     showUnsaved(*result);
                     return;

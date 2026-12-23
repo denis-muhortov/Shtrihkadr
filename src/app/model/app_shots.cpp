@@ -135,7 +135,12 @@ void AppCore::shotRegion() {
                 return;
             }
             std::optional<AppWindows::RegionChoice> last;
-            if (lastShotRegion_) last = AppWindows::RegionChoice{lastShotRegion_->device, lastShotRegion_->region};
+            for (const auto& one : *frozen) {  // при другом разрешении прежняя рамка указывает не туда
+                if (lastShotRegion_ && one.monitor.device == lastShotRegion_->device &&
+                    one.monitor.bounds.size() == lastShotRegion_->monitor) {
+                    last = AppWindows::RegionChoice{lastShotRegion_->device, lastShotRegion_->region};
+                }
+            }
             windows_->pickRegion(*frozen, last, [this, frozen](std::optional<AppWindows::RegionChoice> choice) {
                 endService();
                 if (!choice) return;
@@ -201,7 +206,10 @@ void AppCore::openShotEditor(PendingShot shot) {
 void AppCore::saveShot(Image image, std::function<void(bool)> done) {
     const auto shared = std::make_shared<const Image>(std::move(image));
     const Action again = [this, shared, done] { saveShot(*shared, done); };
-    if (cloudNotice(MediaKind::Shot, again)) return;
+    if (cloudNotice(MediaKind::Shot, again)) {
+        if (done) done(false);  // сохранение продолжится из сообщения и тогда вызовет done(true)
+        return;
+    }
     const auto target = folder(MediaKind::Shot);
     const bool copy = settings_.shots.copyToClipboard;
     const HWND window = owner();

@@ -1,0 +1,9 @@
+namespace Shtrihkadr
+{
+    // Выбор источника: экран, окно или область. Тот же список служит для отдельного снимка.
+    [default_interface]
+    runtimeclass SourcePickerWindow : Microsoft.UI.Xaml.Window
+    {
+        SourcePickerWindow();
+    }
+}

@@ -169,7 +169,7 @@ private:
     bool lowDiskShown_ = false;
     struct LastRegion { std::wstring device; RectI region; SizeI monitor; };
     std::optional<LastRegion> lastShotRegion_;
-    std::optional<LastRegion> lastVideoRegion_;
+    unsigned maskRequest_ = 0;   // номер последнего открытия «Скрыть участок»
     RecordingFlag recordingFlag_;
 
     std::unique_ptr<Recorder> recorder_;

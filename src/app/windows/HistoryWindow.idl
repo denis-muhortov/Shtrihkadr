@@ -1,0 +1,9 @@
+namespace Shtrihkadr
+{
+    // Последние двадцать результатов: фильтры и карточки с действиями.
+    [default_interface]
+    runtimeclass HistoryWindow : Microsoft.UI.Xaml.Window
+    {
+        HistoryWindow();
+    }
+}

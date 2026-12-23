@@ -1,19 +1,31 @@
 #pragma once
 #include "PanelWindow.g.h"
 
-#include <memory>
+#include <string>
 
 #include "../controls/SkIcon.h"
-#include "../shell/floating_window.h"
+#include "../model/app_controller.h"
 
 namespace winrt::Shtrihkadr::implementation {
 
+// Ряды панели. Положение окна и подписка на состояние — в panel_view.cpp.
 struct PanelWindow : PanelWindowT<PanelWindow> {
     PanelWindow() = default;
-    void showInitial();
+
+    void wire(HWND owner);              // команды и меню, один раз
+    bool apply(sk::AppChange change);   // true — ширина ряда могла измениться
+    void arrange(int overflow);         // 0 — всё на месте, 1 — без пера и щита, 2 — ещё и без камеры
+    void focusMain();
 
 private:
-    std::unique_ptr<sk::FloatingWindow> host_;
+    void applyState();
+    void applyLive();
+    void applyAudio(sk::AudioFlow flow);
+    void applyAttention();
+    void applyMeter(sk::AudioFlow flow);
+
+    int overflow_ = 0;
+    std::wstring liveSize_;  // длины таймера и отсчёта: от них зависит ширина
 };
 
 }  // namespace winrt::Shtrihkadr::implementation

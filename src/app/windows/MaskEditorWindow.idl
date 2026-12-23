@@ -1,0 +1,9 @@
+namespace Shtrihkadr
+{
+    // «Скрыть участок»: маски ролика поверх кадра источника.
+    [default_interface]
+    runtimeclass MaskEditorWindow : Microsoft.UI.Xaml.Window
+    {
+        MaskEditorWindow();
+    }
+}

@@ -1,0 +1,9 @@
+namespace Shtrihkadr
+{
+    // Настройки: восемь разделов с навигацией слева, в узком окне — списком.
+    [default_interface]
+    runtimeclass SettingsWindow : Microsoft.UI.Xaml.Window
+    {
+        SettingsWindow();
+    }
+}

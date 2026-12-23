@@ -1,0 +1,9 @@
+namespace Shtrihkadr
+{
+    // Справка: основные действия, сочетания, границы программы и сведения о ней.
+    [default_interface]
+    runtimeclass HelpWindow : Microsoft.UI.Xaml.Window
+    {
+        HelpWindow();
+    }
+}

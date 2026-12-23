@@ -1,0 +1,9 @@
+namespace Shtrihkadr
+{
+    // Стопка сообщений рядом с панелью.
+    [default_interface]
+    runtimeclass CardStackWindow : Microsoft.UI.Xaml.Window
+    {
+        CardStackWindow();
+    }
+}

@@ -1,0 +1,89 @@
+<Window
+    x:Class="Shtrihkadr.PaletteWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Shtrihkadr"
+    Title="Штрихкадр · Палитра">
+    <Grid x:Name="Root" Padding="12">
+        <Border x:Name="Card" CornerRadius="{StaticResource SkCardRadius}" Background="{ThemeResource SkSurfaceBrush}"
+                BorderBrush="{ThemeResource SkSurfaceStrokeBrush}" BorderThickness="1" Padding="6">
+            <StackPanel x:Name="Row" Orientation="Horizontal" HorizontalAlignment="Left">
+                <StackPanel x:Name="Tools" Orientation="Horizontal" Spacing="2">
+                    <ToggleButton x:Name="PenTool" Style="{StaticResource SkIconToggle}">
+                        <local:SkIcon Glyph="pen"/>
+                    </ToggleButton>
+                    <ToggleButton x:Name="MarkerTool" Style="{StaticResource SkIconToggle}">
+                        <local:SkIcon Glyph="marker"/>
+                    </ToggleButton>
+                    <ToggleButton x:Name="ArrowTool" Style="{StaticResource SkIconToggle}">
+                        <local:SkIcon Glyph="arrow"/>
+                    </ToggleButton>
+                    <ToggleButton x:Name="LineTool" Style="{StaticResource SkIconToggle}">
+                        <local:SkIcon Glyph="line"/>
+                    </ToggleButton>
+                    <ToggleButton x:Name="RectangleTool" Style="{StaticResource SkIconToggle}">
+                        <local:SkIcon Glyph="rectangle"/>
+                    </ToggleButton>
+                    <ToggleButton x:Name="EllipseTool" Style="{StaticResource SkIconToggle}">
+                        <local:SkIcon Glyph="ellipse"/>
+                    </ToggleButton>
+                    <ToggleButton x:Name="ShapesButton" Style="{StaticResource SkIconToggle}" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <local:SkIcon x:Name="ShapesIcon" Glyph="arrow"/>
+                            <local:SkIcon Glyph="chevron-down" Size="12" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton x:Name="TextTool" Style="{StaticResource SkIconToggle}">
+                        <local:SkIcon Glyph="text"/>
+                    </ToggleButton>
+                    <ToggleButton x:Name="SelectTool" Style="{StaticResource SkIconToggle}">
+                        <local:SkIcon Glyph="select"/>
+                    </ToggleButton>
+                    <ToggleButton x:Name="EraserTool" Style="{StaticResource SkIconToggle}">
+                        <local:SkIcon Glyph="eraser"/>
+                    </ToggleButton>
+                    <Button x:Name="CursorTool" Style="{StaticResource SkIconButton}">
+                        <local:SkIcon Glyph="cursor"/>
+                    </Button>
+                </StackPanel>
+
+                <Border x:Name="ToolsDivider" Style="{StaticResource SkDivider}"/>
+
+                <StackPanel x:Name="Options" Orientation="Horizontal" Spacing="2">
+                    <Button x:Name="ColorButton" Style="{StaticResource SkIconButton}">
+                        <Ellipse x:Name="ColorDot" Width="22" Height="22" StrokeThickness="2"
+                                 Stroke="{ThemeResource SkTextBrush}"/>
+                    </Button>
+                    <Button x:Name="WidthButton" Style="{StaticResource SkIconButton}">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Rectangle x:Name="WidthSample" Width="22" Height="4" RadiusX="2" RadiusY="2"
+                                       Fill="{ThemeResource SkTextBrush}" VerticalAlignment="Center"/>
+                            <local:SkIcon Glyph="chevron-down" Size="14" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <ToggleButton x:Name="FillToggle" Style="{StaticResource SkIconToggle}" Visibility="Collapsed">
+                        <local:SkIcon Glyph="fill"/>
+                    </ToggleButton>
+                    <Button x:Name="SizeButton" Style="{StaticResource SkIconButton}" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock x:Name="SizeText" VerticalAlignment="Center"/>
+                            <local:SkIcon Glyph="chevron-down" Size="14" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Border Style="{StaticResource SkDivider}"/>
+
+                    <Button x:Name="UndoButton" Style="{StaticResource SkIconButton}">
+                        <local:SkIcon Glyph="undo"/>
+                    </Button>
+                    <Button x:Name="RedoButton" Style="{StaticResource SkIconButton}">
+                        <local:SkIcon Glyph="redo"/>
+                    </Button>
+                    <Button x:Name="ClearButton" Style="{StaticResource SkIconButton}">
+                        <local:SkIcon Glyph="clear"/>
+                    </Button>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

@@ -1,0 +1,173 @@
+<Window
+    x:Class="Shtrihkadr.SourcePickerWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Shtrihkadr"
+    Title="Штрихкадр · Источник">
+    <Grid x:Name="Root" Padding="12">
+        <Grid.Resources>
+            <!-- Сегмент вкладки: выбранный виден по подложке и черте, а не только по цвету. -->
+            <Style x:Key="SkSegment" TargetType="RadioButton">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="{ThemeResource SkTextBrush}"/>
+                <Setter Property="FontFamily" Value="Segoe UI"/>
+                <Setter Property="FontSize" Value="14"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="MinWidth" Value="36"/>
+                <Setter Property="MinHeight" Value="36"/>
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter Property="UseSystemFocusVisuals" Value="True"/>
+                <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource SkAccentBrush}"/>
+                <Setter Property="FocusVisualPrimaryThickness" Value="2"/>
+                <Setter Property="FocusVisualSecondaryThickness" Value="0"/>
+                <Setter Property="FocusVisualMargin" Value="0"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Grid x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="10">
+                                <Border x:Name="Selection" Background="{ThemeResource SkTabSelectedBrush}" CornerRadius="10" Opacity="0"/>
+                                <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
+                                <Border x:Name="Mark" Width="24" Height="2" Margin="0,0,0,2" VerticalAlignment="Bottom"
+                                        Background="{TemplateBinding Foreground}" Opacity="0"/>
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal"/>
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="{ThemeResource SkHoverBrush}"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Root.Background" Value="{ThemeResource SkPressedBrush}"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                    <VisualStateGroup x:Name="CheckStates">
+                                        <VisualState x:Name="Checked">
+                                            <VisualState.Setters>
+                                                <Setter Target="Selection.Opacity" Value="1"/>
+                                                <Setter Target="Mark.Opacity" Value="1"/>
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Unchecked"/>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </Grid.Resources>
+
+        <Border x:Name="Card" Width="400" HorizontalAlignment="Left" VerticalAlignment="Top" Padding="10"
+                CornerRadius="{StaticResource SkCardRadius}" Background="{ThemeResource SkSurfaceBrush}"
+                BorderBrush="{ThemeResource SkSurfaceStrokeBrush}" BorderThickness="1">
+            <StackPanel Spacing="8">
+                <Grid x:Name="Header" Visibility="Collapsed">
+                    <TextBlock x:Name="HeaderTitle" Style="{StaticResource SkTextStrong}" VerticalAlignment="Center" Margin="4,0,44,0"/>
+                    <Button x:Name="CloseButton" Style="{StaticResource SkIconButton}" HorizontalAlignment="Right">
+                        <local:SkIcon Glyph="close"/>
+                    </Button>
+                </Grid>
+
+                <Border x:Name="Tabs" Background="{ThemeResource SkTabTrackBrush}" CornerRadius="{StaticResource SkButtonRadius}" Padding="2">
+                    <Grid ColumnSpacing="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <RadioButton x:Name="ScreenTab" Style="{StaticResource SkSegment}" GroupName="SkSourceTabs">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <local:SkIcon Glyph="monitor"/>
+                                <TextBlock Text="Экран" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="WindowTab" Grid.Column="1" Style="{StaticResource SkSegment}" GroupName="SkSourceTabs">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <local:SkIcon Glyph="window"/>
+                                <TextBlock Text="Окно" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="RegionTab" Grid.Column="2" Style="{StaticResource SkSegment}" GroupName="SkSourceTabs">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <local:SkIcon Glyph="region"/>
+                                <TextBlock Text="Область" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </RadioButton>
+                    </Grid>
+                </Border>
+
+                <Grid x:Name="SearchRow" ColumnSpacing="8" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <local:SkIcon Glyph="search" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                    <TextBox x:Name="SearchBox" Grid.Column="1" PlaceholderText="Программа или название окна" MinHeight="36"
+                             VerticalContentAlignment="Center"/>
+                    <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource SkIconButton}">
+                        <local:SkIcon Glyph="refresh"/>
+                    </Button>
+                </Grid>
+
+                <ScrollViewer x:Name="Scroller" MaxHeight="360" HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="List" Spacing="4" Padding="2" TabFocusNavigation="Once"/>
+                </ScrollViewer>
+                <TextBlock x:Name="EmptyText" AutomationProperties.AutomationId="SourceEmpty" Style="{StaticResource SkCaption}"
+                           Margin="4,0" Visibility="Collapsed"/>
+                <TextBlock x:Name="WindowHint" Style="{StaticResource SkCaption}" Margin="4,0" Visibility="Collapsed"
+                           Text="Диалоги и меню могут быть отдельными окнами. Чтобы показать всё вместе, выберите область."/>
+
+                <Button x:Name="IdentifyButton" Style="{StaticResource SkTextButton}" HorizontalAlignment="Left" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <local:SkIcon Glyph="identify"/>
+                        <TextBlock Text="Определить" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <StackPanel x:Name="RegionPanel" Spacing="8" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource SkText}" Margin="4,0"
+                               Text="Неподвижная часть одного экрана. Всё, что окажется внутри рамки, попадёт в кадр."/>
+                    <Button x:Name="PickRegionButton" Style="{StaticResource SkAccentButton}" HorizontalAlignment="Stretch">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <local:SkIcon Glyph="region"/>
+                            <TextBlock Text="Выделить область" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="LastRegionButton" Style="{StaticResource SkTextButton}" HorizontalAlignment="Stretch" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <local:SkIcon Glyph="last-region"/>
+                            <TextBlock Text="Последняя область" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="LastRegionSize" Style="{StaticResource SkCaption}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <Border x:Name="Footer" Padding="4,8,0,0" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource SkDividerBrush}">
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="SummaryTitle" AutomationProperties.AutomationId="SourceSummary"
+                                   Style="{StaticResource SkTextStrong}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="SummaryDetails" Style="{StaticResource SkCaption}"/>
+                        <TextBlock x:Name="SummaryOutput" AutomationProperties.AutomationId="SourceOutput" Style="{StaticResource SkCaption}"/>
+                        <Grid Margin="0,4,0,0">
+                            <Button x:Name="MaskButton" Style="{StaticResource SkTextButton}" HorizontalAlignment="Left">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <local:SkIcon Glyph="shield"/>
+                                    <TextBlock Text="Скрыть участок…" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="DoneButton" Style="{StaticResource SkAccentButton}" HorizontalAlignment="Right">
+                                <TextBlock Text="Готово"/>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

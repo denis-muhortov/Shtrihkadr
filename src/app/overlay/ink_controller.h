@@ -30,7 +30,7 @@ public:
     virtual void setWidth(int logical) = 0;         // 2, 4 или 8
     virtual void setFilled(bool filled) = 0;
     virtual void setFontSize(int logical) = 0;
-    virtual InkStyle style() const = 0;
+    virtual InkStyle style() const = 0;             // толщина и шрифт логические, до учёта масштаба экрана
 
     virtual void undo() = 0;
     virtual void redo() = 0;

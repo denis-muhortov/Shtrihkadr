@@ -56,9 +56,16 @@ void AppCore::editMasks() {
 void AppCore::openMaskEditor(Image frame, GeometryKey geometry) {
     beginService();
     const MaskSet current = active() ? recorder_->masks() : masks_;
-    windows_->editVideoMasks(std::move(frame), geometry, current, [this](std::optional<MaskSet> masks) {
+    // Повторный вызов завершает прежнее окно отменой: она не должна снять запрет, поставленный новым.
+    const unsigned request = ++maskRequest_;
+    const auto target = state_.source ? state_.source->target : CaptureTarget{};
+    windows_->editVideoMasks(std::move(frame), geometry, current,
+                             [this, request, target](std::optional<MaskSet> masks) {
         endService();
-        if (masks) applyMasks(*masks);
+        if (request != maskRequest_) return;
+        // Маски размечены на кадре прежнего источника: к новому они не относятся.
+        const bool sameSource = state_.source && state_.source->target == target;
+        if (masks && sameSource) applyMasks(*masks);
         else if (active()) recorder_->cancelMaskEdit();
     });
 }
