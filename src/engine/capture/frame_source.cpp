@@ -1,6 +1,7 @@
 // Фасад непрерывного захвата и однократный снимок.
 #include "frame_source.h"
 
+#include <atomic>
 #include <new>
 #include <utility>
 
@@ -28,8 +29,12 @@ private:
 }  // namespace
 
 bool FrameSource::supported() {
+    // Каждый вопрос обращается к службе захвата Windows, а ответ за время работы не меняется.
+    static std::atomic<bool> known{false};
+    if (known) return true;
     try {
-        return winrt::Windows::Graphics::Capture::GraphicsCaptureSession::IsSupported();
+        known = winrt::Windows::Graphics::Capture::GraphicsCaptureSession::IsSupported();
+        return known;
     } catch (const winrt::hresult_error&) {
         return false;  // нет самого API: это и есть ответ «не поддерживается»
     }

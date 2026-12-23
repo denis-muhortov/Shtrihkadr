@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <mutex>
 #include <new>
 #include <utility>
 
@@ -47,6 +48,19 @@ wgc::GraphicsCaptureItem createItem(const CaptureTarget& target, HMONITOR monito
                                                        winrt::put_abi(item));
     winrt::check_hresult(hr);
     return item;
+}
+
+// Служба захвата Windows завершается вместе с последним источником, а канал COM к ней живёт ещё пару минут:
+// частые записи и снимки копили бы такие каналы. Поэтому последний источник остаётся до следующего.
+void keepService(const wgc::GraphicsCaptureItem& item) {
+    struct Kept {
+        std::mutex mutex;
+        wgc::GraphicsCaptureItem item{nullptr};
+    };
+    static Kept& kept = *new Kept;  // не разрушается: к выходу из процесса COM уже закрыт
+    wgc::GraphicsCaptureItem previous = item;  // прежний отпускается последним, когда новый уже создан
+    const std::lock_guard lock(kept.mutex);
+    std::swap(kept.item, previous);
 }
 
 // Жёлтая рамка: отключается там, где Windows это умеет. Отказ не мешает захвату.
@@ -109,6 +123,7 @@ Error FrameStream::start() {
 Error FrameStream::openSession() {
     try {
         const auto item = createItem(target_, monitor_.load());
+        keepService(item);
         const auto size = item.Size();
         if (size.Width <= 0 || size.Height <= 0) return Error{ErrorCode::CaptureFailed};
         const Pool pool = Pool::CreateFreeThreaded(device_->winrtDevice, kPixelFormat, kBuffers, size);
