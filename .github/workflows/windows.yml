@@ -83,23 +83,40 @@ jobs:
         shell: pwsh
         run: scripts/build-installer.ps1
 
-      # До установки мультимедийных компонентов сервер ведёт себя как Windows N.
       - name: Установщик без Media Foundation
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: powershell
         run: scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName -MediaMissing
 
       - name: Компоненты мультимедиа
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: powershell
-        run: Install-WindowsFeature Server-Media-Foundation | Format-Table -AutoSize
+        run: |
+          $check = 'build\bin\Release\media_check\media_check.exe'
+          Write-Host "До установки компонентов: $((Start-Process $check -PassThru -Wait).ExitCode)"
+          Install-WindowsFeature Server-Media-Foundation | Format-Table -AutoSize
+          $code = (Start-Process $check -PassThru -Wait).ExitCode
+          Write-Host "После установки: $code"
+          exit $code
 
       - name: Виртуальное звуковое устройство
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
 
       - name: Рабочий стол для проверок
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: powershell
         run: scripts/ci/prepare-desktop.ps1
 
+      - name: Первый запуск
+        id: start
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: powershell
+        timeout-minutes: 5
+        run: scripts/ci/start-check.ps1
+
       - name: Проверка интерфейса
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
         shell: powershell
         timeout-minutes: 10
         run: scripts/ci/ui-tests.ps1
@@ -125,8 +142,10 @@ jobs:
             artifacts/
             generated.tgz
             build/logs/*.binlog
+            build/bin/Release/Shtrihkadr/Shtrihkadr.pdb
 
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: installer
           retention-days: 14

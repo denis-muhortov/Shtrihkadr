@@ -15,6 +15,9 @@ public static class Native {
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder text, int size);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
+    public static void Minimize(IntPtr window) { ShowWindow(window, 6); }
+    public static void Restore(IntPtr window) { ShowWindow(window, 9); }
     public static void Press() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); }
     public static void Release() { mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
     // Видимые окна процесса и признак исключения из захвата (0x11).
@@ -138,13 +141,15 @@ function Unnamed {
         }
     }
 }
-function Start-App([string]$theme, [bool]$visibleInShots, [string]$arguments = '') {
-    $script:Data = Join-Path $env:TEMP "sk-ui-$theme-$visibleInShots"
+function Start-App([string]$theme, [bool]$visibleInShots, [string]$arguments = '', [hashtable]$more = @{}) {
+    $script:Data = Join-Path $env:TEMP "sk-ui-$theme-$visibleInShots-$($more.Count)"
     $script:Files = Join-Path $script:Data 'files'
     New-Item -ItemType Directory -Force $script:Files | Out-Null
     $env:SK_DATA_DIR = $script:Data
+    $env:SK_TRACE_ERRORS = '1'
     $env:SK_UI_SCREENSHOTS = $(if ($visibleInShots) { '1' } else { $null })
     $settings = @{ general = @{ theme = $theme; firstRunDone = $true }; folders = @{ mode = 'shared'; shared = $script:Files }; video = @{ countdown = 0 } }
+    foreach ($key in $more.Keys) { $settings[$key] = $more[$key] }
     [IO.File]::WriteAllText("$($script:Data)\settings.json", ($settings | ConvertTo-Json -Depth 5))
     $start = @{ FilePath = 'build\bin\Release\Shtrihkadr\Shtrihkadr.exe'; PassThru = $true }
     if ($arguments) { $start.ArgumentList = $arguments }

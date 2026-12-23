@@ -5,9 +5,16 @@ param([string[]]$Only = @())
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\ui-lib.ps1"
 
-$scene = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot\test-window.ps1"
-function SceneTitle { $scene.Refresh(); $scene.MainWindowTitle }
-[void](WaitFor { (SceneTitle) -like 'Тестовая сцена*' } 20)
+# Консоль прячет сам powershell: скрытый запуск через Start-Process спрятал бы и окно сцены.
+$scene = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot\test-window.ps1"
+$sceneOwner = New-Object System.Windows.Automation.PropertyCondition $UIA::ProcessIdProperty, $scene.Id
+$sceneWindow = WaitFor {
+    $UIA::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $sceneOwner) |
+        Where-Object { $_.Current.Name -like 'Тестовая сцена*' } | Select-Object -First 1
+} 30
+if (-not $sceneWindow) { throw 'Тестовая сцена не появилась' }
+function SceneTitle { $sceneWindow.Current.Name }
+function SceneClicks { [int]('0' + ((SceneTitle) -replace '\D')) }
 
 function Section([string]$name, [scriptblock]$body) {
     if ($Only -and $name -notin $Only) { return }
@@ -30,11 +37,10 @@ function Pictures { @(Get-ChildItem $script:Files -Filter *.png -Recurse -ErrorA
 function Close-Window { Keys '%{F4}' }
 
 function Scene-Element([string]$name) {
-    $window = $UIA::FromHandle($scene.MainWindowHandle)
     $condition = New-Object System.Windows.Automation.PropertyCondition $UIA::NameProperty, $name
-    $window.FindFirst($Descendants, $condition)
+    $sceneWindow.FindFirst($Descendants, $condition)
 }
-function Scene-Rect { $UIA::FromHandle($scene.MainWindowHandle).Current.BoundingRectangle }
+function Scene-Rect { $sceneWindow.Current.BoundingRectangle }
 # Настоящий щелчок мышью по кнопке сцены, а не вызов через UI Automation.
 function Click-Button {
     $r = (Scene-Element 'Кнопка сцены').Current.BoundingRectangle
@@ -61,12 +67,12 @@ function Pick-Scene {
     Keys '{ESC}'
 }
 
-# Плашка на коде сцены: в ролике и снимке код не должен читаться. Проверяется цвет плашки в центре.
-function Mask-Scenario([string]$theme) {
+# Открыть «Скрыть участок» и обвести код сцены, не применяя.
+function Draw-Mask {
     Press-Id 'More'; Press-Id 'MoreMasks'
     $canvas = ById 'MaskCanvas' 10
     Check 'Редактор масок открылся' ([bool]$canvas)
-    if (-not $canvas) { return }
+    if (-not $canvas) { throw 'Нет холста масок' }
     # Кадр вписан в холст с сохранением пропорций и стоит по центру.
     $c = $canvas.Current.BoundingRectangle
     $r = Scene-Rect
@@ -74,6 +80,11 @@ function Mask-Scenario([string]$theme) {
     $x = $c.X + ($c.Width - $r.Width * $k) / 2
     $y = $c.Y + ($c.Height - $r.Height * $k) / 2
     Drag ($x + $r.Width * $k * 0.03) ($y + $r.Height * $k * 0.48) ($x + $r.Width * $k * 0.52) ($y + $r.Height * $k * 0.67)
+}
+
+# Плашка на коде сцены: в ролике и снимке код не должен читаться. Проверяется цвет плашки в центре.
+function Mask-Scenario([string]$theme) {
+    Draw-Mask
     Shot "$theme-30-маски"; Tree "$theme-30-маски"
     Press-Id 'MaskApply'
     $count = (Pictures).Count
@@ -91,6 +102,60 @@ function Mask-Scenario([string]$theme) {
     $bitmap.Dispose()
     Copy-Item $picture.FullName "$out\$theme-снимок-с-маской.png"
     Press-Id 'More'; Press-Id 'MoreRemoveMasks'
+}
+
+# Ничего открытого не попадает в ролик и ничего снятого не пропадает без вопроса.
+function Safety-Scenario {
+    Start-App 'light' $true '' @{ shots = @{ reviewBeforeSave = $true } }
+    [void](ById 'Record' 10)
+    Pick-Scene
+
+    Draw-Mask
+    Keys '^%r'
+    Check 'Запись не начинается, пока маски не применены' (-not (ById 'Stop' 3))
+    Check 'Черновик масок остался открыт' ([bool](ById 'MaskCanvas' 1))
+    Shot '50-черновик-масок'
+    Press-Id 'MaskApply'
+    Check 'Щит показывает маску до старта' ([bool](ById 'Masks' 3))
+    Press-Id 'Source'; Press-Id 'SourceTabScreen'
+    [void](Use-Element (ById 'SourceMonitor1' 5)); Start-Sleep -Milliseconds 500; Keys '{ESC}'
+    Check 'О снятых масках сказано' ([bool](ByName 'Маски сняты' 3))
+    Shot '51-маски-сняты'
+    Pick-Scene
+
+    $before = (Pictures).Count
+    Press-Id 'Record'
+    [void](ById 'Stop' 10)
+    Start-Sleep 1
+    Press-Id 'Camera'; Start-Sleep 1; Press-Id 'Camera'; Start-Sleep 1
+    Check 'Оба снимка ждут проверки' ([bool](ByName 'Проверьте 2 снимка' 3))
+    Check 'До проверки файлов нет' ((Pictures).Count -eq $before)
+    Press-Name 'Проверить'
+    Check 'Редактор снимка открылся' ([bool](ById 'ShotCanvas' 8))
+
+    [Native]::Minimize([IntPtr]$sceneWindow.Current.NativeWindowHandle)
+    Check 'Свёрнутое окно ставит запись на паузу' ([bool](ById 'Attention' 5))
+    [Native]::Restore([IntPtr]$sceneWindow.Current.NativeWindowHandle)
+    Check 'После возврата окна показан кадр' ([bool](ById 'FrameCheckImage' 8))
+    Shot '52-проверка-кадра'; Tree '52-проверка-кадра'
+    Press-Id 'FrameCheckResume'
+    Check 'Запись продолжена из проверки кадра' ([bool](ById 'Pause' 5))
+
+    Press-Id 'Stop'
+    [void](ById 'Record' 20)
+    Check 'Остановка записи не закрыла снимок' ([bool](ById 'ShotCanvas' 2))
+    Shot '53-снимок-после-стопа'
+    $reviewed = ById 'ShotReviewed' 1
+    if ($reviewed) { [void](Use-Element $reviewed) }
+    Press-Id 'ShotSave'
+    Check 'Проверенный снимок сохранён' ([bool](WaitFor { (Pictures).Count -eq $before + 1 } 8))
+
+    Press-Id 'More'; Press-Id 'MoreExit'
+    Check 'Выход спрашивает о несохранённом снимке' ([bool](ByName 'Есть несохранённые снимки' 5))
+    Check 'Программа ждёт ответа' (-not $script:App.HasExited)
+    Shot '54-выход'
+    Press-Name 'Выйти без сохранения'
+    Check 'Программа закрылась по ответу' ($script:App.WaitForExit(10000))
 }
 
 # Горячие клавиши работают без панели в фокусе.
@@ -153,12 +218,12 @@ function Record-Scenario([string]$theme) {
     Press-Id 'InkLine'; Drag ($r.X + 60) ($r.Y + 610) ($r.X + 600) ($r.Y + 610)
     Shot "$theme-12-рисунок"
     Press-Id 'InkUndo'
-    $clicksBefore = SceneTitle
+    $clicksBefore = SceneClicks
     Click-Button
-    Check 'Щелчок при рисовании не дошёл до программы' ((SceneTitle) -eq $clicksBefore)
+    Check 'Щелчок при рисовании не дошёл до программы' ((SceneClicks) -eq $clicksBefore)
     Keys '{ESC}'
     Click-Button
-    Check 'После Esc щелчок сработал один раз' ((SceneTitle) -eq 'Тестовая сцена 1') (SceneTitle)
+    Check 'После Esc щелчок сработал один раз' ((SceneClicks) -eq $clicksBefore + 1) (SceneTitle)
     Press-Id 'Camera'
     Check 'Снимок во время записи сохранён' ([bool](WaitFor { (Pictures).Count -ge 1 } 8))
     Shot "$theme-13-снимок-при-записи"
@@ -205,6 +270,7 @@ Section 'Тёмная тема: панель и меню' { Tour 'dark' }
 Section 'Тёмная тема: запись, рисование, пауза' { Record-Scenario 'dark' }
 Section 'Тёмная тема: окна' { Windows-Tour 'dark' }
 Section 'Закрытие тёмной темы' { Stop-App }
+Section 'Сохранность снимков и масок' { Safety-Scenario }
 Section 'Защита окон от захвата' { Protection-Scenario }
 
 if (-not $scene.HasExited) { $scene.Kill() }

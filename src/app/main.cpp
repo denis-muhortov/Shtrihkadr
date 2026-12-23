@@ -37,8 +37,27 @@ int __stdcall wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     winrt::init_apartment(winrt::apartment_type::single_threaded);
     sk::CaptureGuard::install();
-    winrt::Microsoft::UI::Xaml::Application::Start([atLogin](auto&&) {
-        winrt::make<winrt::Shtrihkadr::implementation::App>(atLogin);
-    });
-    return 0;
+    winrt::hresult failure = S_OK;
+    try {
+        winrt::Microsoft::UI::Xaml::Application::Start([atLogin, &failure](auto&&) {
+            try {
+                winrt::make<winrt::Shtrihkadr::implementation::App>(atLogin);
+            } catch (const winrt::hresult_error& e) {
+                winrt::Shtrihkadr::implementation::reportFailure("app.create", e.code(), e.message());
+                failure = e.code();
+                PostQuitMessage(1);
+            }
+        });
+    } catch (const winrt::hresult_error& e) {
+        winrt::Shtrihkadr::implementation::reportFailure("app.xaml", e.code(), e.message());
+        failure = e.code();
+    }
+    if (SUCCEEDED(failure)) return 0;
+    if (!atLogin) {
+        wchar_t text[200]{};
+        swprintf_s(text, L"Штрихкадр не запустился. Установите программу заново: ролики, снимки и настройки сохранятся.\n\nКод: 0x%08X",
+                   static_cast<unsigned>(failure.value));
+        MessageBoxW(nullptr, text, L"Штрихкадр", MB_OK | MB_ICONERROR);
+    }
+    return 1;
 }

@@ -1,6 +1,6 @@
 ﻿# Проверка установщика на одноразовой машине CI. На компьютере разработчика не запускать:
 # скрипт устанавливает и удаляет программу и меняет автозапуск текущего пользователя.
-# -MediaMissing: до установки компонентов мультимедиа, изображает Windows N.
+# -MediaMissing: изображает Windows N без мультимедийных компонентов.
 param([Parameter(Mandatory)][string]$Setup, [switch]$MediaMissing)
 $ErrorActionPreference = 'Stop'
 $app = "$env:LOCALAPPDATA\Programs\Shtrihkadr"
@@ -28,7 +28,10 @@ function WaitFor([scriptblock]$condition, [int]$seconds = 15) {
 }
 
 if ($MediaMissing) {
+    # Ответ проверки подменяется: у сервера без компонента кодировщики могут и работать.
+    $env:SK_MEDIA_CHECK = '10'
     $code = Install 'media-missing'
+    $env:SK_MEDIA_CHECK = $null
     Check "Без Media Foundation установка остановлена (код $code)" ($code -eq 7)
     Check 'Частичной установки нет' (-not (Test-Path $app) -and -not (Test-Path $uninstallKey) -and -not (Test-Path $link) -and -not (RunValue))
     exit $failed
