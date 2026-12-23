@@ -10,8 +10,11 @@ function Disk-Create([int]$mb = 600) {
     if (-not (Test-Path "${letter}:\")) { throw "Том не создан: $($text -join ' ')" }
     $letter
 }
+# Отключить том, как выдернутый диск, и вернуть его под прежней буквой. diskpart для этого не годится: служба
+# виртуальных дисков теряет состояние тома и отвечает «уже отключён», хотя том на месте.
+function Disk-Detach { try { [void](Dismount-DiskImage -ImagePath $diskFile -ErrorAction Stop) } catch { Write-Host "Том не отключён: $($_.Exception.Message)" } }
+function Disk-Attach { try { [void](Mount-DiskImage -ImagePath $diskFile -ErrorAction Stop) } catch { Write-Host "Том не подключён: $($_.Exception.Message)" } }
 function Disk-Remove {
-    [IO.File]::WriteAllLines($diskScript, [string[]]@("select vdisk file=`"$diskFile`"", 'detach vdisk'), [Text.Encoding]::ASCII)
-    $text = & diskpart.exe /s $diskScript; Remove-Item $diskFile, $diskScript -Force -ErrorAction SilentlyContinue
-    if (Test-Path $diskFile) { Write-Host "Том не убран: $(($text | Where-Object { $_ }) -join ' ')" }
+    Disk-Detach; Remove-Item $diskFile, $diskScript -Force -ErrorAction SilentlyContinue
+    if (Test-Path $diskFile) { Write-Host 'Файл тома не удалён' }
 }

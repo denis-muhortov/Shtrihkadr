@@ -79,12 +79,13 @@ Section 'A16 · Основные действия клавиатурой в об
         try {
             St-Start "a16m-$theme" @{ general = @{ theme = $theme; firstRunDone = $true } }; [void][Native]::SetCursorPos(5, 900); St-Recall 'Record'
             St-Key $theme 'Source'; [void](ById 'SourceTabWindow' 6); [void](St-Reach 'SourceTabScreen'); Keys '{RIGHT}'
-            Check "A16 $theme`: вкладка «Окно» выбрана стрелкой" ((St-Now).AutomationId -eq 'SourceTabWindow') (St-Now).AutomationId
-            [void](WaitFor { Search-Like 'SourceWindow' '*Тестовая сцена*' } 10); $row = St-Reach 'SourceWindow*'; Keys '{HOME}'
+            Check "A16 $theme`: вкладка «Окно» выбрана стрелкой" ((St-Now).AutomationId -eq 'SourceTabWindow' -and (ById 'SourceSearch' 5)) (St-Now).AutomationId
+            [void](WaitFor { Search-Like 'SourceWindow' '*Тестовая сцена*' } 10); [void](St-Reach 'SourceSearch'); Keys '{DOWN}'
+            $row = (St-Now).AutomationId -like 'SourceWindow*'; Check "A16 $theme`: стрелка вниз ведёт из поиска в список" $row (St-Now).AutomationId; Keys '{HOME}'
             $trail = @((St-Now).Name)
             for ($i = 0; $i -lt 12 -and (St-Now).Name -notlike '*Тестовая сцена*'; $i++) { Keys '{DOWN}'; $trail += (St-Now).Name }
             Shot "A16-$theme-выбор-окна"; Write-Host "Строки списка: $($trail -join ' > ')"; Keys '{ENTER}'; $chosen = WaitFor { (St-Now).Name -like '*Тестовая сцена*выбрано' } 3
-            Check "A16 $theme`: окно выбрано клавиатурой" ($row -and $chosen) (St-Now).Name; Keys '{ESC}'
+            Check "A16 $theme`: окно выбрано клавиатурой" ($row -and $chosen) (St-Now).Name; St-Key $theme 'SourceDone'; [void](WaitFor { -not (ById 'SourceDone' 0.2) } 5)
             St-Key $theme 'Record'; Check "A16 $theme`: запись началась" ([bool](ById 'Stop' 10))
             St-Key $theme 'Pause'; Check "A16 $theme`: пауза" ([bool](ById 'Resume' 5))
             St-Key $theme 'Resume'; Check "A16 $theme`: продолжение" ([bool](ById 'Pause' 5))

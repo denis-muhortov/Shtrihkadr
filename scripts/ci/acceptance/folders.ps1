@@ -4,13 +4,11 @@
 
 function St-Shell { @((New-Object -ComObject Shell.Application).Windows()) | Where-Object { $_ } }
 function St-CloseExplorer { St-Shell | ForEach-Object { $_.Quit() } }
+# Файл виден в открытом окне Проводника: проверяется содержимое окна, а не папки на диске.
 function St-Explorer([string]$path) {
-    Start-Process explorer.exe "/select,`"$path`""
-    $seen = [bool](WaitFor { St-Shell | Where-Object { try { @($_.Document.SelectedItems() | Where-Object { $_.Path -eq $path }).Count } catch { $false } } } 15)
-    if (-not $seen) {
-        Shot "A19-проводник-$([IO.Path]::GetExtension($path).Trim('.'))"
-        Write-Host "Окна Проводника: $(@(St-Shell | ForEach-Object { try { "$($_.LocationURL) [$(@($_.Document.SelectedItems() | ForEach-Object Path) -join ';')]" } catch { "$_" } }) -join ' | ')"
-    }
+    Start-Process explorer.exe "`"$(Split-Path $path)`""
+    $seen = [bool](WaitFor { St-Shell | Where-Object { try { @($_.Document.Folder.Items() | Where-Object { $_.Path -eq $path }).Count } catch { $false } } } 15)
+    if (-not $seen) { Shot "A19-проводник-$([IO.Path]::GetExtension($path).Trim('.'))" }
     $seen
 }
 function St-PickFolder([string]$id, [string]$dir) {
@@ -24,12 +22,6 @@ function St-PickFolder([string]$id, [string]$dir) {
     for ($i = 0; $i -lt 3 -and (ById '1152' 1); $i++) { $accept = WaitFor { Search $ok } 2; if ($accept) { St-Click $accept }; Start-Sleep 1 }
     Check "Диалог выбора папки закрылся ($id)" (-not (ById '1152' 1))
 }
-# Отключить и вернуть том из small-disk.ps1, как выдернутый и подключённый диск.
-function St-Disk([string]$verb) {
-    [IO.File]::WriteAllLines($diskScript, [string[]]@("select vdisk file=`"$diskFile`"", "$verb vdisk"), [Text.Encoding]::ASCII)
-    $said = & diskpart.exe /s $diskScript; Write-Host "diskpart ${verb}: $(($said | Where-Object { $_ }) -join ' ')"; Start-Sleep 2
-}
-
 # Сеть закрывается только для самой программы: без неё машина CI потеряла бы связь с GitHub.
 function St-Offline {
     $script:stWall = @(Get-NetFirewallProfile | Where-Object { "$($_.Enabled)" -ne 'True' } | ForEach-Object Name)
@@ -99,14 +91,14 @@ Section 'A20 · Общая и раздельные папки' {
 
         $letter = Disk-Create 200; New-Item -ItemType Directory -Force "${letter}:\снимки", "${letter}:\ролики" | Out-Null
         St-Folders @{ shots = "${letter}:\снимки" }; St-Again
-        St-Disk 'detach'; Check 'Диск отключён' (-not (Test-Path "${letter}:\")); $count = @(Get-ChildItem $base, $standard -Recurse -Filter *.png -ErrorAction SilentlyContinue).Count; St-Monitor-Shot
+        Disk-Detach; Check 'Диск отключён' ([bool](WaitFor { -not (Test-Path "${letter}:\") } 10)); $count = @(Get-ChildItem $base, $standard -Recurse -Filter *.png -ErrorAction SilentlyContinue).Count; St-Monitor-Shot
         Check 'О недоступном диске есть сообщение' ((Card-Title 'folder-shot' 10) -like '*Снимок не сохранён'); $text = ById 'CardText-folder-shot' 2
         Check 'В сообщении назван путь' ([bool]($text -and $text.Current.Name -like "*${letter}:\*"))
         $now = @(Get-ChildItem $base, $standard -Recurse -Filter *.png -ErrorAction SilentlyContinue).Count
-        Check 'Молча в другое место не сохранено' ($now -eq $count) "было $count, стало $now"; Shot 'A20-диск'; St-Disk 'attach'
+        Check 'Молча в другое место не сохранено' ($now -eq $count) "было $count, стало $now"; Shot 'A20-диск'; Disk-Attach
         Check 'Диск подключён обратно под той же буквой' ([bool](WaitFor { Test-Path "${letter}:\" } 20))
         Press-Id 'CardAction-folder-shot-0'; Check '«Повторить» сохраняет тот же снимок' ([bool](St-New "${letter}:\снимки" '*.png' @()))
-        St-Disk 'detach'; $known = St-Known $standard '*.png'; St-Monitor-Shot; [void](ById 'CardAction-folder-shot-1' 10)
+        Disk-Detach; $known = St-Known $standard '*.png'; St-Monitor-Shot; [void](ById 'CardAction-folder-shot-1' 10)
         Press-Id 'CardAction-folder-shot-1'; $file = St-New $standard '*.png' $known
         Check '«Вернуть стандартную» по команде сохраняет снимок' ([bool]$file) "$($file.FullName)"
         Check 'Настройка вернулась к стандартной' ([bool](WaitFor { -not (St-Json).folders.shots } 5)); Stop-App
