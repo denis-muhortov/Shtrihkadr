@@ -89,6 +89,7 @@ void AudioLane::push(const float* stereo, std::size_t frames, Ticks captureTime)
     if (!stereo || frames == 0) return;
     const std::lock_guard lock(mutex_);
     const Ticks end = captureTime + samplesToTicks(static_cast<std::int64_t>(frames));
+    if (captureTime - heardUntil_ > kLevelHold) meter_.clear();  // звук до перерыва к новому уровню не относится
     heardUntil_ = std::max(heardUntil_, end);
 
     // Блок делится по всем моментам, где меняется его судьба.
