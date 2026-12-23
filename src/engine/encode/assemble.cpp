@@ -93,7 +93,7 @@ public:
         if (FAILED(hr)) return mfError(ErrorCode::MuxFailed, hr);
         for (std::size_t i = 0; i < parts.size(); ++i) {
             bool readFailed = false;
-            if (Error error = copy(parts[i], types.audio != nullptr, readFailed)) {
+            if (Error error = copy(parts[i], types.audio != nullptr, i + 1 == parts.size(), readFailed)) {
                 writer_.close();
                 if (readFailed) broken = i;
                 return error;
@@ -111,7 +111,7 @@ public:
     Ticks duration() const { return end_; }
 
 private:
-    Error copy(const Part& part, bool withAudio, bool& readFailed) {
+    Error copy(const Part& part, bool withAudio, bool last, bool& readFailed) {
         const SegmentInfo& info = *part.info;
         winrt::com_ptr<IMFSourceReader> reader;
         winrt::com_ptr<IMFMediaType> type;
@@ -150,7 +150,11 @@ private:
                 heldTime_ = videoTime;
                 if (SUCCEEDED(written)) hr = nextVideo();
             } else {
-                if (audioStart >= 0) {
+                // Кадры кончились раньше звука (отказ композитора перед стопом): лишний хвост сделал бы
+                // файл длиннее видео, и проверка отвергала бы его при каждой попытке.
+                const bool beyond = last && !video.sample && held_ &&
+                                    audioStart >= heldTime_ + frameToTicks(1, manifest_.fps);
+                if (audioStart >= 0 && !beyond) {
                     const Ticks finish =
                         samplesToTicks((unit + 1) * kAacFrame) - frameToTicks(base_, manifest_.fps);
                     written = retime(audio.sample.get(), audioStart, finish - audioStart);

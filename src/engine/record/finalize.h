@@ -10,7 +10,7 @@
 namespace sk::record {
 
 struct FinalizeJob {
-    SessionFolder& folder;                 // удаляется только после успешного переноса
+    SessionFolder& folder;                 // удаляется, только если в MP4 вошли все фрагменты
     RecoveryManifest manifest;
     std::filesystem::path target;          // куда положить MP4
     std::filesystem::path scratch;         // где собирать временный файл

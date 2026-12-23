@@ -415,7 +415,9 @@ void AppCore::showSaved(const RecordResult& result) {
     card.text = result.file.filename().wstring() + L"\n" + durationText(result.duration) + L" · " +
                 bytesText(result.bytes) + L" · " + sizeText(result.frame);
     std::wstring why = stopReasonText(result.reason);
-    if (why.empty() && result.partial) why = L"Последние секунды восстановить не удалось";
+    const bool unused = result.partial && !result.fragments.empty();
+    if (unused) why = L"Вошла только часть записи. Остальные фрагменты сохранены, сборку можно повторить";
+    else if (why.empty() && result.partial) why = L"Последние секунды восстановить не удалось";
     if (!why.empty()) {
         card.kind = CardKind::Attention;
         card.text += L"\n" + why + L".";
@@ -425,6 +427,11 @@ void AppCore::showSaved(const RecordResult& result) {
     card.actions.push_back({L"Открыть", Icon::Play, [this, path] { openFile(path); }, true});
     card.actions.push_back({L"Скопировать файл", Icon::Copy, [this, path] { copyFile(path); }, false, true});
     card.actions.push_back({L"Показать в папке", Icon::FolderOpen, [this, path] { revealFile(path); }, false, true});
+    if (unused) {
+        card.actions.push_back({L"Собрать заново", Icon::Refresh, [this, fragments = result.fragments] {
+                                    retryFragments(fragments, folder(MediaKind::Video));
+                                }});
+    }
     windows_->showCard(std::move(card));
 }
 

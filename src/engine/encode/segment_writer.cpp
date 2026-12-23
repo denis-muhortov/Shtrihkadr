@@ -20,12 +20,6 @@ std::int64_t unitAt(std::int64_t frame, int fps) {
     return (ticksToSamples(frameToTicks(frame, fps)) + kAacFrame - 1) / kAacFrame;
 }
 
-std::string segmentName(int index) {
-    char name[32];
-    std::snprintf(name, sizeof(name), "seg-%05d.mp4", index);
-    return name;
-}
-
 // Пакеты незакрытого фрагмента держатся в памяти и пишутся одним проходом: незавершённый MP4 всё
 // равно непригоден для восстановления, зато блоки звука точно раскладываются по границе.
 class Mp4SegmentWriter final : public SegmentWriter {
@@ -157,7 +151,7 @@ private:
         }
         SegmentInfo info;
         info.index = manifest_.segments.empty() ? 1 : manifest_.segments.back().index + 1;
-        info.file = segmentName(info.index);
+        info.file = segmentFileName(info.index);
         info.firstFrame = current_.front().frame;
         info.frameCount = static_cast<std::int64_t>(current_.size());
         info.firstAudioUnit = sound.empty() ? nextUnit_ : sound.front().unit;
@@ -239,6 +233,12 @@ private:
 };
 
 }  // namespace
+
+std::string segmentFileName(int index) {
+    char name[32];
+    std::snprintf(name, sizeof(name), "seg-%05d.mp4", index);
+    return name;
+}
 
 Result<std::unique_ptr<SegmentWriter>> SegmentWriter::create(const std::filesystem::path& folder,
                                                              RecoveryManifest manifest, const AudioFormat& audio) {

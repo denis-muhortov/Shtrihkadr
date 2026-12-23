@@ -67,9 +67,11 @@ void FrameStream::inspectWindowTarget(Events& events) {
 }
 
 void FrameStream::inspectMonitorTarget(Events& events) {
-    const auto monitor = findMonitor(target_.monitorDevice);
+    const auto monitor = targetMonitor(target_);
     if (!monitor) {
-        if (++monitorMisses_ >= kMonitorMisses) close(events);
+        // Имя на месте, а дисплей под ним другой: ждать нечего, чужой экран в ролик не попадает.
+        const bool replaced = findMonitor(target_.monitorDevice).has_value();
+        if (replaced || ++monitorMisses_ >= kMonitorMisses) close(events);
         return;
     }
     monitorMisses_ = 0;

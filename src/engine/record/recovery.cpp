@@ -1,6 +1,7 @@
 #include "recovery.h"
 
 #include <system_error>
+#include <utility>
 
 #include "../encode/media_types.h"
 #include "../encode/segments.h"
@@ -63,11 +64,12 @@ RecordResult recoverSession(const UnfinishedSession& session, const std::filesys
         if (!held) return held.error();
         record::SessionFolder folder = std::move(held).value();
         const auto stored = loadManifest(folder.path());
-        const RecoveryManifest manifest = stored ? stored.value() : session.manifest;
+        RecoveryManifest manifest = stored ? stored.value() : session.manifest;
+        if (adoptUnlisted(folder.path(), manifest) > 0) journal("record.recovery", "adopted");
         // Сеанс, прерванный во время записи, мог потерять незакрытый фрагмент.
         const bool interrupted = manifest.state == ManifestState::Recording;
         // Временный файл рядом с результатом: диск сеанса может быть тем самым, где кончилось место.
-        result = record::finalizeSession({folder, manifest, targetFolder, targetFolder, progress});
+        result = record::finalizeSession({folder, std::move(manifest), targetFolder, targetFolder, progress});
         if (!result.error && interrupted) result.partial = true;
         return result.error;
     });

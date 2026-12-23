@@ -56,6 +56,8 @@ void CompositorImpl::drawLayers(const GeometryKey& geometry, const Scene& scene)
     winrt::check_hresult(ink_.failure_);
     if (!scene.masks || !scene.masks->active()) return;
     stage_ = ErrorCode::MaskFailed;
+    // Сначала плашки: размытие и мозаика берут соседние пиксели и вынесли бы наружу то, что под ними.
+    fillPlates(geometry.size, *scene.masks);
     applyEffects(geometry, *scene.masks);
     fillPlates(geometry.size, *scene.masks);
     stage_ = ErrorCode::CaptureFailed;

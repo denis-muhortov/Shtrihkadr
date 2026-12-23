@@ -230,7 +230,7 @@ private:
         if (!frame) return frame.error();
         auto image = compositor_->readSource(*frame);
         if (!image) return image.error();
-        return FrozenMonitor{*monitor, std::move(image).value()};
+        return FrozenMonitor{*monitor, std::move(image).value(), activeMasks(), videoFor()};
     }
 
     Result<PendingShot> cutFrozen(const FrozenMonitor& frozen, RectI region) {
@@ -241,14 +241,17 @@ private:
         shot.image = cropImage(frozen.image, rect);
         shot.geometry = {rect.size(), frozen.monitor.dpi, frozen.monitor.rotation};
         shot.source = TargetKind::Region;
-        const MaskSet masks = activeMasks();
+        // Действующие сейчас маски важнее, но снятые после стоп-кадра всё равно относятся к нему.
+        const MaskSet current = activeMasks();
+        const MaskSet& masks = current.active() ? current : frozen.masks;
         if (!masks.active()) return shot;
         ShotOrigin origin;
         origin.kind = ShotOrigin::Kind::Region;
         origin.monitor = monitorKey(frozen.monitor.device);
         origin.onMonitor = rect;
         const bool whole = frozen.image.size == frozen.monitor.bounds.size();
-        ShotDecision decision = decideShot(masks, whole ? videoFor() : VideoOrigin{}, origin);
+        const VideoOrigin video = current.active() ? videoFor() : frozen.video;
+        ShotDecision decision = decideShot(masks, whole ? video : VideoOrigin{}, origin);
         shot.rule = decision.rule;
         shot.masks = std::move(decision.masks);
         return shot;

@@ -239,6 +239,37 @@ TEST(shot_with_video_masks_requires_review) {
     CHECK(screen->rule == ShotRule::ReviewFromScratch);
 }
 
+TEST(shot_frozen_monitor_keeps_masks_of_its_moment) {
+    if (!captureDevice()) return;
+    TestWindow window(80, 80, 320, 240);
+    REQUIRE(window.ready());
+    const auto monitor = monitorOf(window.hwnd());
+    REQUIRE(monitor.has_value());
+    const PointI origin = placeOn(window, *monitor);
+    const auto video = CaptureTarget::monitor(monitor->device);
+
+    FakeRecorder recorder;
+    recorder.session = SessionState::Recording;
+    recorder.live = inspectTarget(video);
+    recorder.set = MaskSet{{{7, MaskKind::Plate, window.cellRect(0, 0).offset(origin.x, origin.y)}},
+                           recorder.live.geometry, 1};
+    const auto shots = service(&recorder);
+    REQUIRE(shots != nullptr);
+    setShotContext(*shots, {video, {}, nullptr});
+    const auto frozen = shots->freeze(monitor->device);
+    REQUIRE(frozen.ok());
+
+    // Запись закончилась и маски сняты, пока пользователь выбирал область.
+    recorder.session = SessionState::Idle;
+    recorder.set = {};
+    setShotContext(*shots, {video, {}, nullptr});
+    const auto shot = shots->cropFrozen(frozen.value(), {origin.x, origin.y, 320, 240});
+    REQUIRE(shot.ok());
+    CHECK(shot->rule == ShotRule::ReviewWithMasks);
+    REQUIRE(shot->masks.size() == 1);
+    CHECK(shot->masks[0].rect == window.cellRect(0, 0));
+}
+
 TEST(shot_current_frame_in_idle_applies_preset_masks) {
     const auto device = captureDevice();
     if (!device) return;

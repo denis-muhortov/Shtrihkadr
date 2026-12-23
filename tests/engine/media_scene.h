@@ -106,8 +106,10 @@ inline sk::EncodeProfile profile() {
 }
 
 // Записать фрагменты так же, как это делает сеанс: кадры с заданными номерами и непрерывный звук
-// до конца каждого кадра.
-inline sk::RecoveryManifest record(const std::filesystem::path& folder, const std::vector<std::int64_t>& numbers) {
+// до конца каждого кадра. extraSound — сэмплы тона после последнего кадра: так бывает, когда кадры
+// перестали поступать раньше звука.
+inline sk::RecoveryManifest record(const std::filesystem::path& folder, const std::vector<std::int64_t>& numbers,
+                                   std::int64_t extraSound = 0) {
     auto video = sk::VideoEncoder::create(profile(), sk::EncoderKind::Software);
     REQUIRE(video.ok());
     auto audio = sk::AudioEncoder::create(profile().audioBitrate);
@@ -138,6 +140,11 @@ inline sk::RecoveryManifest record(const std::filesystem::path& folder, const st
         const auto pcm = tone(fed, until - fed);
         REQUIRE(!audio.value()->encode(pcm.data(), static_cast<std::size_t>(until - fed), sounds));
         fed = until;
+        store();
+    }
+    if (extraSound > 0) {
+        const auto pcm = tone(fed, extraSound);
+        REQUIRE(!audio.value()->encode(pcm.data(), static_cast<std::size_t>(extraSound), sounds));
         store();
     }
     REQUIRE(!video.value()->drain(pictures));

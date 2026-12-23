@@ -2,6 +2,8 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
 #include "../../core/files/recovery_manifest.h"
@@ -30,6 +32,8 @@ public:
     virtual const RecoveryManifest& manifest() const = 0;
 };
 
+std::string segmentFileName(int index);  // seg-00001.mp4
+
 Error saveManifest(const std::filesystem::path& folder, const RecoveryManifest& manifest);
 Result<RecoveryManifest> loadManifest(const std::filesystem::path& folder);
 
@@ -45,6 +49,9 @@ struct AssembleReport {
 Result<AssembleReport> assemble(const std::filesystem::path& folder, const RecoveryManifest& manifest,
                                 const std::filesystem::path& output,
                                 const std::function<void(float)>& progress = {});
+
+// Дополнить список закрытыми фрагментами, которые не успели в него попасть. Возвращает их число.
+int adoptUnlisted(const std::filesystem::path& folder, RecoveryManifest& manifest);
 
 // Открыть готовый файл, сверить длительность, декодировать начало, середину и конец обеих дорожек.
 Error verifyMp4(const std::filesystem::path& file, Ticks expectedDuration, SizeI frame);

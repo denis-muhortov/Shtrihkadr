@@ -2,14 +2,17 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <mutex>
 #include <system_error>
+#include <thread>
 
 #include "../../core/base/json.h"
 #include "../../core/base/text.h"
 #include "../../core/files/save_paths.h"
 #include "../platform/clock.h"
+#include "../platform/journal.h"
 #include "../platform/shell.h"
 
 namespace sk::record {
@@ -32,6 +35,10 @@ std::string newSessionId() {
     return text;
 }
 
+bool missing(const Error& error) {
+    return error.native == ERROR_FILE_NOT_FOUND || error.native == ERROR_PATH_NOT_FOUND;
+}
+
 Result<UniqueFile> takeLock(const std::filesystem::path& folder) {
     UniqueFile file(::CreateFileW((folder / SessionFolder::kLockName).c_str(), GENERIC_READ | GENERIC_WRITE, 0,
                                   nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
@@ -43,12 +50,29 @@ Result<UniqueFile> takeLock(const std::filesystem::path& folder) {
     return file;
 }
 
-std::vector<std::filesystem::path> readUnlocked(const std::filesystem::path& sessions) {
+// Нет файла — пустой перечень. Занятый или нечитаемый файл — ошибка: перезапись по пустому списку
+// лишила бы прежние сеансы восстановления. Повреждённый откладывается в сторону.
+Result<std::vector<std::filesystem::path>> readUnlocked(const std::filesystem::path& sessions) {
     std::vector<std::filesystem::path> folders;
-    const auto text = readFile(sessions / kIndexName);
-    if (!text) return folders;
+    const auto file = sessions / kIndexName;
+    auto text = readFile(file);
+    for (int attempt = 0; !text && !missing(text.error()) && attempt < 5; ++attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        text = readFile(file);
+    }
+    if (!text) {
+        if (missing(text.error())) return folders;
+        return text.error();
+    }
     const auto json = Json::parse(text.value());
-    if (!json) return folders;
+    if (!json) {
+        journal("record.index", "damaged");
+        std::error_code ec;
+        std::filesystem::copy_file(file, sessions / L"sessions.damaged.json",
+                                   std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec) return Error{ErrorCode::FileFailed, ec.value()};
+        return folders;
+    }
     for (const Json& item : (*json)["sessions"].asArray()) {
         if (item.isString()) folders.push_back(pathFromUtf8(item.asString()));
     }
@@ -70,19 +94,28 @@ Error writeUnlocked(const std::filesystem::path& sessions, const std::vector<std
 
 std::vector<std::filesystem::path> readSessionIndex(const std::filesystem::path& sessions) {
     const std::lock_guard lock(indexMutex());
-    return readUnlocked(sessions);
+    auto folders = readUnlocked(sessions);
+    if (!folders) {
+        journalError("record.index", folders.error());
+        return {};
+    }
+    return std::move(folders).value();
 }
 
 Error addToSessionIndex(const std::filesystem::path& sessions, const std::filesystem::path& folder) {
     const std::lock_guard lock(indexMutex());
-    auto folders = readUnlocked(sessions);
+    auto known = readUnlocked(sessions);
+    if (!known) return known.error();
+    auto folders = std::move(known).value();
     if (std::find(folders.begin(), folders.end(), folder) == folders.end()) folders.push_back(folder);
     return writeUnlocked(sessions, folders);
 }
 
 Error removeFromSessionIndex(const std::filesystem::path& sessions, const std::filesystem::path& folder) {
     const std::lock_guard lock(indexMutex());
-    auto folders = readUnlocked(sessions);
+    auto known = readUnlocked(sessions);
+    if (!known) return known.error();
+    auto folders = std::move(known).value();
     const auto end = std::remove(folders.begin(), folders.end(), folder);
     if (end == folders.end()) return {};
     folders.erase(end, folders.end());

@@ -13,6 +13,7 @@ struct MonitorInfo {
     int number = 0;              // номер для пользователя, начиная с 1; основной дисплей всегда первый
     std::wstring device;         // \\.\DISPLAY1
     std::wstring name;           // понятное имя модели либо «Экран N»
+    std::vector<std::wstring> ids;  // пути подключённых дисплеев; несколько при дублировании, пусто — неизвестно
     RectI bounds;                // физические пиксели виртуального рабочего стола
     RectI work;
     unsigned dpi = 96;

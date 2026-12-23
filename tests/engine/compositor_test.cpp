@@ -303,6 +303,29 @@ TEST(compositor_layer_order) {
     CHECK_EQ(pixel(lit.value(), 140, 10), pixel(source, 140, 10));
 }
 
+// Эффект рядом с плашкой читает соседние пиксели, но скрытое под ней содержимое наружу не выносит.
+TEST(compositor_effects_do_not_spread_plate_content) {
+    Stage* stage = Stage::get();
+    if (!stage) return;
+    const SizeI size{200, 120};
+    const Mask plate{1, MaskKind::Plate, {80, 40, 40, 40}};
+    for (const MaskKind kind : {MaskKind::Blur, MaskKind::Pixelate}) {
+        // Поля вплотную к плашке справа и с перекрытием слева.
+        const Mask near1{2, kind, {122, 30, 60, 60}};
+        const Mask near2{3, kind, {20, 30, 66, 60}};
+        const Scene scene = withMasks({plate, near1, near2}, size);
+        Image first(size), second(size);
+        paint(first, {0, 0, size.w, size.h}, 0xFFFFFFFF);
+        second = first;
+        paint(second, plate.rect, 0xFF000000);  // отличается только то, что под плашкой
+        const auto a = stage->compositor->composeShot(stage->frame(first), scene);
+        const auto b = stage->compositor->composeShot(stage->frame(second), scene);
+        REQUIRE(a.ok() && b.ok());
+        CHECK(a->bgra == b->bgra);
+        CHECK_EQ(otherThan(b.value(), plateRect(plate, size), kPlateColor), 0);
+    }
+}
+
 TEST(compositor_inverting_cursor) {
     Stage* stage = Stage::get();
     if (!stage) return;

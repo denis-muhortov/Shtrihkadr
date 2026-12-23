@@ -90,7 +90,7 @@ Error FrameStream::start() {
     if (target_.kind == TargetKind::Window) {
         dpi_ = windowDpi(target_.window);
     } else {
-        const auto monitor = findMonitor(target_.monitorDevice);
+        const auto monitor = targetMonitor(target_);
         if (!monitor) return Error{ErrorCode::SourceUnavailable};
         monitor_ = monitor->handle;
         monitorSize_ = monitor->bounds.size();
@@ -242,6 +242,7 @@ void FrameStream::copyFrame(const wgc::Direct3D11CaptureFrame& frame, SizeI cont
     const unsigned dpi = currentDpi();
     GeometryKey geometry;
     geometry.size = wanted.size();
+    if (target_.kind == TargetKind::Region) geometry.monitor = contentSize;
     {
         const std::lock_guard lock(stateMutex_);
         if (dpi != 0) dpi_ = dpi;

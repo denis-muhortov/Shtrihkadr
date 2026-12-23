@@ -56,6 +56,8 @@ struct GeometryKey {
     SizeI size;          // физические пиксели содержимого источника
     unsigned dpi = 96;
     Rotation rotation = Rotation::Deg0;
+    // Только для области: при смене разрешения её размер прежний, а содержимое под ней уже другое.
+    SizeI monitor{};
     bool operator==(const GeometryKey&) const = default;
 };
 

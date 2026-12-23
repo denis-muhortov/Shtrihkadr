@@ -166,6 +166,29 @@ TEST(capture_region_is_pixel_exact) {
     CHECK_EQ(wrong(*image), 0);
 }
 
+// Другой дисплей под тем же именем и смена разрешения под областью не остаются незамеченными.
+TEST(capture_target_notices_another_display) {
+    const auto monitors = enumerateMonitors();
+    REQUIRE(!monitors.empty());
+    const MonitorInfo& monitor = monitors.front();
+    CaptureTarget screen = CaptureTarget::monitor(monitor.device);
+    CHECK(inspectTarget(screen).status == TargetStatus::Ready);
+    CHECK(inspectTarget(screen).geometry.monitor == SizeI{});
+    const auto region = inspectTarget(CaptureTarget::regionOn(monitor.device, {0, 0, 100, 80}));
+    CHECK(region.geometry.monitor == monitor.bounds.size());
+
+    if (monitor.ids.empty()) {
+        std::printf("  ПРОПУСК: Windows не сообщает путь дисплея\n");
+        return;
+    }
+    CHECK_EQ(screen.monitorId == monitor.ids.front(), true);
+    screen.monitorId = L"\\\\?\\DISPLAY#OTHER#1";
+    CHECK(inspectTarget(screen).status == TargetStatus::Gone);
+    CHECK(videoOrigin(screen).onMonitor.empty());
+    screen.monitorId.clear();
+    CHECK(inspectTarget(screen).status == TargetStatus::Ready);
+}
+
 TEST(capture_window_ignores_overlapping_window) {
     const auto device = captureDevice();
     if (!device) return;

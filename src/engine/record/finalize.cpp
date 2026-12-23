@@ -112,6 +112,13 @@ RecordResult finalizeSession(FinalizeJob job) noexcept {
             loadCover(result);
             return {};
         });
+        if (result.partial) {
+            // Часть фрагментов не вошла: причина может быть временной, поэтому сеанс остаётся в списке
+            // незавершённых и сборку можно повторить.
+            note(job.folder.path(), job.manifest, ManifestState::Failed);
+            journal("record.saved", "partial");
+            return result;
+        }
         note(job.folder.path(), job.manifest, ManifestState::Done);
         job.folder.remove();
         result.fragments.clear();

@@ -1,6 +1,7 @@
 // Выбранный источник и его текущее положение. Исчезнувший объект никогда не заменяется другим.
 #include "capture_target.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace sk {
@@ -19,6 +20,12 @@ RectI partOnMonitor(const CaptureTarget& target, const MonitorInfo& monitor) {
     return target.kind == TargetKind::Region ? intersect(target.region, whole) : whole;
 }
 
+GeometryKey geometryOn(const CaptureTarget& target, const RectI& part, const MonitorInfo& monitor) {
+    GeometryKey key{part.size(), monitor.dpi, monitor.rotation};
+    if (target.kind == TargetKind::Region) key.monitor = monitor.bounds.size();
+    return key;
+}
+
 TargetState inspectWindow(const CaptureTarget& target) {
     TargetState state;
     if (!sameWindow(target)) return state;
@@ -35,11 +42,27 @@ TargetState inspectWindow(const CaptureTarget& target) {
     return state;
 }
 
+std::wstring displayId(const std::wstring& device) {
+    const auto monitor = findMonitor(device);
+    return monitor && !monitor->ids.empty() ? monitor->ids.front() : std::wstring();
+}
+
 }  // namespace
+
+std::optional<MonitorInfo> targetMonitor(const CaptureTarget& target) {
+    auto monitor = findMonitor(target.monitorDevice);
+    // Пустой список значит «Windows не ответила», а не «дисплей другой».
+    if (!monitor || target.monitorId.empty() || monitor->ids.empty()) return monitor;
+    const bool same = std::any_of(monitor->ids.begin(), monitor->ids.end(), [&](const std::wstring& id) {
+        return ::lstrcmpiW(id.c_str(), target.monitorId.c_str()) == 0;
+    });
+    return same ? std::move(monitor) : std::nullopt;
+}
 
 CaptureTarget CaptureTarget::monitor(std::wstring device) {
     CaptureTarget target;
     target.kind = TargetKind::Monitor;
+    target.monitorId = displayId(device);
     target.monitorDevice = std::move(device);
     return target;
 }
@@ -47,6 +70,7 @@ CaptureTarget CaptureTarget::monitor(std::wstring device) {
 CaptureTarget CaptureTarget::regionOn(std::wstring device, RectI rect) {
     CaptureTarget target;
     target.kind = TargetKind::Region;
+    target.monitorId = displayId(device);
     target.monitorDevice = std::move(device);
     target.region = rect;
     return target;
@@ -64,13 +88,13 @@ TargetState inspectTarget(const CaptureTarget& target) {
     if (target.kind == TargetKind::Window) return inspectWindow(target);
     TargetState state;
     if (target.kind == TargetKind::None) return state;
-    const auto monitor = findMonitor(target.monitorDevice);
+    const auto monitor = targetMonitor(target);
     if (!monitor) return state;
     const RectI part = partOnMonitor(target, *monitor);
     if (part.empty()) return state;
     state.status = TargetStatus::Ready;
     state.desktop = part.offset(monitor->bounds.x, monitor->bounds.y);
-    state.geometry = {part.size(), monitor->dpi, monitor->rotation};
+    state.geometry = geometryOn(target, part, *monitor);
     return state;
 }
 
@@ -83,9 +107,9 @@ VideoOrigin videoOrigin(const CaptureTarget& target) {
     }
     origin.kind = target.kind == TargetKind::Region ? VideoOrigin::Kind::Region : VideoOrigin::Kind::Monitor;
     origin.monitor = monitorKey(target.monitorDevice);
-    if (const auto monitor = findMonitor(target.monitorDevice)) {
+    if (const auto monitor = targetMonitor(target)) {
         origin.onMonitor = partOnMonitor(target, *monitor);
-        origin.current = {origin.onMonitor.size(), monitor->dpi, monitor->rotation};
+        origin.current = geometryOn(target, origin.onMonitor, *monitor);
     } else if (target.kind == TargetKind::Region) {
         origin.onMonitor = target.region;
     }

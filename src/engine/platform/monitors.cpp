@@ -55,7 +55,8 @@ DisplayPaths activePaths() {
     return result;
 }
 
-std::wstring modelName(const DisplayPaths& config, const wchar_t* device) {
+// Имя модели и пути дисплеев, на которые выводится источник с этим именем GDI.
+void describeDisplays(const DisplayPaths& config, MonitorInfo& info) {
     for (const DISPLAYCONFIG_PATH_INFO& path : config.paths) {
         DISPLAYCONFIG_SOURCE_DEVICE_NAME source{};
         source.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
@@ -63,7 +64,7 @@ std::wstring modelName(const DisplayPaths& config, const wchar_t* device) {
         source.header.adapterId = path.sourceInfo.adapterId;
         source.header.id = path.sourceInfo.id;
         if (::DisplayConfigGetDeviceInfo(&source.header) != ERROR_SUCCESS) continue;
-        if (::lstrcmpiW(source.viewGdiDeviceName, device) != 0) continue;
+        if (::lstrcmpiW(source.viewGdiDeviceName, info.device.c_str()) != 0) continue;
 
         DISPLAYCONFIG_TARGET_DEVICE_NAME target{};
         target.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
@@ -71,9 +72,9 @@ std::wstring modelName(const DisplayPaths& config, const wchar_t* device) {
         target.header.adapterId = path.targetInfo.adapterId;
         target.header.id = path.targetInfo.id;
         if (::DisplayConfigGetDeviceInfo(&target.header) != ERROR_SUCCESS) continue;
-        if (target.monitorFriendlyDeviceName[0] != L'\0') return target.monitorFriendlyDeviceName;
+        if (info.name.empty()) info.name = target.monitorFriendlyDeviceName;
+        if (target.monitorDevicePath[0] != L'\0') info.ids.emplace_back(target.monitorDevicePath);
     }
-    return {};
 }
 
 }  // namespace
@@ -92,7 +93,7 @@ std::vector<MonitorInfo> enumerateMonitors() {
         MonitorInfo info;
         info.handle = handle;
         info.device = raw.szDevice;
-        info.name = modelName(config, raw.szDevice);
+        describeDisplays(config, info);
         info.bounds = toRect(raw.rcMonitor);
         info.work = toRect(raw.rcWork);
         info.primary = (raw.dwFlags & MONITORINFOF_PRIMARY) != 0;

@@ -25,9 +25,6 @@ jobs:
         with:
           msbuild-architecture: x64
 
-      - name: Покрытие графики
-        run: python tools/check-assets.py
-
       - name: Сборка ядра и движка
         shell: pwsh
         run: scripts/build.ps1 -Configuration Release -Target core_tests,engine_tests
@@ -54,6 +51,10 @@ jobs:
         timeout-minutes: 15
         run: scripts/run-engine-tests.ps1
 
+      - name: Покрытие графики
+        if: ${{ !cancelled() }}
+        run: python tools/check-assets.py
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -78,6 +79,7 @@ jobs:
           msbuild-architecture: x64
 
       - name: Сборка приложения и установщика
+        id: build
         shell: pwsh
         run: scripts/build-installer.ps1
 
@@ -103,7 +105,7 @@ jobs:
         run: scripts/ci/ui-tests.ps1
 
       - name: Установка, обновление, удаление
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: powershell
         timeout-minutes: 8
         run: scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName
