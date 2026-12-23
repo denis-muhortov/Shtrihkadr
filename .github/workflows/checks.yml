@@ -2,6 +2,7 @@
 # прежнего прогона: правку сценария проверки не нужно ждать вместе со сборкой.
 # Пример: gh workflow run checks.yml -f run=<номер прогона windows>
 # Только сценарии приёмки: -f basic=false -f topics=session. Часть из них: -f only="A06;A12"
+# Масштаб экрана 150 %: -f scale=150 -f topics=capture -f only=A04. Запись на два часа: -f topics=long -f minutes=120
 name: checks
 on:
   workflow_call:
@@ -10,12 +11,16 @@ on:
       basic: { type: boolean, default: true }
       topics: { type: string, default: '' }
       only: { type: string, default: '' }
+      scale: { type: string, default: '' }
+      minutes: { type: string, default: '' }
   workflow_dispatch:
     inputs:
       run: { type: string, required: true, description: 'Номер прогона windows с установщиком' }
       basic: { type: boolean, default: true, description: 'Интерфейс и установщик' }
-      topics: { type: string, default: 'capture,session,settings,review', description: 'Сценарии приёмки' }
+      topics: { type: string, default: 'capture,session,settings,keyboard,folders,review,long', description: 'Сценарии приёмки' }
       only: { type: string, default: '', description: 'Начала названий через точку с запятой' }
+      scale: { type: string, default: '', description: 'Масштаб экрана в процентах, например 150' }
+      minutes: { type: string, default: '', description: 'Длительность темы long в минутах' }
 permissions:
   contents: read
   actions: read
@@ -24,7 +29,7 @@ jobs:
   checks:
     name: Проверка программы и установщика
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: ${{ inputs.minutes != '' && 330 || 90 }}
     steps:
       - uses: actions/checkout@v7
       - name: Разбор сценариев
@@ -34,6 +39,14 @@ jobs:
         with:
           name: installer
           path: build/installer
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        if: ${{ inputs.basic }}
+        continue-on-error: true
+        with:
+          name: installer-next
+          path: build/next
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v8
@@ -65,6 +78,12 @@ jobs:
         shell: powershell
         run: scripts/ci/prepare-desktop.ps1
 
+      - name: Масштаб экрана
+        if: ${{ !cancelled() && inputs.scale != '' }}
+        shell: powershell
+        env: { SCALE: '${{ inputs.scale }}' }
+        run: scripts/ci/set-scale.ps1 -Percent $env:SCALE
+
       - name: Первый запуск
         id: start
         if: ${{ !cancelled() }}
@@ -81,15 +100,17 @@ jobs:
       - name: Сценарии приёмки
         if: ${{ !cancelled() && inputs.topics != '' && steps.start.outcome == 'success' }}
         shell: powershell
-        timeout-minutes: 35
-        env: { TOPICS: '${{ inputs.topics }}', ONLY: '${{ inputs.only }}' }
+        timeout-minutes: ${{ inputs.minutes != '' && 300 || 60 }}
+        env: { TOPICS: '${{ inputs.topics }}', ONLY: '${{ inputs.only }}', SK_SCALE: '${{ inputs.scale }}', SK_LONG_MINUTES: '${{ inputs.minutes }}' }
         run: scripts/ci/ui-acceptance.ps1 -Topic ($env:TOPICS -split ',') -Only @($env:ONLY -split ';' | Where-Object { $_ })
 
       - name: Установка, обновление, удаление
         if: ${{ !cancelled() && inputs.basic }}
         shell: powershell
         timeout-minutes: 8
-        run: scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName
+        run: |
+          $next = @(Get-ChildItem build\next\*.exe -ErrorAction SilentlyContinue | ForEach-Object FullName)
+          scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName -Next "$next"
 
       - uses: actions/upload-artifact@v7
         if: always()

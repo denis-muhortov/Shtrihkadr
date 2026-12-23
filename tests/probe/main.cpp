@@ -1,10 +1,12 @@
 // Разбор готового ролика для сценариев приёмки (scripts/ci/ui-acceptance.ps1): что на самом деле видно и слышно.
-// media_probe.exe ролик.mp4 [--area x,y,w,h,RRGGBB[,допуск]] [--tone Гц] [--frame секунда,файл.png] ...
+// media_probe.exe ролик.mp4 [--area x,y,w,h,RRGGBB[,допуск]] [--tone Гц] [--frame секунда,файл.png] [--seek секунда]
+//                 [--beep Гц] ...
 // Ответ — JSON в стандартном выводе. Участок совпал, если весь он (сетка 5 × 5 точек) нужного цвета.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <cwchar>
 #include <numbers>
 #include <string>
@@ -41,7 +43,10 @@ struct Area {
         return true;
     }
     void add(const sk::Image& image, double at) {
-        if (covers(image)) {
+        const bool on = covers(image);
+        if (on && !lit) onsets.push_back(at);
+        lit = on;
+        if (on) {
             if (match++ == 0) firstMatch = at;
             lastMatch = at;
             return;
@@ -54,6 +59,8 @@ struct Area {
         }
         lastMiss = at;
     }
+    bool lit = false;
+    std::vector<double> onsets;  // моменты, когда участок стал нужного цвета
 };
 
 struct Frame {
@@ -62,11 +69,20 @@ struct Frame {
     bool saved = false;
 };
 
+// Кадр, найденный перемоткой, обязан совпасть с тем же кадром последовательного прохода.
+struct Seek {
+    double at = 0;
+    double best = 1;  // дальше секунды от нужного момента кадр не годится
+    sk::Image expected;
+};
+
 struct Request {
     std::wstring file;
     std::vector<Area> areas;
     std::vector<int> tones;
     std::vector<Frame> frames;
+    std::vector<Seek> seeks;
+    int beep = 0;
 };
 
 bool parse(int argc, wchar_t** argv, Request& request) {
@@ -90,6 +106,12 @@ bool parse(int argc, wchar_t** argv, Request& request) {
             const double at = std::wcstod(value, &rest);
             if (!rest || *rest != L',') return false;
             request.frames.push_back({at, rest + 1, false});
+        } else if (name == L"--seek") {
+            Seek seek;
+            seek.at = std::wcstod(value, nullptr);
+            request.seeks.push_back(std::move(seek));
+        } else if (name == L"--beep") {
+            request.beep = static_cast<int>(std::wcstol(value, nullptr, 10));
         } else {
             return false;
         }
@@ -118,6 +140,40 @@ void printLevels(const char* name, const std::vector<float>& stereo, int hz) {
     const std::size_t total = stereo.size() / 2 / window;
     for (std::size_t i = 0; i < total; ++i)
         std::printf("%s%.4f", i ? "," : "", level(stereo, i * window, window, hz));
+    std::printf("]");
+}
+
+// Начала импульсов тона по окнам 10 мс. Провал внутри импульса не считается новым началом.
+void printBeeps(const std::vector<float>& stereo, int hz) {
+    std::printf("\"beeps\":[");
+    const auto slice = static_cast<std::size_t>(kRate / 100);
+    bool loud = false;
+    double previous = -1;
+    for (std::size_t i = 0; hz && i + slice <= stereo.size() / 2; i += slice) {
+        const bool high = level(stereo, i, slice, hz) > 0.1;
+        const double at = static_cast<double>(i) / kRate;
+        if (high && !loud && (previous < 0 || at - previous > 0.5)) {
+            std::printf("%s%.2f", previous < 0 ? "" : ",", at);
+            previous = at;
+        }
+        loud = high;
+    }
+    std::printf("]");
+}
+
+// Перемотка к каждому запрошенному моменту и побайтное сравнение с кадром из прохода.
+void printSeeks(const Request& request) {
+    std::printf("\"seeks\":[");
+    for (std::size_t i = 0; i < request.seeks.size(); ++i) {
+        const Seek& s = request.seeks[i];
+        const auto got =
+            sk::readFrameAt(request.file, static_cast<sk::Ticks>(s.at * static_cast<double>(sk::kTicksPerSecond)));
+        bool same = got.ok() && !s.expected.empty() && got->size.w == s.expected.size.w &&
+                    got->size.h == s.expected.size.h;
+        for (int y = 0; same && y < s.expected.size.h; ++y)
+            same = std::memcmp(got->row(y), s.expected.row(y), static_cast<std::size_t>(s.expected.stride())) == 0;
+        std::printf("%s{\"same\":%s}", i ? "," : "", same ? "true" : "false");
+    }
     std::printf("]");
 }
 
@@ -151,6 +207,11 @@ int wmain(int argc, wchar_t** argv) {
         for (Area& area : request.areas) area.add(image, at);
         for (Frame& frame : request.frames)
             if (!frame.saved && at >= frame.at) frame.saved = !sk::savePng(image, frame.file);
+        for (Seek& seek : request.seeks)
+            if (const double off = std::abs(at - seek.at); off < seek.best) {
+                seek.best = off;
+                seek.expected = image;
+            }
         return true;
     });
     if (read) return failed("frames", read);
@@ -175,11 +236,17 @@ int wmain(int argc, wchar_t** argv) {
     for (std::size_t i = 0; i < request.areas.size(); ++i) {
         const Area& a = request.areas[i];
         std::printf("%s{\"match\":%d,\"miss\":%d,\"firstMatch\":%.3f,\"lastMatch\":%.3f,\"firstMiss\":%.3f,"
-                    "\"lastMiss\":%.3f,\"missColor\":\"%02X%02X%02X\"}",
+                    "\"lastMiss\":%.3f,\"missColor\":\"%02X%02X%02X\",\"onsets\":[",
                     i ? "," : "", a.match, a.miss, a.firstMatch, a.lastMatch, a.firstMiss, a.lastMiss, a.missed[2],
                     a.missed[1], a.missed[0]);
+        for (std::size_t k = 0; k < a.onsets.size(); ++k) std::printf("%s%.3f", k ? "," : "", a.onsets[k]);
+        std::printf("]}");
     }
-    std::printf("],\"savedFrames\":%d}\n",
+    std::printf("],");
+    printBeeps(sound, request.beep);
+    std::printf(",");
+    printSeeks(request);
+    std::printf(",\"savedFrames\":%d}\n",
                 static_cast<int>(std::count_if(request.frames.begin(), request.frames.end(),
                                                [](const Frame& frame) { return frame.saved; })));
     return 0;

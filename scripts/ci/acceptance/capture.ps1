@@ -1,154 +1,6 @@
-﻿# Приёмка: захват, снимки, маски, эффекты (A03, A04, A07, A09, A10, A11). Подключается из ui-acceptance.ps1.
+﻿# Приёмка: захват, снимки, маски, эффекты (A03, A04, A07–A11). Подключается из ui-acceptance.ps1.
 # Ролики разбирает media_probe, снимки сравниваются по пикселям. Участки «клиентские» считаются от угла сцены.
-Add-Type -ReferencedAssemblies System.Drawing @'
-using System;
-using System.Drawing;
-using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
-public static class CaptureCheckNative {
-    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
-    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
-    [StructLayout(LayoutKind.Sequential)] struct CURSORINFO { public int Size, Flags; public IntPtr Cursor; public POINT At; }
-    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr w, int attribute, out RECT r, int size);
-    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr w, ref POINT p);
-    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out RECT r);
-    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int cx, int cy, uint flags);
-    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr w);
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint process);
-    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
-    [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CURSORINFO info);
-    static int[] Box(RECT r) { return new int[] { r.L, r.T, r.R - r.L, r.B - r.T }; }
-    // Видимая рамка окна: её и отдаёт захват окна.
-    public static int[] Frame(IntPtr w) { RECT r; DwmGetWindowAttribute(w, 9, out r, 16); return Box(r); }
-    public static int[] Outer(IntPtr w) { RECT r; GetWindowRect(w, out r); return Box(r); }
-    public static int[] Client(IntPtr w) { POINT p = new POINT(); ClientToScreen(w, ref p); return new int[] { p.X, p.Y }; }
-    public static void Raise(IntPtr w) {
-        SetWindowPos(w, (IntPtr)(-1), 0, 0, 0, 0, 0x13); SetWindowPos(w, (IntPtr)(-2), 0, 0, 0, 0, 0x13); SetForegroundWindow(w);
-    }
-    public static int OwnerAt(int x, int y) {
-        POINT p; p.X = x; p.Y = y; uint owner; GetWindowThreadProcessId(WindowFromPoint(p), out owner); return (int)owner;
-    }
-    public static int ActiveOwner() { uint owner; GetWindowThreadProcessId(GetForegroundWindow(), out owner); return (int)owner; }
-    public static void CtrlChord(byte key) {
-        byte[] keys = { 0x11, key, key, 0x11 };
-        for (int i = 0; i < 4; i++) { keybd_event(keys[i], 0, i < 2 ? 0u : 2u, UIntPtr.Zero); System.Threading.Thread.Sleep(60); }
-    }
-    // 1 — курсор показан, 0 — скрыт программой, 2 — подавлен Windows, -1 — нет ответа.
-    public static int CursorFlags() {
-        CURSORINFO i = new CURSORINFO(); i.Size = Marshal.SizeOf(typeof(CURSORINFO)); return GetCursorInfo(ref i) ? i.Flags : -1;
-    }
-    static byte[] Bytes(Bitmap m) {
-        BitmapData d = m.LockBits(new Rectangle(0, 0, m.Width, m.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-        byte[] bytes = new byte[d.Stride * d.Height]; Marshal.Copy(d.Scan0, bytes, 0, bytes.Length); m.UnlockBits(d); return bytes;
-    }
-    static bool Differs(byte[] x, int i, int b, int g, int r, int tolerance) {
-        return Math.Abs(x[i] - b) > tolerance || Math.Abs(x[i + 1] - g) > tolerance || Math.Abs(x[i + 2] - r) > tolerance;
-    }
-    // Сколько пикселей различается; -1, если размеры разные.
-    public static int Diff(Bitmap a, Bitmap b, int tolerance) {
-        if (a.Width != b.Width || a.Height != b.Height) return -1;
-        byte[] x = Bytes(a), y = Bytes(b); int count = 0;
-        for (int i = 0; i < x.Length; i += 4) if (Differs(x, i, y[i], y[i + 1], y[i + 2], tolerance)) count++;
-        return count;
-    }
-    // Сколько пикселей участка не того цвета; -1, если участок выходит за картинку.
-    public static int Other(Bitmap m, int left, int top, int w, int h, int rgb, int tolerance) {
-        if (left < 0 || top < 0 || left + w > m.Width || top + h > m.Height) return -1;
-        byte[] x = Bytes(m); int count = 0;
-        for (int row = top; row < top + h; row++)
-            for (int column = left; column < left + w; column++)
-                if (Differs(x, (row * m.Width + column) * 4, rgb & 255, (rgb >> 8) & 255, (rgb >> 16) & 255, tolerance)) count++;
-        return count;
-    }
-}
-'@
-$script:CapHelpers = @()
-
-# ---- Обвязка сценария ----
-function Cap-Run([string]$capId, [scriptblock]$capBody) {
-    Get-Process Shtrihkadr -ErrorAction SilentlyContinue | Stop-Process -Force; $capDone = $false; try { & $capBody; $capDone = $true }
-    finally {
-        if (-not $capDone) { Shot "$capId-сбой"; Tree "$capId-сбой" }; Stop-Tone
-        foreach ($helper in $script:CapHelpers) { if (-not $helper.HasExited) { $helper.Kill() } }; $script:CapHelpers = @()
-        if ($script:App) { Stop-App }
-    }
-}
-function Cap-App([string]$id, [bool]$inShots, [hashtable]$more = @{}) {
-    Remove-Item "$env:TEMP\sk-ui-light-$inShots-$($more.Count)-cap-$id" -Recurse -Force -ErrorAction SilentlyContinue
-    Start-App 'light' $inShots '' $more "-cap-$id"; if (-not (ById 'Record' 20)) { throw 'Панель не появилась' }
-}
-# X, Y — угол клиентской части на экране; OX, OY — он же внутри кадра захвата окна; FW, FH — размер этого кадра.
-function Cap-Scene {
-    $handle = [IntPtr]$sceneWindow.Current.NativeWindowHandle; [CaptureCheckNative]::Raise($handle); Start-Sleep -Milliseconds 300
-    $frame = [CaptureCheckNative]::Frame($handle); $client = [CaptureCheckNative]::Client($handle)
-    [pscustomobject]@{ Handle = $handle; X = $client[0]; Y = $client[1]; FW = $frame[2]; FH = $frame[3]
-        OX = $client[0] - $frame[0]; OY = $client[1] - $frame[1] }
-}
-function Cap-Grab([int]$x, [int]$y, [int]$w, [int]$h) {
-    $bitmap = New-Object System.Drawing.Bitmap $w, $h; $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-    $graphics.CopyFromScreen($x, $y, 0, 0, (New-Object System.Drawing.Size $w, $h)); $graphics.Dispose(); $bitmap
-}
-# Окно одного цвета (или с полем ввода) в отдельном процессе.
-function Cap-Form([int]$rgb, [int]$x, [int]$y, [int]$w, [int]$h, [bool]$onTop, [switch]$Field) {
-    $code = ("Add-Type -AssemblyName System.Windows.Forms, System.Drawing; `$f = New-Object System.Windows.Forms.Form; " +
-        "`$f.FormBorderStyle = 'None'; `$f.StartPosition = 'Manual'; `$f.ShowInTaskbar = `$false; `$f.TopMost = `${5}; " +
-        "`$f.Location = New-Object System.Drawing.Point {0}, {1}; `$f.Size = New-Object System.Drawing.Size {2}, {3}; " +
-        "`$f.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#{4:X6}'); ") -f $x, $y, $w, $h, $rgb, $onTop
-    if ($Field) { $code += "`$t = New-Object System.Windows.Forms.TextBox; `$t.Multiline = `$true; `$t.Dock = 'Fill'; `$f.Controls.Add(`$t); " }
-    $code += '[void]$f.ShowDialog()'; $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
-    $form = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', $encoded
-    $script:CapHelpers += $form; $shown = WaitFor { [CaptureCheckNative]::OwnerAt($x + 8, $y + $h - 8) -eq $form.Id } 30
-    if (-not $shown) { throw 'Вспомогательное окно не появилось' }; Start-Sleep -Milliseconds 500; $form
-}
-
-# ---- Выделение области: мышь, затем точный размер цифрами «ширина x высота» ----
-function Cap-Overlay { Roots | Where-Object { $_.Current.Name -like 'Выделение области*' } | Select-Object -First 1 }
-function Cap-Select([int]$x, [int]$y, [int]$w, [int]$h) {
-    $overlay = WaitFor { Cap-Overlay } 8; if (-not $overlay) { Check 'Выделение области открылось' $false; throw 'Нет окна выделения' }
-    Start-Sleep -Milliseconds 300; Drag $x $y ($x + $w - 20) ($y + $h - 20); Keys ('{0}x{1}{{ENTER}}' -f $w, $h); $title = $overlay.Current.Name
-    Check "Выделено ровно $w × $h" ($title -like "*$w × $h*") $title; Keys '{ENTER}'
-    Check 'Выделение закрылось по Enter' ([bool](WaitFor { -not (Cap-Overlay) } 5)); [void][Native]::SetCursorPos(1880, 1000)
-}
-function Cap-Region([int]$x, [int]$y, [int]$w, [int]$h) {
-    Press-Id 'Source'; Press-Id 'SourceTabRegion'; Press-Id 'SourcePickRegion'; Cap-Select $x $y $w $h; Start-Sleep -Milliseconds 500
-}
-
-# ---- Ролики и снимки ----
-function Cap-Record {
-    Press-Id 'Record'; if (-not (ById 'Stop' 15)) { throw 'Запись не началась' }
-}
-# Только корень папки: временная сборка лежит глубже, и общий Stop-Recording может принять её за готовый ролик.
-function Cap-Stop([string]$label) {
-    $capKnown = @(Get-ChildItem $script:Files -Filter *.mp4 -File | ForEach-Object FullName); Press-Id 'Stop'
-    $file = WaitFor {
-        Get-ChildItem $script:Files -Filter *.mp4 -File | Where-Object { $_.FullName -notin $capKnown -and $_.Length -gt 0 } | Select-Object -First 1
-    } 40
-    [void](ById 'Record' 30)
-    Check "${label}: ролик сохранён" ([bool]$file); if (-not $file) { throw "${label}: нет ролика" }; $file.FullName
-}
-function Cap-A([int]$x, [int]$y, [int]$w, [int]$h, [string]$rgb, [int]$tolerance = 18) { "$x,$y,$w,$h,$rgb,$tolerance" }
-function Cap-Probe([string]$file, [string[]]$areas, [string[]]$more = @()) {
-    $list = @(); foreach ($area in $areas) { $list += '--area', $area }; Probe $file ($list + $more)
-}
-# Участок нужного цвета на каждом кадре. Пустой ролик проверку не проходит.
-function Cap-Always([string]$label, $probe, [int]$index) {
-    $area = $probe.areas[$index]
-    Check $label ($probe.frames -gt 30 -and $area.miss -eq 0) "кадров $($probe.frames), мимо $($area.miss), с $($area.firstMiss) с, цвет там $($area.missColor)"
-}
-function Cap-Load([string]$path) {
-    $source = New-Object System.Drawing.Bitmap $path; $copy = New-Object System.Drawing.Bitmap $source; $source.Dispose(); $copy
-}
-# Выполнить действие и дождаться нового PNG. Возвращает картинку или пусто.
-function Cap-NewPicture([scriptblock]$capAction) {
-    $capKnown = @(Pictures | ForEach-Object FullName); [void](& $capAction)
-    WaitFor {
-        $capFile = Pictures | Where-Object { $_.FullName -notin $capKnown } | Select-Object -First 1
-        if ($capFile) { try { Cap-Load $capFile.FullName } catch { } }
-    } 12
-}
-function Cap-Mode([string]$id) { Press-Id 'CameraModes'; Press-Id $id }
+. "$PSScriptRoot\capture-lib.ps1"
 
 Section 'A03 · Экран, окно и область' {
     Cap-Run 'A03' {
@@ -193,6 +45,9 @@ Section 'A04 · Точная область, PNG, ролик и перо' {
     Cap-Run 'A04' {
         Cap-App 'a04' $false @{ pointer = @{ clicks = $true }; reducedMotion = 1 }   # кольцо клика без роста
         $sc = Cap-Scene; [void][Native]::SetCursorPos(1880, 1000)
+        $k = [CaptureCheckNative]::GetDpiForWindow($sc.Handle) / 96.0
+        $want = if ($env:SK_SCALE) { [int]$env:SK_SCALE } else { 100 }
+        Check "A04: масштаб экрана $want %" ([int]($k * 100) -eq $want) "$([int]($k * 100)) %"
         # Клетки 1 и 2 с белым промежутком: сдвиг на пиксель приносит белый в крайний столбец.
         $x = $sc.X + 40; $y = $sc.Y + 40; Cap-Region $x $y 360 240; Check 'Источник — область' ([bool](ByName 'Источник: Область' 3))
         $reference = Cap-Grab $x $y 360 240; $png = Cap-NewPicture { Cap-Mode 'ShotRegion'; Cap-Select $x $y 360 240 }
@@ -221,7 +76,7 @@ Section 'A04 · Точная область, PNG, ролик и перо' {
         [void][Native]::SetCursorPos(1880, 1000); Start-Sleep -Milliseconds 300; $file = Cap-Stop 'Область с пером'
         $r = Cap-Probe $file @((Cap-A 0 0 1 240 '4682B4'), (Cap-A 359 0 1 240 '8FBC8F'), (Cap-A 0 0 170 1 '4682B4'),
             (Cap-A 190 239 170 1 '8FBC8F'), (Cap-A 175 10 10 220 'FFFFFF'), (Cap-A 75 119 30 2 '4682B4'),
-            (Cap-A 265 119 30 2 'FFDF88' 35), (Cap-A 241 179 2 3 'FFDF88' 55)) @('--frame', "2.5,$($out.FullName)\A04-кадр-ролика.png")
+            (Cap-A 265 119 30 2 'FFDF88' 35), (Cap-A (260 - [int](19 * $k)) 179 2 3 'FFDF88' 55)) @('--frame', "2.5,$($out.FullName)\A04-кадр-ролика.png")
         Check 'Ролик области 360 × 240' ($r.width -eq 360 -and $r.height -eq 240) "$($r.width) × $($r.height)"
         $names = 'левый край', 'правый край', 'верхний край', 'нижний край', 'белый промежуток на своём месте', 'соседняя клетка без пера'
         for ($i = 0; $i -lt 6; $i++) { Cap-Always "Ролик: $($names[$i])" $r $i }; $arrow = $r.areas[6]
@@ -231,11 +86,41 @@ Section 'A04 · Точная область, PNG, ролик и перо' {
     }
 }
 
+Section 'A08 · Стрелка, круг, отмена линии; в ролике нет палитры' {
+    Cap-Run 'A08' {
+        Cap-App 'a08' $false; $sc = Cap-Scene; [void][Native]::SetCursorPos(1880, 1000)
+        $grip = (ById 'Grip').Current.BoundingRectangle; $dots = (ById 'More').Current.BoundingRectangle
+        [void](Cap-Form 0xC06000 ([int]$grip.X - 150) 0 ([int]($dots.Right - $grip.X) + 300) 150 $false)
+        Press-Id 'Source'; Press-Id 'SourceTabScreen'; [void](Use-Element (ById 'SourceMonitor1' 5)); Start-Sleep -Milliseconds 500; Keys '{ESC}'
+        $clicks = SceneClicks
+        # Кнопки «Рисовать» в «Готово» на панели нет: палитра открывается уже при записи.
+        Cap-Record; Start-Sleep 1; Press-Id 'Draw'
+        $first = (ById 'InkPen').Current.BoundingRectangle; $last = (ById 'InkClear').Current.BoundingRectangle
+        Press-Id 'InkArrow'; Drag ($sc.X + 245) ($sc.Y + 160) ($sc.X + 385) ($sc.Y + 160)
+        Press-Id 'InkEllipse'; Drag ($sc.X + 615) ($sc.Y + 80) ($sc.X + 775) ($sc.Y + 240)
+        Press-Id 'InkLine'; Drag ($sc.X + 815) ($sc.Y + 160) ($sc.X + 955) ($sc.Y + 160)
+        Start-Sleep 1; Press-Id 'InkUndo'; Start-Sleep 2
+        Check 'A08: палитра открыта до конца записи' ([bool](ById 'InkPen' 2))
+        Check 'A08: рисование не щёлкнуло по программе' ((SceneClicks) -eq $clicks)
+        $file = Cap-Stop 'Разметка'
+        $r = Cap-Probe $file @((Cap-A ($sc.X + 265) ($sc.Y + 159) 30 2 'FFDF88' 35), (Cap-A ($sc.X + 377) ($sc.Y + 155) 2 2 'FFDF88' 55),
+            (Cap-A ($sc.X + 614) ($sc.Y + 159) 2 3 'FFDF88' 55), (Cap-A ($sc.X + 619) ($sc.Y + 85) 10 10 'F08080'),
+            (Cap-A ($sc.X + 870) ($sc.Y + 159) 30 2 'FFDF88' 35),
+            (Cap-A ([int]$first.X) ([int]$first.Y) ([int]($last.Right - $first.X)) ([int]($last.Bottom - $first.Y)) 'C06000' 24)) @(
+            '--frame', "6.5,$($out.FullName)\A08-разметка-ролика.png")
+        $v = $r.areas; $end = $r.duration - 0.5
+        Check 'A08: стрелка с наконечником в ролике' ($v[0].lastMatch -ge $end -and $v[1].lastMatch -ge $end) "древко до $($v[0].lastMatch), наконечник до $($v[1].lastMatch) с"
+        Check 'A08: окружность в ролике' ($v[2].lastMatch -ge $end -and $v[3].miss -eq 0) "край до $($v[2].lastMatch) с, угол мимо $($v[3].miss)"
+        Check 'A08: линия была и отменена' ($v[4].match -ge 10 -and $v[4].lastMatch -lt $r.duration - 1) "кадров $($v[4].match), до $($v[4].lastMatch) из $($r.duration) с"
+        Cap-Always 'A08: в ролике вместо палитры виден фон под ней' $r 5
+    }
+}
+
 # Все виды снимка подряд: каждая подтверждённая команда даёт свой кадр, отменённая — ничего.
 function Cap-ShotSet($sc, $reference, [string]$phase, [bool]$paused) {
     $start = (Pictures).Count
     $sets = @(
-        @{ n = 'текущий кадр'; act = { Cap-Mode 'ShotCurrent' }; w = 1400; h = 900; x = $sc.X + 60 - 200; y = $sc.Y + 60 - 120 },
+        @{ n = 'текущий кадр'; act = { Cap-Mode 'ShotCurrent' }; w = 1400; h = 1020; x = $sc.X + 60 - 200; y = $sc.Y + 60 },
         @{ n = 'весь экран'; act = { Cap-Mode 'ShotMonitor' }; w = 1920; h = 1080; x = $sc.X + 60; y = $sc.Y + 60 },
         @{ n = 'окно'; act = { Cap-Mode 'ShotWindow'; [void](Use-Element (WaitFor { Search-Like 'SourceWindow' '*Тестовая сцена*' } 10)) }
             w = $sc.FW; h = $sc.FH; x = $sc.OX + 60; y = $sc.OY + 60 },
@@ -264,16 +149,25 @@ Section 'A07 · Снимки без остановки видео' {
     Cap-Run 'A07' {
         Cap-App 'a07' $false @{ audio = @{ speaker = $true } }; $sc = Cap-Scene; [void][Native]::SetCursorPos(1880, 1000)
         # Видео пишет область экрана: в неё попали бы затемнение и рамка, а кадры отличаются размером от остальных.
-        Cap-Region 200 120 1400 900; $reference = Cap-Grab ($sc.X + 40) ($sc.Y + 40) 360 240; Cap-ShotSet $sc $reference 'В ожидании' $false
-        Start-Tone 440; Cap-Record; $clock = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep 1; Cap-ShotSet $sc $reference 'При записи' $false
+        # Область накрывает панель: под ней однотонная подложка, и в ролике на этом месте должна быть она.
+        $grip = (ById 'Grip').Current.BoundingRectangle; $dots = (ById 'More').Current.BoundingRectangle
+        [void](Cap-Form 0xC06000 ([int]$grip.X - 150) 0 ([int]($dots.Right - $grip.X) + 300) 150 $false)
+        Cap-Region 200 0 1400 1020; $reference = Cap-Grab ($sc.X + 40) ($sc.Y + 40) 360 240; Cap-ShotSet $sc $reference 'В ожидании' $false
+        Start-Tone 440; Cap-Record; $clock = [Diagnostics.Stopwatch]::StartNew()
+        $a = (ById 'Pause').Current.BoundingRectangle; $b = (ById 'Stop').Current.BoundingRectangle
+        $px = [int][Math]::Min($a.X, $b.X); $py = [int][Math]::Max($a.Y, $b.Y)
+        $pw = [int][Math]::Max($a.Right, $b.Right) - $px; $ph = [int][Math]::Min($a.Bottom, $b.Bottom) - $py
+        Check 'Во время записи «Пауза» и «Стоп» стоят внутри области записи' ($px -ge 200 -and $px + $pw -le 1600 -and $py + $ph -le 1020) "$px,$py $pw × $ph"
+        Start-Sleep 1; Cap-ShotSet $sc $reference 'При записи' $false
         Check 'После снимков запись идёт' ([bool](ById 'Pause' 3)); $live = $clock.Elapsed.TotalSeconds; Press-Id 'Pause'; $clock.Restart()
         Check 'Ручная пауза включена' ([bool](ById 'Resume' 5)); Cap-ShotSet $sc $reference 'На паузе' $true; Shot 'A07-пауза-после-снимков'
         $held = $clock.Elapsed.TotalSeconds; Press-Id 'Resume'; $clock.Restart(); Start-Sleep -Milliseconds 1500; $live += $clock.Elapsed.TotalSeconds
-        $file = Cap-Stop 'Запись со снимками'; Stop-Tone; $reference.Dispose(); $ox = $sc.X - 200; $oy = $sc.Y - 120
+        $file = Cap-Stop 'Запись со снимками'; Stop-Tone; $reference.Dispose(); $ox = $sc.X - 200; $oy = $sc.Y
         $r = Cap-Probe $file @((Cap-A ($ox + 60) ($oy + 60) 130 200 '4682B4'), (Cap-A ($ox + 1000) ($oy + 60) 130 200 'F4A460'),
-            (Cap-A ($ox + 320) ($oy + 560) 200 60 'FFFFFF')) @('--tone', '440')
+            (Cap-A ($ox + 320) ($oy + 560) 200 60 'FFFFFF'), (Cap-A ($px - 200) $py $pw $ph 'C06000' 24)) @('--tone', '440')
         Cap-Always 'Ролик: клетка 1 без затемнения и чужих окон' $r 0; Cap-Always 'Ролик: клетка 6 без затемнения и чужих окон' $r 1
         Cap-Always 'Ролик: белое поле без затемнения' $r 2
+        Cap-Always 'Ролик: вместо панели виден фон под ней' $r 3
         Check 'Ролик без остановки' ($r.frames -gt 100 -and $r.maxGap -le 0.5) "наибольший разрыв $($r.maxGap) с, кадров $($r.frames)"
         Check 'Снимки на паузе в ролик не вошли' ($held -gt 5 -and [Math]::Abs($r.duration - $live) -lt 2) "файл $($r.duration) с, запись $([Math]::Round($live, 2)) с, пауза $([Math]::Round($held, 2)) с"
         $tone = @($r.tones.'440'); $middle = @(if ($tone.Count -gt 20) { $tone[5..($tone.Count - 6)] })
@@ -288,6 +182,9 @@ Section 'A09 · Маска при перемещении и изменении �
         try {
             Pick-Scene; Draw-Mask; Shot 'A09-редактор-масок'; Press-Id 'MaskApply'; Check 'Щит показывает маску' ([bool](ById 'Masks' 5))
             [void][Native]::SetCursorPos(1880, 1000); Cap-Record; $clock = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Milliseconds 1500
+            Press-Id 'Draw'; Press-Id 'InkLine'; Drag ($sc.X + 820) ($sc.Y + 160) ($sc.X + 940) ($sc.Y + 160); Start-Sleep 1
+            Press-Id 'InkClear'; Press-Id 'Draw'; [void][Native]::SetCursorPos(1880, 1000)
+            Check 'Очистка рисунков не сняла маску' ([bool](ById 'Masks' 3))
             [Native]::Place($sc.Handle, $outer[0] + 180, $outer[1] + 90, 0, 0); Start-Sleep 2
             Check 'Перемещение окна не останавливает запись' ([bool](ById 'Pause' 2) -and -not (ById 'Attention' 0.3))
             $live = $clock.Elapsed.TotalSeconds; [Native]::Place($sc.Handle, $outer[0] + 180, $outer[1] + 90, $outer[2] - 100, $outer[3] - 60)
@@ -300,14 +197,23 @@ Section 'A09 · Маска при перемещении и изменении �
             Press-Id 'MaskApply'; Start-Sleep 1; $action = ById 'AttentionAction' 5
             Check 'После проверки запись ждёт «Продолжить»' ($action -and $action.Current.Name -eq 'Продолжить' -and -not (ById 'Pause' 0.3))
             $held = $clock.Elapsed.TotalSeconds; Press-Id 'AttentionAction'; $clock.Restart(); Check 'Запись продолжена' ([bool](ById 'Pause' 5))
-            Start-Sleep -Milliseconds 2500; $live += $clock.Elapsed.TotalSeconds; $file = Cap-Stop 'Запись с маской'
+            Start-Sleep -Milliseconds 8000
+            # Фрагменты по 5 с появляются на диске уже закрытыми; второй захватывает смену размера и продолжение.
+            $parts = @(Get-ChildItem $script:Files -Recurse -Force -Filter 'seg-*.mp4' -File | Sort-Object Name); Start-Sleep 1
+            Check 'Есть закрытые фрагменты записи с маской' ($parts.Count -ge 2) "фрагментов $($parts.Count)"
+            foreach ($part in $parts) {
+                $p = Cap-Probe $part.FullName @((Cap-A ($sc.OX + 100) ($sc.OY + 355) 440 40 '1C2B2A'))
+                Cap-Always "Фрагмент $($part.Name): код закрыт" $p 0
+            }
+            $live += $clock.Elapsed.TotalSeconds; $file = Cap-Stop 'Запись с маской'
             Check 'Карточка результата показана' ([bool](ById 'CardTitle-saved' 10))
             # Окно уменьшено на 100 × 60: в прежнем кадре ролика оно стоит по центру, сдвиг (50, 30).
             # Участки лежат внутри кода и клетки 1 и до, и после сдвига.
             $code = Cap-A ($sc.OX + 100) ($sc.OY + 355) 440 40 '1C2B2A'; $cell = Cap-A ($sc.OX + 100) ($sc.OY + 80) 100 170 '4682B4'
-            $r = Cap-Probe $file @($code, $cell) @('--frame', "1.0,$($out.FullName)\A09-кадр-до.png",
+            $r = Cap-Probe $file @($code, $cell, (Cap-A ($sc.OX + 870) ($sc.OY + 159) 30 2 'FFDF88' 35)) @('--frame', "1.0,$($out.FullName)\A09-кадр-до.png",
                 '--frame', "$([Math]::Round($live - 0.8, 1)),$($out.FullName)\A09-кадр-после.png")
             Cap-Always 'Код закрыт плашкой на каждом кадре' $r 0; Cap-Always 'Ролик действительно показывает сцену' $r 1
+            Check 'Рисунок был в ролике и очищен' ($r.areas[2].match -ge 10 -and $r.areas[2].lastMatch -lt $r.duration - 2) "кадров $($r.areas[2].match), до $($r.areas[2].lastMatch) с"
             Check 'Во время паузы проверки кадры не добавлялись' ($held -gt 3.5 -and $r.duration -lt $live + 1.5 -and $r.duration -gt $live - 2) "файл $($r.duration) с, запись $([Math]::Round($live, 2)) с, пауза $([Math]::Round($held, 2)) с"
             $image = ByName 'Миниатюра' 5; Check 'У карточки есть обложка' ([bool]$image)
             if ($image) {
@@ -326,11 +232,11 @@ Section 'A09 · Маска при перемещении и изменении �
 
 # До подтверждения: ни файла, ни строки истории, ни изменения буфера.
 function Cap-NoLeak([string]$label) {
-    Start-Sleep -Milliseconds 1500; $files = @(Get-ChildItem $script:Data -Recurse -Filter *.png -ErrorAction SilentlyContinue).Count
+    Start-Sleep -Milliseconds 1500; $files = @(Get-ChildItem $script:Data -Recurse -Include *.png, *.jpg, *.bmp -ErrorAction SilentlyContinue).Count
     $history = "$($script:Data)\history.json"; $listed = (Test-Path $history) -and [bool](Select-String -Path $history -Pattern '\.png' -Quiet)
-    $text = [System.Windows.Forms.Clipboard]::GetText()
-    $ok = $files -eq 0 -and -not $listed -and $text -eq 'sk-a10' -and -not [System.Windows.Forms.Clipboard]::ContainsImage()
-    Check "${label}: нет PNG и строки истории, буфер не тронут" $ok "PNG $files, в истории $listed, буфер «$text»"
+    $text = [System.Windows.Forms.Clipboard]::GetText(); $thumb = [bool](ByName 'Миниатюра' 0.3)
+    $ok = $files -eq 0 -and -not $thumb -and -not $listed -and $text -eq 'sk-a10' -and -not [System.Windows.Forms.Clipboard]::ContainsImage()
+    Check "${label}: нет файла картинки, миниатюры и строки истории, буфер не тронут" $ok "файлов $files, миниатюра $thumb, в истории $listed, буфер «$text»"
 }
 function Cap-AskShot {
     Cap-Mode 'ShotMonitor'; $title = Card-Title 'review' 10
@@ -386,9 +292,16 @@ Section 'A11 · Курсор, ореол, клики и сочетания по 
     Cap-Run 'A11' {
         $typing = $null; $n = 0
         foreach ($mode in 'нет', 'курсор', 'ореол', 'клики', 'сочетания') {
-            $pointer = @{ showCursor = $mode -eq 'курсор'; halo = $mode -eq 'ореол'; clicks = $mode -eq 'клики'
-                shortcuts = $mode -eq 'сочетания'; allowedShortcuts = @('ctrl+c'); haloSize = 80; haloOpacity = 90 }
-            $n++; Cap-App "a11-$n" $false @{ pointer = $pointer; reducedMotion = 1 }; $sc = Cap-Scene; Pick-Scene
+            $pointer = @{ showCursor = $false; halo = $false; clicks = $false; shortcuts = $false; allowedShortcuts = @('ctrl+c'); haloSize = 80; haloOpacity = 90 }
+            $n++; Cap-App "a11-$n" $false @{ pointer = $pointer; reducedMotion = 1 }
+            # Эффект включается из меню панели, а результат сверяется с сохранёнными настройками.
+            $menuItem = @{ 'курсор' = 'PointerCursor'; 'ореол' = 'PointerHalo'; 'клики' = 'PointerClicks'; 'сочетания' = 'PointerShortcuts' }[$mode]
+            if ($menuItem) { Press-Id 'More'; Press-Id 'MorePointer'; Press-Id $menuItem; Keys '{ESC}' }
+            $names = @{ showCursor = 'курсор'; halo = 'ореол'; clicks = 'клики'; shortcuts = 'сочетания' }
+            $saved = WaitFor { $j = (Get-Content "$($script:Data)\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json).pointer
+                if (-not @($names.Keys | Where-Object { [bool]$j.$_ -ne ($names[$_] -eq $mode) }).Count) { $j } } 5
+            if ($menuItem) { Check "A11 ${mode}: меню включило только свой эффект" ([bool]$saved) }
+            $sc = Cap-Scene; Pick-Scene
             # Чужое окно с полем ввода лежит поверх сцены: сюда печатают и щёлкают мимо источника.
             if (-not $typing) { $typing = Cap-Form 0xFFFFFF ($sc.X + 700) ($sc.Y + 470) 420 140 $true -Field }
             [void][Native]::SetCursorPos($sc.X + 1075, $sc.Y + 150)
@@ -425,12 +338,15 @@ Section 'A11 · Курсор, ореол, клики и сочетания по 
                 Check 'Ореол виден вокруг указателя без стрелки' ($v[4].match -ge 20 -and $v[5].match -ge 20) "в центре $($v[4].match), сбоку $($v[5].match) кадров"
                 Check 'Ореол уходит вместе с мышью' ($v[1].match -ge 10) "без ореола $($v[1].match) кадров"
             }
-            if ($mode -ne 'курсор' -and $mode -ne 'ореол') { Cap-Always "A11 ${mode}: курсора нет" $r 0 }
-            if ($mode -ne 'ореол') { Cap-Always "A11 ${mode}: ореола нет" $r 1 }
+            if ($flags -ne 1) { Unchecked "A11 ${mode}: отсутствие курсора и ореола" 'без мыши Windows не показывает указатель, и его отсутствие ничего не доказывает' }
+            else {
+                if ($mode -ne 'курсор' -and $mode -ne 'ореол') { Cap-Always "A11 ${mode}: курсора нет" $r 0 }
+                if ($mode -ne 'ореол') { Cap-Always "A11 ${mode}: ореола нет" $r 1 }
+            }
             if ($mode -eq 'клики') {
                 Check 'Кольцо клика появляется после щелчка и гаснет' ($v[6].match -ge 1 -and $v[6].match -le 15 -and $v[6].firstMatch -ge $tapAt - 0.8) "кадров $($v[6].match), с $($v[6].firstMatch) с, щелчок около $([Math]::Round($tapAt, 2)) с"
                 Check 'Щелчок по чужому окну не отмечен' ($r.frames -gt 30 -and $v[8].match -eq 0) "кадров с кольцом $($v[8].match)"
-            } elseif ($mode -ne 'ореол') { Cap-Always "A11 ${mode}: кольца клика нет" $r 2 }
+            } elseif ($mode -ne 'ореол' -or $flags -ne 1) { Cap-Always "A11 ${mode}: кольца клика нет" $r 2 }
             if ($mode -eq 'сочетания') {
                 # Подсказка держится 1,5 с: лишняя (текст, чужой Ctrl+C, Ctrl+A) дала бы больше кадров или раннее начало.
                 Check 'Показано только разрешённое сочетание в своём окне' ($v[7].match -ge 15 -and $v[7].match -le 48 -and $v[7].firstMatch -ge $sentAt - 0.8) "плашка $($v[7].match) кадров с $($v[7].firstMatch) с, разрешённое Ctrl+C около $([Math]::Round($sentAt, 2)) с"

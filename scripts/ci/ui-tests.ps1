@@ -42,7 +42,8 @@ function Safety-Scenario {
     Keys '^%r'
     Check 'Запись не начинается, пока маски не применены' (-not (ById 'Stop' 3))
     Check 'Черновик масок остался открыт' ([bool](ById 'MaskCanvas' 1))
-    Shot '50-черновик-масок'
+    Shot '50-черновик-масок'; $u = @(Unnamed)
+    Check 'Все элементы с фокусом названы: редактор масок' ($u.Count -eq 0) ($u -join '; ')
     Press-Id 'MaskApply'
     Check 'Щит показывает маску до старта' ([bool](ById 'Masks' 3))
     Press-Id 'Source'; Press-Id 'SourceTabScreen'
@@ -65,7 +66,8 @@ function Safety-Scenario {
     Check 'Свёрнутое окно ставит запись на паузу' ([bool](ById 'Attention' 5))
     [Native]::Restore([IntPtr]$sceneWindow.Current.NativeWindowHandle)
     Check 'После возврата окна показан кадр' ([bool](ById 'FrameCheckImage' 8))
-    Shot '52-проверка-кадра'; Tree '52-проверка-кадра'
+    Shot '52-проверка-кадра'; Tree '52-проверка-кадра'; $u = @(Unnamed)
+    Check 'Все элементы с фокусом названы: проверка кадра' ($u.Count -eq 0) ($u -join '; ')
     Press-Id 'FrameCheckResume'
     Check 'Запись продолжена из проверки кадра' ([bool](ById 'Pause' 5))
 
@@ -120,6 +122,11 @@ function Tour([string]$theme) {
     Start-App $theme $true
     $record = ById 'Record' 10
     Check "Панель появилась за $([int]$clock.ElapsedMilliseconds) мс" ([bool]$record) 'цель 2000 мс на контрольном ПК'
+    $more = ById 'More' 2; $m = $more.Current.BoundingRectangle
+    [void][Native]::SetCursorPos($m.X + $m.Width / 2, $m.Y + $m.Height / 2); [Native]::Press(); Start-Sleep -Milliseconds 30; [Native]::Release()
+    $menu = ById 'MoreSettings' 2; $answered = [int]((Get-Date) - $script:App.StartTime).TotalMilliseconds
+    Check "Панель ответила на щелчок через $answered мс после начала процесса" ([bool]$menu -and $answered -le 2000) 'предварительно: не контрольный ПК'
+    Keys '{ESC}'; [void][Native]::SetCursorPos(5, 1000); Start-Sleep -Milliseconds 300
     Shot "$theme-01-панель"
     Tree "$theme-01-панель"
 
@@ -184,7 +191,10 @@ function Windows-Tour([string]$theme) {
         Shot "$theme-20-$($page.name)"; Tree "$theme-20-$($page.name)"
         Check "Карточка результата не закрывает окно: $($page.name)" (-not (ById 'CardTitle-saved' 0.3))
         if ($page.id -eq 'MoreSettings') {
-            foreach ($section in $SettingsPages) { Press-Id $section; Shot "$theme-21-$section" }
+            foreach ($section in $SettingsPages) {
+                Press-Id $section; Shot "$theme-21-$section"; $u = @(Unnamed)
+                Check "Все элементы с фокусом названы: $section" ($u.Count -eq 0) ($u -join '; ')
+            }
         }
         $unnamed = @(Unnamed)
         Check "Все элементы с фокусом названы: $($page.name)" ($unnamed.Count -eq 0) ($unnamed -join '; ')

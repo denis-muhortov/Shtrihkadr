@@ -1,8 +1,5 @@
 #include "capture_border.h"
 
-#include <chrono>
-#include <condition_variable>
-#include <memory>
 #include <mutex>
 
 #include <winrt/Windows.Foundation.h>
@@ -22,31 +19,17 @@ bool canHide() {
         L"Windows.Graphics.Capture.GraphicsCaptureSession", L"IsBorderRequired");
 }
 
-// Просьбу, высказанную до разрешения, Windows вправе пропустить, поэтому первый сеанс ждёт ответа.
-// Запрос один на всю программу. Долгое молчание захват не задерживает.
-void awaitAccess() {
-    struct Answer {
-        std::mutex mutex;
-        std::condition_variable arrived;
-        bool known = false;
-    };
-    static const std::shared_ptr<Answer> answer = [] {
-        auto state = std::make_shared<Answer>();
+// Согласие нужно одно на всю программу. Ждать его незачем: Windows сверяется с ним, когда рисует рамку.
+void requestAccess() {
+    static std::once_flag asked;
+    std::call_once(asked, [] {
         wgc::GraphicsCaptureAccess::RequestAccessAsync(wgc::GraphicsCaptureAccessKind::Borderless)
-            .Completed([state](const auto& request, winrt::Windows::Foundation::AsyncStatus status) {
+            .Completed([](const auto& request, winrt::Windows::Foundation::AsyncStatus status) {
                 const bool allowed = status == winrt::Windows::Foundation::AsyncStatus::Completed &&
                                      request.GetResults() == consent::AppCapabilityAccessStatus::Allowed;
                 if (!allowed) journal("capture.border_kept", "denied");
-                const std::lock_guard lock(state->mutex);
-                state->known = true;
-                state->arrived.notify_all();
             });
-        return state;
-    }();
-    std::unique_lock lock(answer->mutex);
-    if (answer->arrived.wait_for(lock, std::chrono::milliseconds(500), [] { return answer->known; })) return;
-    answer->known = true;  // следующие сеансы уже не ждут
-    journal("capture.border_kept", "no_answer");
+    });
 }
 
 }  // namespace
@@ -66,7 +49,7 @@ CaptureBorder captureBorder() {
 void hideCaptureBorder(const wgc::GraphicsCaptureSession& session) {
     try {
         if (!canHide()) return;
-        awaitAccess();
+        requestAccess();
         session.IsBorderRequired(false);
     } catch (const winrt::hresult_error&) {
         journal("capture.border_kept", "unavailable");

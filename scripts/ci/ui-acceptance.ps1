@@ -2,7 +2,7 @@
 # Только для неё: сценарии завершают программу посреди записи, меняют папки, устройства звука и настройки Windows.
 # Нужны установленная программа (start-check.ps1 -Setup) и build\probe\media_probe.exe. Отчёт: artifacts\acceptance.
 # Пример: ui-acceptance.ps1 -Topic session -Only 'A06', 'A12 · Проп'
-param([string[]]$Topic = @('capture', 'session', 'settings', 'review'), [string[]]$Only = @())
+param([string[]]$Topic = @('capture', 'session', 'settings', 'keyboard', 'folders', 'review', 'long'), [string[]]$Only = @())
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\ui-lib.ps1"
 $out = New-Item -ItemType Directory -Force artifacts\acceptance

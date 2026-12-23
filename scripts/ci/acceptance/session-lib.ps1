@@ -1,4 +1,4 @@
-﻿# Общие шаги сценариев session.ps1 и review.ps1: запуск, ожидания, звук, пиксели. Сам ничего не проверяет.
+﻿# Общие шаги сценариев session.ps1, long.ps1 и review.ps1: запуск, ожидания, звук, пиксели. Сам ничего не проверяет.
 # ---- Запуск и закрытие: каждая Section начинает и заканчивает без работающей программы ----
 function Ses-Audio([bool]$speaker, [bool]$mic) { @{ speaker = $speaker; microphone = $mic; rememberMicrophone = $true; windowAudioNoticeShown = $true } }
 function Ses-Start([string]$name, [hashtable]$more = @{}, [switch]$Keep) {
@@ -44,6 +44,11 @@ function Ses-Wait([string]$id, [double]$sesSeconds = 10) {
 }
 function Ses-Text([string]$id) { $e = Ses-Wait $id 0; if ($e) { $e.Current.Name } else { '' } }
 function Ses-At($clock, [double]$second) { while ($clock.Elapsed.TotalSeconds -lt $second) { Start-Sleep -Milliseconds 5 } }
+# Ждать, обрабатывая сообщения: MediaPlayer открывает файл и двигает позицию только так.
+function Ses-Pump([double]$sesSeconds) {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ($timer.Elapsed.TotalSeconds -lt $sesSeconds) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 }
+}
 function Ses-Hot([string]$keys) { [System.Windows.Forms.SendKeys]::SendWait($keys) }
 # Момент по часам сценария, когда таймер панели перешёл на $value. Тик панели 100 мс: в среднем минус 0,05 с.
 function Ses-Flip($clock, [string]$value) {

@@ -132,6 +132,22 @@ jobs:
           retention-days: 14
           path: build/installer/*.exe
 
+      # Та же программа под следующим номером: обновление проверяется с версии на версию.
+      - name: Установщик следующей версии для проверки обновления
+        shell: pwsh
+        run: |
+          $v = [version][regex]::Match((Get-Content msbuild/Versions.props -Raw), '<SkVersion[^>]*>([\d.]+)<').Groups[1].Value
+          $next = "$($v.Major).$($v.Minor).$($v.Build + 1)"
+          scripts/build-installer.ps1 -Version $next -SkipBuild
+          New-Item -ItemType Directory -Force build/next | Out-Null
+          Move-Item "build/installer/*-$next-x64.exe" build/next/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-next
+          retention-days: 14
+          path: build/next/*.exe
+
   # Чистая машина: проверяется то же, что получит пользователь.
   checks:
     needs: app

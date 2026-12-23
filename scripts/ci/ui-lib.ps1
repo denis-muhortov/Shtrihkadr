@@ -14,6 +14,8 @@ public static class Native {
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder text, int size);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
     [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
@@ -78,7 +80,10 @@ public static class Native {
     }
 }
 '@
-[void][Native]::SetProcessDPIAware()
+# Масштаб каждого монитора (-4): координаты остаются физическими и при 150 %. Режим powershell мог быть уже
+# объявлен, поэтому он задаётся и потоку, в котором идут сценарии.
+if (-not [Native]::SetProcessDpiAwarenessContext([IntPtr](-4))) { [void][Native]::SetProcessDPIAware() }
+[void][Native]::SetThreadDpiAwarenessContext([IntPtr](-4))
 $script:Failed = 0
 $script:Report = @()
 $UIA = [System.Windows.Automation.AutomationElement]

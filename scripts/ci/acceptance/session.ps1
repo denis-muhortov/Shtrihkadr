@@ -58,11 +58,11 @@ Section 'A06 · Пауза 10 + 20 + 10 и стоп на паузе' { Ses-Guard
     Check 'A06: звука из паузы в ролике нет' ((Ses-Heard $own) -and (Ses-Quiet $alien 0.03)) "440: $(Ses-Range $own); 880: $(Ses-Range $alien)"
 
     $known = @(Ses-Videos | ForEach-Object FullName); $clock = [Diagnostics.Stopwatch]::StartNew(); Ses-Hot '^%r'
-    $zero = Ses-Zero $clock; Ses-At $clock ($zero + 5); Ses-Hot '^%p'
+    $zero = Ses-Zero $clock; Ses-At $clock ($zero + 10); Ses-Hot '^%p'
     Check 'A06: вторая пауза включилась' ([bool](Ses-Wait 'Resume' 5)); $cover = Ses-Intruder
-    try { Start-Sleep 2; Ses-Hot '^%s'; $file = Ses-NewVideo $known } finally { if (-not $cover.HasExited) { $cover.Kill() } }
+    try { Start-Sleep 20; Ses-Hot '^%s'; $file = Ses-NewVideo $known } finally { if (-not $cover.HasExited) { $cover.Kill() } }
     $clip = Probe $file.FullName $look; $alien = @(Ses-Levels $clip '880' 0 0)
-    Check 'A06: стоп на паузе сохраняет часть до паузы' ([Math]::Abs($clip.duration - 5) -le 0.25 -and $clip.areas[0].match -eq 0 -and $clip.areas[1].match -ge 130 -and (Ses-Quiet $alien 0.03)) (
+    Check 'A06: стоп на паузе сохраняет часть до паузы' ([Math]::Abs($clip.duration - 10) -le 0.25 -and $clip.areas[0].match -eq 0 -and $clip.areas[1].match -ge 280 -and (Ses-Quiet $alien 0.03)) (
         'файл {0:n2} с, чужих кадров {1}, 880: {2}' -f $clip.duration, $clip.areas[0].match, (Ses-Range $alien))
 } }
 
@@ -96,11 +96,16 @@ Section 'A12 · Пропажа микрофона' { Ses-Guard 'A12-микроф
 } }
 
 Section 'A12 · Свёрнутое и закрытое окно' { Ses-Guard 'A12-окно' {
-    Ses-Start 'a12w'; $other = Start-Cover 'Окно для закрытия'
+    Ses-Start 'a12w' @{ audio = (Ses-Audio $false $true) }; $other = Start-Cover 'Окно для закрытия'; $id = $null
     try {
         $window = Ses-Window $other 'Окно для закрытия'; Press-Id 'Source'; Press-Id 'SourceTabWindow'
         [void](Use-Element (WaitFor { Search-Like 'SourceWindow' '*Окно для закрытия*' } 10)); Start-Sleep -Milliseconds 500; Keys '{ESC}'
         Front-Window $window; $handle = [IntPtr]$window.Current.NativeWindowHandle; $clock = Ses-Record; Ses-At $clock 3
+        $device = Get-PnpDevice -Class AudioEndpoint -PresentOnly | Where-Object { $_.FriendlyName -like 'CABLE Output*' -and $_.Status -eq 'OK' } | Select-Object -First 1
+        $id = ($device.InstanceId -replace '^SWD\\MMDEVAPI\\', '').ToLowerInvariant()
+        Check 'A12 подряд: микрофон отключён' ($id -and [AudioEndpointSwitch]::Show($id, $false) -eq 0) $device.FriendlyName
+        Check 'A12 подряд: карточка о пропаже микрофона' ((Card-Title 'microphone' 8) -like '*Микрофон отключён')
+        Start-Sleep 2; Check 'A12 подряд: запись продолжается' ([bool](Ses-Wait 'Pause' 2)) "таймер $(Ses-Text 'Timer')"
         $live = $clock.Elapsed.TotalSeconds; [Native]::Minimize($handle)
         Check 'A12: свёрнутое окно ставит запись на паузу' ([bool](WaitFor { (Ses-Text 'Attention') -eq 'Окно свёрнуто' } 5) -and -not (Ses-Wait 'Pause' 0)) (Ses-Text 'Attention')
         Shot 'A12-свёрнуто'; Start-Sleep 4; [Native]::Restore($handle)
@@ -111,7 +116,10 @@ Section 'A12 · Свёрнутое и закрытое окно' { Ses-Guard 'A1
         $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); $file = Ses-NewVideo $known
         Check 'A12: о закрытии окна сказано' ((Ses-Wait 'CardText-saved' 5).Current.Name -like '*Окно закрылось*') (Ses-Text 'CardText-saved')
         Shot 'A12-окно-закрыто'
-    } finally { if (-not $other.HasExited) { $other.Kill() } }
+    } finally {
+        if ($id) { Check 'A12 подряд: устройство звука включено обратно' ([AudioEndpointSwitch]::Show($id, $true) -eq 0) $id }
+        if (-not $other.HasExited) { $other.Kill() }
+    }
     $size = Probe $file.FullName; $ox = [int](($size.width - 1200) / 2); $oy = $size.height - 640 - $ox
     $clip = Probe $file.FullName '--area', "$($ox + 95),$($oy + 120),60,80,4682B4"
     Check 'A12: часть до закрытия сохранена и читается' ([Math]::Abs($clip.duration - $live) -le 0.8 -and $clip.areas[0].match -ge $clip.frames - 5 -and $clip.frames -ge 100) (
@@ -224,7 +232,7 @@ Section 'A14 · Нехватка места и другая папка' { Ses-Gu
 } }
 
 Section 'A15 · Сбой процесса и восстановление' { Ses-Guard 'A15' {
-    $more = @{ audio = (Ses-Audio $true $false) }; Ses-Start 'a15' $more; Pick-Scene; Start-Tone 440; $clock = Ses-Record; Ses-At $clock 14.5
+    $more = @{ audio = (Ses-Audio $true $false) }; Ses-Start 'a15' $more; Pick-Scene; Start-Tone 440; $clock = Ses-Record; Ses-At $clock 62
     $script:App.Kill(); $ran = $clock.Elapsed.TotalSeconds; [void]$script:App.WaitForExit(5000); $script:App = $null; Stop-Tone
     $session = Get-ChildItem (Join-Path $script:Files 'Незавершённые записи') -Directory | Select-Object -First 1
     $manifest = Get-Content "$($session.FullName)\session.json" -Raw -Encoding UTF8 | ConvertFrom-Json; $closed = 0.0
@@ -232,13 +240,25 @@ Section 'A15 · Сбой процесса и восстановление' { Ses
     Check 'A15: до сбоя закрыто не меньше двух фрагментов' (@($manifest.segments).Count -ge 2) ('{0} шт., {1:n2} с из {2:n2} с' -f @($manifest.segments).Count, $closed, $ran)
     Ses-Start 'a15' $more -Keep; Check 'A15: предложено восстановление' ((Card-Title 'recovery' 15) -like '*незавершённая запись')
     Shot 'A15-восстановление'; $known = @(Ses-Videos | ForEach-Object FullName); Press-Id 'CardAction-recovery-0'
-    $file = Ses-NewVideo $known $script:Files 60; $clip = Probe $file.FullName '--tone', '440'
+    $file = Ses-NewVideo $known $script:Files 60; $clip = Probe $file.FullName '--tone', '440', '--seek', '8.5', '--seek', '2.5', '--seek', '5.5'
     Check 'A15: ролик не короче закрытых фрагментов' ($clip.duration -ge $closed - 0.15 -and $clip.duration -le $ran + 0.3) ('файл {0:n2} с, закрыто {1:n2} с' -f $clip.duration, $closed)
     $levels = @(Ses-Levels $clip '440'); $sorted = @($levels | Sort-Object)
     $floor = $(if ($sorted.Count) { 0.5 * $sorted[[int]($sorted.Count / 2)] } else { 0 }); $holes = @($levels | Where-Object { $_ -lt $floor }).Count
     Check 'A15: звук на стыках без провалов' ($levels.Count -ge 90 -and $floor -gt 0.01 -and $holes -eq 0) "$(Ses-Range $levels), провалов $holes"
     Check 'A15: кадры на стыках без разрывов' ($clip.maxGap -lt 0.2 -and $clip.lastFrame -ge $clip.duration - 0.2 -and $clip.frames -ge 200) "maxGap $($clip.maxGap) с, кадров $($clip.frames)"
     Check 'A15: о потерянном хвосте сказано' ((Ses-Text 'CardText-saved') -like '*восстановить не удалось*') (Ses-Text 'CardText-saved')
+    $same = @($clip.seeks | Where-Object { $_.same }).Count
+    Check 'A15: перемотка через стыки даёт тот же кадр, что и проход подряд' ($same -eq 3) "совпало $same из 3"
+    Add-Type -AssemblyName PresentationCore; $player = $null
+    try {
+        try { $player = New-Object System.Windows.Media.MediaPlayer; $player.Open([Uri]$file.FullName); Ses-Pump 3 }
+        catch { Write-Host "Проигрыватель: $($_.Exception.Message)" }
+        if (-not $player -or -not $player.NaturalDuration.HasTimeSpan) { Unchecked 'A15: воспроизведение через стык' 'проигрыватель Windows не открыл файл' }
+        else {
+            $player.Position = [TimeSpan]::FromSeconds(3.5); $player.Play(); Ses-Pump 4
+            Check 'A15: позиция проигрывателя Windows проходит через стык' ($player.Position.TotalSeconds -ge 6.5) "позиция $($player.Position)"
+        }
+    } finally { if ($player) { $player.Close() } }
 } }
 
 Section 'Завершение Windows (имитация сообщениями)' { Ses-Guard 'завершение' {
@@ -269,21 +289,22 @@ Section 'Завершение Windows (имитация сообщениями)'
     }
 } }
 
-Section 'Стабильность: 25 циклов записи' { Ses-Guard 'циклы' {
-    Ses-Start 'cycles'; Pick-Scene; $handles = @(); $timer = [Diagnostics.Stopwatch]::StartNew()
-    for ($i = 1; $i -le 25 -and $timer.Elapsed.TotalSeconds -lt 150; $i++) {
+Section 'Стабильность: 50 циклов записи' { Ses-Guard 'циклы' {
+    # Громкость микрофона 0,35: два пути одного тона не гасят друг друга (как в A05).
+    $audio = Ses-Audio $true $true; $audio.inputGain = 0.35; Ses-Start 'cycles' @{ audio = $audio }; Pick-Scene; $handles = @(); $timer = [Diagnostics.Stopwatch]::StartNew()
+    for ($i = 1; $i -le 50 -and $timer.Elapsed.TotalSeconds -lt 300; $i++) {
         Ses-Hot '^%r'; if (-not (Ses-Wait 'Stop' 10)) { break }; Start-Sleep -Milliseconds 400
         Ses-Hot '^%p'; if (-not (Ses-Wait 'Resume' 5)) { break }; Ses-Hot '^%p'; if (-not (Ses-Wait 'Pause' 5)) { break }
         Start-Sleep -Milliseconds 400; Ses-Hot '^%s'; if (-not (Ses-Wait 'Record' 20)) { break }; $script:App.Refresh()
         $handles += $script:App.HandleCount; $memory = [int]($script:App.PrivateMemorySize64 / 1MB)
         if ($i -eq 5) { $types = [HandleTypes]::Count($script:App.Handle); $memoryBefore = $memory }
     }
-    Check 'Стабильность: 25 циклов Старт → Пауза → Продолжить → Стоп' ($handles.Count -eq 25) ('пройдено {0} за {1:n0} с' -f $handles.Count, $timer.Elapsed.TotalSeconds)
-    if ($handles.Count -eq 25) {
-        $middle = @($handles[10..14] | Sort-Object)[2]; $last = @($handles[20..24] | Sort-Object)[2]
-        # Десять циклов между серединами: рост на один дескриптор за запись уже утечка.
+    Check 'Стабильность: 50 циклов Старт → Пауза → Продолжить → Стоп' ($handles.Count -eq 50) ('пройдено {0} за {1:n0} с' -f $handles.Count, $timer.Elapsed.TotalSeconds)
+    if ($handles.Count -eq 50) {
+        $middle = @($handles[25..29] | Sort-Object)[2]; $last = @($handles[45..49] | Sort-Object)[2]
+        # Двадцать циклов между серединами: порог 10 строже прежнего, полдескриптора за запись.
         Check 'Стабильность: дескрипторы не растут устойчиво' ($last - $middle -lt 10) (
-            "медиана циклов 11–15: $middle, 21–25: $last; после пятого цикла: $([HandleTypes]::Growth($types, [HandleTypes]::Count($script:App.Handle))); ряд: $($handles -join ' ')")
+            "медиана циклов 26–30: $middle, 46–50: $last; после пятого цикла: $([HandleTypes]::Growth($types, [HandleTypes]::Count($script:App.Handle))); ряд: $($handles -join ' ')")
         Check 'Стабильность: память не растёт устойчиво' ($memory - $memoryBefore -le 60) "после пятого цикла $memoryBefore МБ, после последнего $memory МБ"
     }
     $files = Ses-Videos; $bad = @()
@@ -292,4 +313,11 @@ Section 'Стабильность: 25 циклов записи' { Ses-Guard 'ц
     }
     $left = @(Get-ChildItem $script:Files -Recurse -File).Count - $files.Count
     Check 'Стабильность: все ролики читаются, хвостов нет' ($files.Count -eq $handles.Count -and $files.Count -gt 0 -and $bad.Count -eq 0 -and $left -eq 0) "роликов $($files.Count), лишних файлов $left $($bad -join '; ')"
+    Start-Sleep 2; $videos = Ses-Videos
+    $locked = @($videos | Where-Object { try { [IO.File]::Open($_.FullName, 'Open', 'ReadWrite', 'None').Dispose(); $false } catch { $true } })
+    Check 'Стабильность: незакрытых файлов нет' ($videos.Count -gt 0 -and $locked.Count -eq 0) "роликов $($videos.Count), занято $($locked.Count) $($locked.Name -join ', ')"
+    Start-Tone 440; $clock = Ses-Record; Ses-At $clock 1.5; $mic = Ses-Meter 'Microphone'; $speaker = Ses-Meter 'Speaker'
+    Check 'Стабильность: после циклов оба устройства отдают сигнал' ($mic -ge 15 -and $speaker -ge 15) "точек шкалы: микрофон $mic, динамик $speaker"
+    Ses-At $clock 3; $clip = Probe (Ses-Stop).FullName '--tone', '440'; $levels = @(Ses-Levels $clip '440')
+    Check 'Стабильность: после циклов звук по-прежнему пишется' (Ses-Heard $levels) (Ses-Range $levels)
 } }

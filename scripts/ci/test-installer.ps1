@@ -1,7 +1,8 @@
 ﻿# Проверка установщика на одноразовой машине CI. На компьютере разработчика не запускать:
 # скрипт устанавливает и удаляет программу и меняет автозапуск текущего пользователя.
 # -MediaMissing: на время проверки убирает библиотеку Media Foundation, как в Windows N, затем возвращает.
-param([Parameter(Mandatory)][string]$Setup, [switch]$MediaMissing)
+# -Next: установщик следующей версии для проверки обновления. Без него поверх ставится та же версия.
+param([Parameter(Mandatory)][string]$Setup, [switch]$MediaMissing, [string]$Next = '')
 $ErrorActionPreference = 'Stop'
 $app = "$env:LOCALAPPDATA\Programs\Shtrihkadr"
 $exe = "$app\Shtrihkadr.exe"
@@ -93,9 +94,17 @@ $settings | ConvertTo-Json -Depth 8 | Set-Content "$data\settings.json" -Encodin
 Remove-ItemProperty $run -Name Shtrihkadr
 Start-Process $exe
 [void](WaitFor { (Processes) -eq 1 }); Start-Sleep -Seconds 3
+function SettingsText { Get-Content "$data\settings.json" -Raw -Encoding UTF8 | ConvertFrom-Json | ConvertTo-Json -Depth 8 -Compress }
+$kept = SettingsText
+$was = [version](Get-ItemProperty $uninstallKey).DisplayVersion
+$kind = 'Переустановка той же версии'
+if ($Next) { $Setup = $Next; $kind = 'Обновление' }
+else { Write-Host 'НЕ ПРОВЕРЕНО  Обновление на следующую версию  (нет её установщика)' }
 $code = Install 'upgrade'
-Check "Обновление поверх работающей программы (код $code)" ($code -eq 0)
+Check "$kind поверх работающей программы (код $code)" ($code -eq 0)
 Check 'Настройки сохранены' ((Get-Content "$data\settings.json" -Raw | ConvertFrom-Json).general.theme -eq 'dark')
+Check 'Все настройки без изменений' ((SettingsText) -eq $kept)
+if ($Next) { Check 'Установлена более новая версия' ([version](Get-ItemProperty $uninstallKey).DisplayVersion -gt $was) }
 Check 'Отключённый автозапуск не вернулся' (-not (RunValue))
 
 New-ItemProperty $run -Name Shtrihkadr -Value "`"$exe`" --login" -Force | Out-Null

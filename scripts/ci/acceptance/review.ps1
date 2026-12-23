@@ -118,6 +118,29 @@ Section 'Свёрнутое окно: снимок недоступен, «Ра�
     } finally { if (-not $other.HasExited) { $other.Kill() } }
 } }
 
+Section 'Жёлтая рамка Windows вокруг источника' { Ses-Guard 'рамка' {
+    $store = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\graphicsCaptureWithoutBorder'
+    # Полоса поперёк левого края записываемого окна: слева чужой фон, справа белое поле сцены.
+    function Rv-Frame { $r = Scene-Rect; $b = Ses-Grab (Rv-Tile ($r.X - 6) ($r.Y + 420) 14 120); $n = 0
+        for ($y = 0; $y -lt $b.Height; $y++) { for ($x = 0; $x -lt $b.Width; $x++) { $p = $b.GetPixel($x, $y); if ($p.R -gt 180 -and $p.G -gt 150 -and $p.B -lt 110) { $n++ } } }; $b.Dispose(); $n }
+    function Rv-Border([string]$rvState) {
+        Ses-Start "border-$rvState"; Pick-Scene; $clock = Ses-Record; Ses-At $clock 1.5; $n = Rv-Frame; Shot "рамка-$rvState"; [void](Ses-Stop)
+        Press-Id 'More'; Press-Id 'MoreSettings'; [void](Ses-Wait 'SettingsNavRecording' 10); Press-Id 'SettingsNavRecording'; Start-Sleep 1; Shot "рамка-$rvState-настройки"; $n
+    }
+    try {
+        $allowed = @(Rv-Border 'разрешено')[-1]; $silent = (Ses-Wait 'SettingsSizeEstimate' 3) -and -not (Ses-Wait 'SettingsBorderAllow' 1)
+        foreach ($key in $store, "$store\NonPackaged") { Set-ItemProperty $key -Name Value -Value 'Deny' }
+        $denied = @(Rv-Border 'запрещено')[-1]
+        # Замер при запрете подтверждает, что рамка вообще видна этому способу проверки.
+        if ($denied -eq 0) { Unchecked 'Рамка при разрешении и при запрете' 'после запрета Windows рамку не нарисовала' }
+        else {
+            Check 'При разрешении рамки на экране нет' ($allowed -eq 0) "жёлтых точек $allowed, при запрете $denied"
+            Check 'При разрешении настройки о рамке молчат' $silent
+            Check 'При запрете настройки объясняют рамку и ведут в параметры Windows' ([bool](Ses-Wait 'SettingsBorderAllow' 5))
+        }
+    } finally { foreach ($key in $store, "$store\NonPackaged") { Set-ItemProperty $key -Name Value -Value 'Allow' -ErrorAction SilentlyContinue } }
+} }
+
 Section 'Проверка уровня микрофона на паузе' { Ses-Guard 'проба' {
     Ses-Start 'probe' @{ audio = (Ses-Audio $false $true) }; Pick-Scene; Start-Tone 440; $clock = Ses-Record; Ses-At $clock 2; Press-Id 'Pause'; Start-Sleep -Milliseconds 500
     $meter = Ses-Meter 'Microphone'; Check 'На паузе пустой шкалы нет' ($meter -eq 0) "точек $meter"; Press-Id 'More'; Press-Id 'MoreSettings'; [void](Ses-Wait 'SettingsNavAudio' 10); Press-Id 'SettingsNavAudio'
