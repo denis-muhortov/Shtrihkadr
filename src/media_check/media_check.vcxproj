@@ -17,7 +17,7 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <!-- Функции Media Foundation загружаются на ходу: в Windows N этих библиотек нет. -->
-      <AdditionalDependencies>ole32.lib;mfuuid.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>ole32.lib;shell32.lib;mfuuid.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>

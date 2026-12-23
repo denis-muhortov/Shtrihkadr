@@ -34,6 +34,21 @@ jobs:
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
 
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: app
+          path: build/symbols
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - uses: microsoft/setup-msbuild@v3
+      - name: Сборка проверки компонентов
+        shell: pwsh
+        run: msbuild src/media_check/media_check.vcxproj -p:Configuration=Release -p:Platform=x64 -v:minimal -nologo
+      - name: Проверка компонентов до установки
+        shell: powershell
+        run: scripts/ci/media-check.ps1
+
       - name: Установщик без Media Foundation
         shell: powershell
         run: scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName -MediaMissing
@@ -42,7 +57,9 @@ jobs:
       - name: Компоненты мультимедиа
         if: ${{ !cancelled() }}
         shell: powershell
-        run: Install-WindowsFeature Server-Media-Foundation | Format-Table -AutoSize
+        run: |
+          Install-WindowsFeature Server-Media-Foundation | Format-Table -AutoSize
+          scripts/ci/media-check.ps1 -Required
 
       - name: Виртуальное звуковое устройство
         if: ${{ !cancelled() }}
@@ -58,6 +75,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: powershell
         timeout-minutes: 6
+        env: { SK_MEDIA_CHECK: '0' }
         run: scripts/ci/start-check.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName
 
       - name: Проверка интерфейса
@@ -70,6 +88,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: powershell
         timeout-minutes: 8
+        env: { SK_MEDIA_CHECK: '0' }
         run: scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName
 
       - uses: actions/upload-artifact@v7

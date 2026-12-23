@@ -41,7 +41,8 @@ if ($script:Failed) {
     Write-Host "--- дампы: $((Get-ChildItem $dumps).Name -join ', '), отладчик: $(Test-Path $cdb)"
     $dump = Get-ChildItem $dumps -Filter *.dmp | Select-Object -First 1
     if ($dump -and (Test-Path $cdb)) {
-        $symbols = "$pwd\build\symbols;srv*$env:TEMP\symbols*https://msdl.microsoft.com/download/symbols"
+        $local = (Get-ChildItem build\symbols -Recurse -Filter *.pdb -ErrorAction SilentlyContinue).DirectoryName -join ';'
+        $symbols = "$local;srv*$env:TEMP\symbols*https://msdl.microsoft.com/download/symbols"
         & $cdb -z $dump.FullName -y $symbols -lines -c '.ecxr; kv 60; !analyze -v; q' 2>&1 | Out-File "$out\стек.txt" -Encoding utf8
         Get-Content "$out\стек.txt" -Encoding UTF8 | Select-Object -First 200 | Write-Host
     }

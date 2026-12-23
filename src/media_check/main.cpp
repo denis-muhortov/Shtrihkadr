@@ -3,14 +3,17 @@
 // записывает в память короткий MP4: чёрные кадры и тишину.
 // Код выхода: 0 — всё есть; 10 — нет Media Foundation (Windows N); 11 — не работает кодировщик H.264;
 // 12 — не работает кодировщик AAC; 13 — не создаётся MP4.
+// media_check.exe [журнал [файл.mp4]]: журнал получает неудачный шаг и код HRESULT, а с файлом запись
+// идёт в него, а не в память.
 #include <windows.h>
 
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
-#include <propvarutil.h>
+#include <shellapi.h>
 #include <wrl/client.h>
 
+#include <cstdio>
 #include <cstring>
 
 using Microsoft::WRL::ComPtr;
@@ -30,6 +33,18 @@ F function(HMODULE module, const char* name) {
 HMODULE systemLibrary(const wchar_t* name) { return LoadLibraryExW(name, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32); }
 
 using StreamFactory = HRESULT(STDAPICALLTYPE*)(IStream*, IMFByteStream**);
+
+// Первая неудача: шаг и код. По ней установщик объясняет отказ в журнале.
+struct Failure {
+    const char* step = "";
+    HRESULT hr = S_OK;
+} g_failure;
+
+bool failed(const char* step, HRESULT hr) {
+    if (SUCCEEDED(hr)) return false;
+    if (SUCCEEDED(g_failure.hr)) g_failure = {step, hr};
+    return true;
+}
 
 struct Api {
     HMODULE platform = systemLibrary(L"mfplat.dll");
@@ -112,45 +127,61 @@ HRESULT write(const Api& api, IMFSinkWriter* writer, DWORD index, DWORD size, DW
     return hr;
 }
 
-int record(const Api& api) {
+int record(const Api& api, const wchar_t* file) {
     ComPtr<IStream> memory;
     ComPtr<IMFByteStream> stream;
     ComPtr<IMFAttributes> attributes;
     ComPtr<IMFSinkWriter> writer;
-    if (FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &memory)) || FAILED(api.stream(memory.Get(), &stream)) ||
-        FAILED(api.attributes(&attributes, 1)) ||
-        FAILED(attributes->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4)) ||
-        FAILED(api.sink(nullptr, stream.Get(), attributes.Get(), &writer)))
+    if (!file && (failed("CreateStreamOnHGlobal", CreateStreamOnHGlobal(nullptr, TRUE, &memory)) ||
+                  failed("ByteStreamOnStream", api.stream(memory.Get(), &stream))))
+        return kNoMp4;
+    if (failed("CreateAttributes", api.attributes(&attributes, 1)) ||
+        failed("ContainerType", attributes->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4)) ||
+        failed("CreateSinkWriter", api.sink(file, stream.Get(), attributes.Get(), &writer)))
         return kNoMp4;
     DWORD video = 0, audio = 0;
-    if (FAILED(addVideo(api, writer.Get(), video))) return kNoH264;
-    if (FAILED(addAudio(api, writer.Get(), audio))) return kNoAac;
-    HRESULT hr = writer->BeginWriting();
-    for (int i = 0; SUCCEEDED(hr) && i < kFrames; ++i) {
-        hr = write(api, writer.Get(), video, kWidth * kHeight * 3 / 2, kWidth * kHeight, i);
-        if (FAILED(hr)) return kNoH264;
-        hr = write(api, writer.Get(), audio, kRate / kFps * 4, kRate / kFps * 4, i);
-        if (FAILED(hr)) return kNoAac;
+    if (failed("AddVideo", addVideo(api, writer.Get(), video))) return kNoH264;
+    if (failed("AddAudio", addAudio(api, writer.Get(), audio))) return kNoAac;
+    if (failed("BeginWriting", writer->BeginWriting())) return kNoMp4;
+    for (int i = 0; i < kFrames; ++i) {
+        if (failed("WriteVideo", write(api, writer.Get(), video, kWidth * kHeight * 3 / 2, kWidth * kHeight, i)))
+            return kNoH264;
+        if (failed("WriteAudio", write(api, writer.Get(), audio, kRate / kFps * 4, kRate / kFps * 4, i))) return kNoAac;
     }
-    if (SUCCEEDED(hr)) hr = writer->Finalize();
-    STATSTG info{};
-    if (SUCCEEDED(hr)) hr = memory->Stat(&info, STATFLAG_NONAME);
-    return SUCCEEDED(hr) && info.cbSize.QuadPart > 0 ? kReady : kNoMp4;
+    return failed("Finalize", writer->Finalize()) ? kNoMp4 : kReady;
 }
 
-int check() {
+int check(const wchar_t* file) {
     const Api api;
-    if (!api.complete() || FAILED(api.startup(MF_VERSION, MFSTARTUP_LITE))) return kNoMediaFoundation;
-    const int result = record(api);
+    if (!api.complete()) return failed("Libraries", HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND)), kNoMediaFoundation;
+    if (failed("Startup", api.startup(MF_VERSION, MFSTARTUP_LITE))) return kNoMediaFoundation;
+    const int result = record(api, file);
     api.shutdown();
     return result;
+}
+
+void report(const wchar_t* path, int result) {
+    char line[96]{};
+    const int length = std::snprintf(line, sizeof(line), "%d %s 0x%08X\r\n", result, g_failure.step,
+                                     static_cast<unsigned>(g_failure.hr));
+    const HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(file, line, static_cast<DWORD>(length), &written, nullptr);
+    CloseHandle(file);
 }
 
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
-    if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return kNoMediaFoundation;
-    const int result = check();
-    CoUninitialize();
+    int count = 0;
+    LPWSTR* arguments = CommandLineToArgvW(GetCommandLineW(), &count);
+    int result = kNoMediaFoundation;
+    if (!failed("CoInitialize", CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+        result = check(arguments && count > 2 ? arguments[2] : nullptr);
+        CoUninitialize();
+    }
+    if (arguments && count > 1) report(arguments[1], result);
+    LocalFree(arguments);
     return result;
 }
