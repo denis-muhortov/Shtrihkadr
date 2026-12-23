@@ -106,20 +106,20 @@ void CompositorImpl::pixelate(const RectI& area, float scale) {
     copyRegion(*device_->context, *scratch_.texture, *composed_.texture, area);
     mosaic_.ensure(*device_, *context_, {std::max(cells.w, mosaic_.size.w), std::max(cells.h, mosaic_.size.h)});
 
-    const D2D1_RECT_F small = D2D1::RectF(0, 0, static_cast<float>(cells.w), static_cast<float>(cells.h));
+    const D2D1_RECT_F thumb = D2D1::RectF(0, 0, static_cast<float>(cells.w), static_cast<float>(cells.h));
     const D2D1_RECT_F full = rectOf(area);
     context_->SetTarget(mosaic_.bitmap.get());
     {
         DrawScope draw(*context_);
         context_->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
-        context_->DrawBitmap(scratch_.bitmap.get(), &small, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, &full,
+        context_->DrawBitmap(scratch_.bitmap.get(), &thumb, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, &full,
                              nullptr);
         draw.end();
     }
     context_->SetTarget(composed_.bitmap.get());
     DrawScope draw(*context_);
     context_->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
-    context_->DrawBitmap(mosaic_.bitmap.get(), &full, 1.0f, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, &small,
+    context_->DrawBitmap(mosaic_.bitmap.get(), &full, 1.0f, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, &thumb,
                          nullptr);
     draw.end();
 }
