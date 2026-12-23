@@ -50,6 +50,16 @@ void AppCore::chooseFolder(MediaKind kind, const Action& then) {
     if (then) then();
 }
 
+// Отмена диалога ничего не меняет, поэтому карточка остаётся на экране до выбора папки.
+CardAction AppCore::folderAction(const wchar_t* title, MediaKind kind, std::string tag, Action then) {
+    return {title, Icon::Folder, [this, kind, tag = std::move(tag), then = std::move(then)] {
+                chooseFolder(kind, [this, tag, then] {
+                    windows_->closeCard(tag);
+                    then();
+                });
+            }, false, true};
+}
+
 std::optional<bool> AppCore::cloudFolder(MediaKind kind) const {
     if (settings_.folders.cloudNoticeShown) return std::nullopt;
     const auto path = folder(kind);
@@ -100,14 +110,7 @@ void AppCore::folderProblem(const FolderAsk& ask, const Error& error) {
 void AppCore::showFolderCard(CardContent card, const FolderAsk& ask) {
     card.tag = ask.tag;
     if (!ask.note.empty()) card.text += L"\n\n" + ask.note;
-    // Отмена диалога ничего не меняет, поэтому вопрос остаётся на экране до выбора папки.
-    card.actions.push_back({L"Выбрать папку", Icon::FolderOpen,
-                            [this, kind = ask.kind, tag = std::string(ask.tag), proceed = ask.proceed] {
-                                chooseFolder(kind, [this, tag, proceed] {
-                                    windows_->closeCard(tag);
-                                    proceed();
-                                });
-                            }, false, true});
+    card.actions.push_back(folderAction(L"Выбрать папку", ask.kind, ask.tag, ask.proceed));
     if (ask.discard) {
         card.holds = true;
         card.actions.push_back({ask.discardText, Icon::Trash, ask.discard});

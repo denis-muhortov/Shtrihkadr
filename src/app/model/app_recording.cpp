@@ -211,11 +211,9 @@ void AppCore::showUnassembled(const RecordResult& result) {
     const auto target = folder(MediaKind::Video);
     card.actions.push_back({L"Повторить", Icon::Refresh,
                             [this, fragments, target] { retryFragments(fragments, target); }, true});
-    card.actions.push_back({L"Выбрать другую папку", Icon::Folder, [this, fragments] {
-                                chooseFolder(MediaKind::Video, [this, fragments] {
-                                    retryFragments(fragments, folder(MediaKind::Video));
-                                });
-                            }});
+    card.actions.push_back(folderAction(L"Выбрать другую папку", MediaKind::Video, card.tag, [this, fragments] {
+        retryFragments(fragments, folder(MediaKind::Video));
+    }));
     windows_->showCard(std::move(card));
 }
 

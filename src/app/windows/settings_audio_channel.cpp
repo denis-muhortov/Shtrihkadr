@@ -44,7 +44,7 @@ void AudioChannel::build(Form& form) {
 
     devices_ = ComboBox();
     devices_.MinWidth(260);
-    devices_.MaxWidth(360);
+    devices_.MaxWidth(460);  // имя устройства с именем драйвера
     devices_.MinHeight(36);
     devices_.IsEnabled(false);
     const std::wstring deviceId = prefix + L"Device";

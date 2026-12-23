@@ -56,9 +56,9 @@ public:
     virtual void showFrameCheck(Image image, std::wstring problem, bool activate) = 0;
     virtual bool frameCheckOpen() const = 0;
     virtual void closeFrameCheck() = 0;
-    // Блокировка сеанса: выбор и предпросмотр закрываются, редакторы прячутся вместе с черновиками
-    // и возвращаются после разблокировки.
-    virtual void sessionLocked(bool locked) = 0;
+    // Блокировка сеанса или сон: выбор и предпросмотр закрываются, редакторы прячутся вместе с черновиками
+    // и возвращаются потом.
+    virtual void setAway(bool away) = 0;
     virtual HWND panelHandle() const = 0;
     virtual RectI panelRect() const = 0;  // видимая карточка панели в физических пикселях; пусто, если скрыта
 };

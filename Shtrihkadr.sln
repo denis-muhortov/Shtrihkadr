@@ -29,6 +29,12 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "engine_tests", "tests\engin
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "media_check", "src\media_check\media_check.vcxproj", "{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A06}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "media_probe", "tests\probe\media_probe.vcxproj", "{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A07}"
+	ProjectSection(ProjectDependencies) = postProject
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01} = {6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01}
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A02} = {6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A02}
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -59,6 +65,10 @@ Global
 		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A06}.Debug|x64.Build.0 = Debug|x64
 		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A06}.Release|x64.ActiveCfg = Release|x64
 		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A06}.Release|x64.Build.0 = Release|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A07}.Debug|x64.ActiveCfg = Debug|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A07}.Debug|x64.Build.0 = Debug|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A07}.Release|x64.ActiveCfg = Release|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A07}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

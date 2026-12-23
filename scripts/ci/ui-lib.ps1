@@ -1,4 +1,4 @@
-﻿# Помощники проверки интерфейса через UI Automation. Подключается из ui-tests.ps1.
+﻿# Помощники проверки интерфейса через UI Automation. Подключается из ui-tests.ps1 и ui-acceptance.ps1.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 Add-Type -ReferencedAssemblies System.Drawing @'
 using System;
@@ -20,6 +20,19 @@ public static class Native {
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Box box);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Box box);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string name, string title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr w, IntPtr l, uint flags, uint wait, out IntPtr answer);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, uint flags);
+    public static IntPtr FindHost(string name) { return FindWindow(name, null); }
+    public static long Send(IntPtr window, uint message, IntPtr w, IntPtr l) {
+        IntPtr answer;
+        return SendMessageTimeout(window, message, w, l, 2, 10000, out answer) == IntPtr.Zero ? -1 : answer.ToInt64();
+    }
+    // Место и размер окна; нулевой размер оставляет прежний. Порядок окон не меняется.
+    public static void Place(IntPtr window, int x, int y, int w, int h) {
+        SetWindowPos(window, IntPtr.Zero, x, y, w, h, (uint)(0x14 | (w == 0 ? 1 : 0)));
+    }
     public static void Minimize(IntPtr window) { ShowWindow(window, 6); }
     public static void Restore(IntPtr window) { ShowWindow(window, 9); }
     public static void Press() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); }
@@ -146,7 +159,7 @@ function Tree([string]$name) {
             }
         }
     }
-    [IO.File]::WriteAllLines("$pwd\artifacts\ui\$name.txt", [string[]]$lines)
+    [IO.File]::WriteAllLines("$out\$name.txt", [string[]]$lines)
 }
 # Элементы, до которых можно дойти клавиатурой, обязаны иметь имя.
 function Unnamed {
@@ -159,16 +172,19 @@ function Unnamed {
         }
     }
 }
-function Start-App([string]$theme, [bool]$visibleInShots, [string]$arguments = '', [hashtable]$more = @{}) {
-    $script:Data = Join-Path $env:TEMP "sk-ui-$theme-$visibleInShots-$($more.Count)"
+# $name отделяет данные сценария от остальных. -Keep: запустить снова с теми же данными и настройками.
+function Start-App([string]$theme, [bool]$visibleInShots, [string]$arguments = '', [hashtable]$more = @{}, [string]$name = '', [switch]$Keep) {
+    $script:Data = Join-Path $env:TEMP "sk-ui-$theme-$visibleInShots-$($more.Count)$name"
     $script:Files = Join-Path $script:Data 'files'
     New-Item -ItemType Directory -Force $script:Files | Out-Null
     $env:SK_DATA_DIR = $script:Data
     $env:SK_TRACE_ERRORS = '1'
     $env:SK_UI_SCREENSHOTS = $(if ($visibleInShots) { '1' } else { $null })
-    $settings = @{ general = @{ theme = $theme; firstRunDone = $true }; folders = @{ mode = 'shared'; shared = $script:Files }; video = @{ countdown = 0 } }
-    foreach ($key in $more.Keys) { $settings[$key] = $more[$key] }
-    [IO.File]::WriteAllText("$($script:Data)\settings.json", ($settings | ConvertTo-Json -Depth 5))
+    if (-not $Keep) {
+        $settings = @{ general = @{ theme = $theme; firstRunDone = $true }; folders = @{ mode = 'shared'; shared = $script:Files }; video = @{ countdown = 0 } }
+        foreach ($key in $more.Keys) { $settings[$key] = $more[$key] }
+        [IO.File]::WriteAllText("$($script:Data)\settings.json", ($settings | ConvertTo-Json -Depth 5))
+    }
     $start = @{ FilePath = 'build\bin\Release\Shtrihkadr\Shtrihkadr.exe'; PassThru = $true }
     if ($arguments) { $start.ArgumentList = $arguments }
     $script:App = Start-Process @start

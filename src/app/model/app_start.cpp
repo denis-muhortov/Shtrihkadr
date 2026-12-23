@@ -192,9 +192,7 @@ void AppCore::onChecked(const RecordRequest& checked, const Recorder::Readiness&
         card.title = L"На диске мало места";
         card.text = L"Хватит на " + minutesText(ready.disk.secondsLeft) + L" записи.";
         card.actions.push_back({L"Всё равно начать", Icon::Record, [this] { startRecording(true); }, true});
-        card.actions.push_back({L"Выбрать папку", Icon::Folder, [this] {
-                                    chooseFolder(MediaKind::Video, [this] { startRecording(); });
-                                }});
+        card.actions.push_back(folderAction(L"Выбрать папку", MediaKind::Video, card.tag, [this] { startRecording(); }));
         windows_->showCard(std::move(card));
         return;
     }
@@ -232,10 +230,10 @@ void AppCore::startFailed(const Error& error) {
     card.tag = "error";
     card.title = L"Запись не началась";
     card.text = errorText(error);
-    if (error.code == ErrorCode::DiskFull)
-        card.actions.push_back({L"Выбрать папку", Icon::Folder,
-                                [this, retry] { chooseFolder(MediaKind::Video, retry); }, true});
-    else if (error.code == ErrorCode::MediaMissing)
+    if (error.code == ErrorCode::DiskFull) {
+        card.actions.push_back(folderAction(L"Выбрать папку", MediaKind::Video, card.tag, retry));
+        card.actions.back().primary = true;
+    } else if (error.code == ErrorCode::MediaMissing)
         card.actions.push_back({L"Открыть компоненты", Icon::ExternalLink,
                                 [] { openSettingsUri(L"ms-settings:optionalfeatures"); }, true, true});
     else if (error.code == ErrorCode::EncoderUnavailable || error.code == ErrorCode::EncoderFailed)

@@ -88,7 +88,7 @@ private:
     void refreshTray();
     void showTrayMenu(POINT at);
     void onHotkey(int index);
-    void onSessionLocked(bool locked);
+    void setAway(bool& reason, bool on);
     void onDisplayChanged();
     void scheduleSave();
     void flush();
@@ -180,6 +180,7 @@ private:
     void folderProblem(const FolderAsk& ask, const Error& error);
     void showFolderCard(CardContent card, const FolderAsk& ask);
     void chooseFolder(MediaKind kind, const Action& then);
+    CardAction folderAction(const wchar_t* title, MediaKind kind, std::string tag, Action then);
     void remember(HistoryItem item);
     void offerRecovery();
     void recover(std::vector<UnfinishedSession> sessions, std::filesystem::path folder);
@@ -215,6 +216,7 @@ private:
     int shotEditors_ = 0;                 // открытые редакторы снимков
     bool drawingBeforeShot_ = false;      // рисование вернуть, когда закроется последний из них
     int startEpoch_ = 0;                  // растёт при блокировке и сне: проверка до них старт не разрешает
+    bool locked_ = false, asleep_ = false;
     int recovering_ = 0;
     bool exitWhenDone_ = false;
     std::mutex finishedMutex_;

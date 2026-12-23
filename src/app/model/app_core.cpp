@@ -49,9 +49,12 @@ void AppCore::connectSystem() {
     on.taskbarCreated = [this] { if (tray_) { tray_->recreate(); refreshTray(); } };
     on.displayChanged = [this] { post([this] { onDisplayChanged(); }); };
     on.appearanceChanged = [this] { refreshAppearance(); };
-    on.sessionLocked = [this](bool locked) { onSessionLocked(locked); };
+    on.sessionLocked = [this](bool locked) {
+        setAway(locked_, locked);
+        if (recorder_) recorder_->onSessionLocked(locked);
+    };
     on.suspended = [this](bool suspended) {
-        if (suspended) ++startEpoch_;
+        setAway(asleep_, suspended);
         if (recorder_) recorder_->onSuspend(suspended);
     };
     on.remote = [this](RemoteCommand command) {
@@ -290,14 +293,16 @@ void AppCore::onHotkey(int index) {
     if (index >= 0 && index < static_cast<int>(kHotkeyCount)) execute(kCommands[index]);
 }
 
-void AppCore::onSessionLocked(bool locked) {
-    if (locked) {
+// Блокировка и сон одинаково убирают предпросмотры. Окна возвращаются, когда закончилось и то и другое.
+void AppCore::setAway(bool& reason, bool on) {
+    reason = on;
+    if (on) {
         ++startEpoch_;
+        frameOpen_ = false;  // кадр, который ещё снимается, показывать уже некому
         setDrawing(false);
         ink_->hideAll();
     }
-    windows_->sessionLocked(locked);
-    if (recorder_) recorder_->onSessionLocked(locked);
+    windows_->setAway(locked_ || asleep_);
 }
 
 void AppCore::onDisplayChanged() {

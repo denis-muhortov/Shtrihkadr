@@ -1,14 +1,19 @@
 # Проверка готового установщика на чистой машине. Вызывается после сборки, а вручную берёт установщик
 # прежнего прогона: правку сценария проверки не нужно ждать вместе со сборкой.
 # Пример: gh workflow run checks.yml -f run=<номер прогона windows>
+# Только сценарии приёмки: -f basic=false -f topics=session
 name: checks
 on:
   workflow_call:
     inputs:
       run: { type: string, required: true }
+      basic: { type: boolean, default: true }
+      topics: { type: string, default: '' }
   workflow_dispatch:
     inputs:
       run: { type: string, required: true, description: 'Номер прогона windows с установщиком' }
+      basic: { type: boolean, default: true, description: 'Интерфейс и установщик' }
+      topics: { type: string, default: 'capture,session,settings', description: 'Сценарии приёмки' }
 permissions:
   contents: read
   actions: read
@@ -17,7 +22,7 @@ jobs:
   checks:
     name: Проверка программы и установщика
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -33,16 +38,18 @@ jobs:
           path: build/symbols
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        if: ${{ inputs.topics != '' }}
+        with:
+          name: probe
+          path: build/probe
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
 
       - name: Установщик без Media Foundation
+        if: ${{ inputs.basic }}
         shell: powershell
         run: scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName -MediaMissing
-
-      # На Windows Server кодировщики H.264 и AAC стоят отдельным компонентом.
-      - name: Компоненты мультимедиа
-        if: ${{ !cancelled() }}
-        shell: powershell
-        run: Install-WindowsFeature Server-Media-Foundation | Format-Table -AutoSize
 
       - name: Виртуальное звуковое устройство
         if: ${{ !cancelled() }}
@@ -61,13 +68,20 @@ jobs:
         run: scripts/ci/start-check.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName
 
       - name: Проверка интерфейса
-        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.basic && steps.start.outcome == 'success' }}
         shell: powershell
         timeout-minutes: 12
         run: scripts/ci/ui-tests.ps1
 
+      - name: Сценарии приёмки
+        if: ${{ !cancelled() && inputs.topics != '' && steps.start.outcome == 'success' }}
+        shell: powershell
+        timeout-minutes: 35
+        env: { TOPICS: '${{ inputs.topics }}' }
+        run: scripts/ci/ui-acceptance.ps1 -Topic ($env:TOPICS -split ',')
+
       - name: Установка, обновление, удаление
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.basic }}
         shell: powershell
         timeout-minutes: 8
         run: scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName

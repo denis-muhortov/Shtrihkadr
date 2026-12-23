@@ -29,13 +29,13 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <Grid Padding="24,16,24,8" ColumnSpacing="8">
+            <Grid Padding="24,16,24,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <Button x:Name="BackButton" AutomationProperties.AutomationId="SettingsBack" Style="{StaticResource SkIconButton}"
-                        Visibility="Collapsed">
+                        Margin="0,0,8,0" Visibility="Collapsed">
                     <local:SkIcon Glyph="back"/>
                 </Button>
                 <TextBlock x:Name="SectionTitle" Grid.Column="1" AutomationProperties.AutomationId="SettingsTitle"

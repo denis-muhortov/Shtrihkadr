@@ -4,89 +4,8 @@
 param([string[]]$Only = @())
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\ui-lib.ps1"
-
-# Консоль прячет сам powershell: скрытый запуск через Start-Process спрятал бы и окно сцены.
-$scene = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot\test-window.ps1"
-$sceneOwner = New-Object System.Windows.Automation.PropertyCondition $UIA::ProcessIdProperty, $scene.Id
-$sceneWindow = WaitFor {
-    $UIA::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $sceneOwner) |
-        Where-Object { $_.Current.Name -like 'Тестовая сцена*' } | Select-Object -First 1
-} 30
-if (-not $sceneWindow) { throw 'Тестовая сцена не появилась' }
-function SceneTitle { $sceneWindow.Current.Name }
-function SceneClicks { [int]('0' + ((SceneTitle) -replace '\D')) }
-
-function Section([string]$name, [scriptblock]$body) {
-    if ($Only -and $name -notin $Only) { return }
-    Write-Host "== $name"
-    $script:Report += "== $name"
-    try { & $body } catch {
-        Check "$name выполняется до конца" $false "$($_.Exception.Message) $($_.InvocationInfo.PositionMessage -replace '\s+', ' ')"
-        Shot "сбой-$($script:Failed)"
-        Tree "сбой-$($script:Failed)"
-    }
-    if ($script:App -and $script:App.HasExited -and $script:App.ExitCode -ne 0) { Check "$name без аварийного завершения" $false "код $($script:App.ExitCode)" }
-}
-# Длительность ролика по данным Проводника, секунды.
-function Duration([string]$path) {
-    $folder = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $path))
-    [double]$folder.ParseName((Split-Path $path -Leaf)).ExtendedProperty('System.Media.Duration') / 1e7
-}
-function Videos { @(Get-ChildItem $script:Files -Filter *.mp4 -Recurse -ErrorAction SilentlyContinue) }
-function Pictures { @(Get-ChildItem $script:Files -Filter *.png -Recurse -ErrorAction SilentlyContinue) }
-function Close-Window { Keys '%{F4}' }
-
-function Scene-Element([string]$name) {
-    $condition = New-Object System.Windows.Automation.PropertyCondition $UIA::NameProperty, $name
-    $sceneWindow.FindFirst($Descendants, $condition)
-}
-function Scene-Rect { $sceneWindow.Current.BoundingRectangle }
-# Настоящий щелчок мышью по кнопке сцены, а не вызов через UI Automation.
-function Click-Button {
-    $r = (Scene-Element 'Кнопка сцены').Current.BoundingRectangle
-    [void][Native]::SetCursorPos($r.X + $r.Width / 2, $r.Y + $r.Height / 2); Start-Sleep -Milliseconds 100
-    [Native]::Press(); Start-Sleep -Milliseconds 50; [Native]::Release(); Start-Sleep -Milliseconds 300
-}
-
-# Строка списка по началу идентификатора и части имени: к идентификатору строки добавлен её номер.
-function Search-Like([string]$id, [string]$name) {
-    foreach ($root in Roots) {
-        foreach ($e in $root.FindAll($Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
-            if ($e.Current.AutomationId -like "$id*" -and $e.Current.Name -like $name) { return $e }
-        }
-    }
-}
-# Заголовок сообщения с этим тегом. Диктор слышит перед ним «Внимание:» или «Ошибка:».
-function Card-Title([string]$tag, [double]$seconds = 5) {
-    $title = ById "CardTitle-$tag" $seconds
-    if ($title) { $title.Current.Name } else { '' }
-}
+. "$PSScriptRoot\ui-scene.ps1"
 $SettingsPages = 'General', 'Storage', 'Recording', 'Audio', 'Shots', 'Look', 'Keys', 'Data' | ForEach-Object { "SettingsNav$_" }
-
-function Pick-Scene {
-    Press-Id 'Source'
-    Press-Id 'SourceTabWindow'
-    $row = WaitFor { Search-Like 'SourceWindow' '*Тестовая сцена*' } 10
-    Check 'Окно сцены есть в списке источников' ([bool]$row)
-    [void](Use-Element $row)
-    Start-Sleep -Milliseconds 500
-    Keys '{ESC}'
-}
-
-# Открыть «Скрыть участок» и обвести код сцены, не применяя.
-function Draw-Mask {
-    Press-Id 'More'; Press-Id 'MoreMasks'
-    $canvas = ById 'MaskCanvas' 10
-    Check 'Редактор масок открылся' ([bool]$canvas)
-    if (-not $canvas) { throw 'Нет холста масок' }
-    # Кадр вписан в холст с сохранением пропорций и стоит по центру.
-    $c = $canvas.Current.BoundingRectangle
-    $r = Scene-Rect
-    $k = [Math]::Min($c.Width / $r.Width, $c.Height / $r.Height)
-    $x = $c.X + ($c.Width - $r.Width * $k) / 2
-    $y = $c.Y + ($c.Height - $r.Height * $k) / 2
-    Drag ($x + $r.Width * $k * 0.03) ($y + $r.Height * $k * 0.48) ($x + $r.Width * $k * 0.52) ($y + $r.Height * $k * 0.67)
-}
 
 # Плашка на коде сцены: в ролике и снимке код не должен читаться. Проверяется цвет плашки в центре.
 function Mask-Scenario([string]$theme) {
@@ -286,8 +205,4 @@ Section 'Закрытие тёмной темы' { Stop-App }
 Section 'Сохранность снимков и масок' { Safety-Scenario }
 Section 'Защита окон от захвата' { Protection-Scenario }
 
-if (-not $scene.HasExited) { $scene.Kill() }
-if ($script:Data -and (Test-Path "$($script:Data)\logs")) { Copy-Item "$($script:Data)\logs" "$out\журнал" -Recurse -Force }
-[IO.File]::WriteAllLines("$pwd\artifacts\ui\отчёт.txt", [string[]]$script:Report)
-Write-Host "Проверок интерфейса: $(@($script:Report | Where-Object { $_ -notlike '==*' }).Count), со сбоями: $script:Failed"
-exit $script:Failed
+Finish-Checks

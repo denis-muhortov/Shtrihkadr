@@ -82,14 +82,14 @@ public:
     void closeFrameCheck() override {
         if (frame_.existing()) (*frame_).close();
     }
-    void sessionLocked(bool locked) override {
-        if (locked) {
+    void setAway(bool away) override {
+        if (away) {
             if (picker_.existing()) (*picker_).close();
             if (region_.existing()) (*region_).cancel();
             closeFrameCheck();
         }
-        if (shots_.existing()) (*shots_).suspend(locked);
-        if (masks_.existing()) (*masks_).suspend(locked);
+        if (shots_.existing()) (*shots_).suspend(away);
+        if (masks_.existing()) (*masks_).suspend(away);
     }
     HWND panelHandle() const override { return panel_.existing() ? panel_.existing()->handle() : nullptr; }
     RectI panelRect() const override { return panel_.existing() ? panel_.existing()->rect() : RectI{}; }
