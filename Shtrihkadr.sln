@@ -1,0 +1,60 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "core", "src\core\core.vcxproj", "{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "engine", "src\engine\engine.vcxproj", "{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A02}"
+	ProjectSection(ProjectDependencies) = postProject
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01} = {6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01}
+	EndProjectSection
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Shtrihkadr", "src\app\Shtrihkadr.vcxproj", "{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A05}"
+	ProjectSection(ProjectDependencies) = postProject
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01} = {6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01}
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A02} = {6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A02}
+	EndProjectSection
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "core_tests", "tests\core\core_tests.vcxproj", "{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A03}"
+	ProjectSection(ProjectDependencies) = postProject
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01} = {6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01}
+	EndProjectSection
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "engine_tests", "tests\engine\engine_tests.vcxproj", "{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A04}"
+	ProjectSection(ProjectDependencies) = postProject
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01} = {6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01}
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A02} = {6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A02}
+	EndProjectSection
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01}.Debug|x64.ActiveCfg = Debug|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01}.Debug|x64.Build.0 = Debug|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01}.Release|x64.ActiveCfg = Release|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A01}.Release|x64.Build.0 = Release|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A02}.Debug|x64.ActiveCfg = Debug|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A02}.Debug|x64.Build.0 = Debug|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A02}.Release|x64.ActiveCfg = Release|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A02}.Release|x64.Build.0 = Release|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A05}.Debug|x64.ActiveCfg = Debug|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A05}.Debug|x64.Build.0 = Debug|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A05}.Release|x64.ActiveCfg = Release|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A05}.Release|x64.Build.0 = Release|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A03}.Debug|x64.ActiveCfg = Debug|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A03}.Debug|x64.Build.0 = Debug|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A03}.Release|x64.ActiveCfg = Release|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A03}.Release|x64.Build.0 = Release|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A04}.Debug|x64.ActiveCfg = Debug|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A04}.Debug|x64.Build.0 = Debug|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A04}.Release|x64.ActiveCfg = Release|x64
+		{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A04}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

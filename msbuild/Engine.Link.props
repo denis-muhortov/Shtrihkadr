@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Для EXE, использующих движок. Порядок сборки задаёт Shtrihkadr.sln. -->
+  <ItemDefinitionGroup>
+    <Link>
+      <AdditionalDependencies>$(SkLibDir)engine\engine.lib;$(SkLibDir)core\core.lib;windowsapp.lib;d3d11.lib;d2d1.lib;dwrite.lib;dxgi.lib;dxguid.lib;dcomp.lib;dwmapi.lib;shcore.lib;shell32.lib;shlwapi.lib;ole32.lib;oleaut32.lib;propsys.lib;user32.lib;gdi32.lib;advapi32.lib;version.lib;windowscodecs.lib;avrt.lib;winmm.lib;mfplat.lib;mfreadwrite.lib;mf.lib;mfuuid.lib;wmcodecdspuuid.lib;strmiids.lib;wtsapi32.lib;comctl32.lib;uuid.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- Windows N без Media Feature Pack: программа запускается и объясняет, чего не хватает. -->
+      <DelayLoadDLLs>mfplat.dll;mfreadwrite.dll;mf.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>

@@ -1,0 +1,115 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Палитра из раздела 13 docs/PRODUCT.md. Все цвета интерфейса берутся отсюда. -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="SkSurfaceBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="SkSurfaceRaisedBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="SkSurfaceStrokeBrush" Color="#1418332F"/>
+            <SolidColorBrush x:Key="SkWindowBaseBrush" Color="#F7F8F4"/>
+            <SolidColorBrush x:Key="SkTextBrush" Color="#18332F"/>
+            <SolidColorBrush x:Key="SkTextSecondaryBrush" Color="#4B645F"/>
+            <SolidColorBrush x:Key="SkDividerBrush" Color="#D7E3DF"/>
+            <SolidColorBrush x:Key="SkHoverBrush" Color="#F0F4F1"/>
+            <SolidColorBrush x:Key="SkPressedBrush" Color="#E4EEEA"/>
+            <SolidColorBrush x:Key="SkActiveBackBrush" Color="#E4F5ED"/>
+            <SolidColorBrush x:Key="SkActiveForeBrush" Color="#10594D"/>
+            <SolidColorBrush x:Key="SkRecordBackBrush" Color="#BF383C"/>
+            <SolidColorBrush x:Key="SkRecordHoverBrush" Color="#AD2F34"/>
+            <SolidColorBrush x:Key="SkRecordPressedBrush" Color="#99272C"/>
+            <SolidColorBrush x:Key="SkRecordForeBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="SkPauseBackBrush" Color="#FFF0CD"/>
+            <SolidColorBrush x:Key="SkPauseForeBrush" Color="#8B5100"/>
+            <SolidColorBrush x:Key="SkPauseHoverBrush" Color="#FFE7B0"/>
+            <SolidColorBrush x:Key="SkControlBrush" Color="#F0F4F1"/>
+            <SolidColorBrush x:Key="SkControlHoverBrush" Color="#E4EEEA"/>
+            <SolidColorBrush x:Key="SkTabTrackBrush" Color="#F0F4F1"/>
+            <SolidColorBrush x:Key="SkTabSelectedBrush" Color="#D1F1E4"/>
+            <SolidColorBrush x:Key="SkRowSelectedBrush" Color="#EBF8F2"/>
+            <SolidColorBrush x:Key="SkAccentBrush" Color="#157362"/>
+            <SolidColorBrush x:Key="SkAccentForeBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="SkAccentHoverBrush" Color="#10594D"/>
+            <SolidColorBrush x:Key="SkChipBrush" Color="#E4EEEA"/>
+            <SolidColorBrush x:Key="SkGripBrush" Color="#728783"/>
+            <SolidColorBrush x:Key="SkMutedBrush" Color="#596963"/>
+            <SolidColorBrush x:Key="SkLiveDotBrush" Color="#C43836"/>
+            <SolidColorBrush x:Key="SkDangerBrush" Color="#B3262B"/>
+            <SolidColorBrush x:Key="SkMeterBackBrush" Color="#D7E3DF"/>
+            <SolidColorBrush x:Key="SkMeterFillBrush" Color="#157362"/>
+            <SolidColorBrush x:Key="SkMeterPeakBrush" Color="#BF383C"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="SkSurfaceBrush" Color="#192B2A"/>
+            <SolidColorBrush x:Key="SkSurfaceRaisedBrush" Color="#203432"/>
+            <SolidColorBrush x:Key="SkSurfaceStrokeBrush" Color="#536A65"/>
+            <SolidColorBrush x:Key="SkWindowBaseBrush" Color="#132221"/>
+            <SolidColorBrush x:Key="SkTextBrush" Color="#EFF9F4"/>
+            <SolidColorBrush x:Key="SkTextSecondaryBrush" Color="#ADBFBA"/>
+            <SolidColorBrush x:Key="SkDividerBrush" Color="#455D58"/>
+            <SolidColorBrush x:Key="SkHoverBrush" Color="#263B39"/>
+            <SolidColorBrush x:Key="SkPressedBrush" Color="#304643"/>
+            <SolidColorBrush x:Key="SkActiveBackBrush" Color="#92E2C5"/>
+            <SolidColorBrush x:Key="SkActiveForeBrush" Color="#153B34"/>
+            <SolidColorBrush x:Key="SkRecordBackBrush" Color="#FF8974"/>
+            <SolidColorBrush x:Key="SkRecordHoverBrush" Color="#FF9B89"/>
+            <SolidColorBrush x:Key="SkRecordPressedBrush" Color="#EE7863"/>
+            <SolidColorBrush x:Key="SkRecordForeBrush" Color="#4A1616"/>
+            <SolidColorBrush x:Key="SkPauseBackBrush" Color="#192B2A"/>
+            <SolidColorBrush x:Key="SkPauseForeBrush" Color="#FFDF88"/>
+            <SolidColorBrush x:Key="SkPauseHoverBrush" Color="#263B39"/>
+            <SolidColorBrush x:Key="SkControlBrush" Color="#304643"/>
+            <SolidColorBrush x:Key="SkControlHoverBrush" Color="#3B5350"/>
+            <SolidColorBrush x:Key="SkTabTrackBrush" Color="#263B39"/>
+            <SolidColorBrush x:Key="SkTabSelectedBrush" Color="#2F5A4F"/>
+            <SolidColorBrush x:Key="SkRowSelectedBrush" Color="#24423D"/>
+            <SolidColorBrush x:Key="SkAccentBrush" Color="#92E2C5"/>
+            <SolidColorBrush x:Key="SkAccentForeBrush" Color="#153B34"/>
+            <SolidColorBrush x:Key="SkAccentHoverBrush" Color="#A9EBD3"/>
+            <SolidColorBrush x:Key="SkChipBrush" Color="#304643"/>
+            <SolidColorBrush x:Key="SkGripBrush" Color="#ADBFBA"/>
+            <SolidColorBrush x:Key="SkMutedBrush" Color="#ADBFBA"/>
+            <SolidColorBrush x:Key="SkLiveDotBrush" Color="#FF8974"/>
+            <SolidColorBrush x:Key="SkDangerBrush" Color="#FF9B89"/>
+            <SolidColorBrush x:Key="SkMeterBackBrush" Color="#455D58"/>
+            <SolidColorBrush x:Key="SkMeterFillBrush" Color="#92E2C5"/>
+            <SolidColorBrush x:Key="SkMeterPeakBrush" Color="#FF8974"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="SkSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="SkSurfaceRaisedBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="SkSurfaceStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="SkWindowBaseBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="SkTextBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="SkTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="SkDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="SkHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+            <SolidColorBrush x:Key="SkPressedBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+            <SolidColorBrush x:Key="SkActiveBackBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+            <SolidColorBrush x:Key="SkActiveForeBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+            <SolidColorBrush x:Key="SkRecordBackBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+            <SolidColorBrush x:Key="SkRecordHoverBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+            <SolidColorBrush x:Key="SkRecordPressedBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+            <SolidColorBrush x:Key="SkRecordForeBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+            <SolidColorBrush x:Key="SkPauseBackBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="SkPauseForeBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="SkPauseHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+            <SolidColorBrush x:Key="SkControlBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+            <SolidColorBrush x:Key="SkControlHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+            <SolidColorBrush x:Key="SkTabTrackBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="SkTabSelectedBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+            <SolidColorBrush x:Key="SkRowSelectedBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+            <SolidColorBrush x:Key="SkAccentBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+            <SolidColorBrush x:Key="SkAccentForeBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+            <SolidColorBrush x:Key="SkAccentHoverBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+            <SolidColorBrush x:Key="SkChipBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+            <SolidColorBrush x:Key="SkGripBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="SkMutedBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="SkLiveDotBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="SkDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="SkMeterBackBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+            <SolidColorBrush x:Key="SkMeterFillBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+            <SolidColorBrush x:Key="SkMeterPeakBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

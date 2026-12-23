@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="..\..\msbuild\Configurations.props" />
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A02}</ProjectGuid>
+    <RootNamespace>engine</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="..\..\msbuild\Toolset.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="..\..\msbuild\Common.props" />
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.CppWinRT" Version="$(SkCppWinRTVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="**\*.h" />
+    <ClCompile Include="**\*.cpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

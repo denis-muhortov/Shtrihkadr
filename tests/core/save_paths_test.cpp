@@ -1,0 +1,67 @@
+#include <vector>
+
+#include "../../src/core/base/text.h"
+#include "../../src/core/files/save_paths.h"
+#include "../check.h"
+
+using namespace sk;
+
+static KnownFolders known() {
+    return {pathFromUtf8("/u/Videos"), pathFromUtf8("/u/Pictures"), pathFromUtf8("/u")};
+}
+
+TEST(save_paths_standard_folders) {
+    CHECK(standardFolder(MediaKind::Video, known()) == known().videos / pathFromUtf8("Штрихкадр"));
+    CHECK(standardFolder(MediaKind::Shot, known()) == known().pictures / pathFromUtf8("Штрихкадр"));
+}
+
+TEST(save_paths_resolve_by_mode) {
+    FolderSettings f;
+    f.shared = "/shared";
+    f.videos = "/vid";
+    f.shots = "/img";
+    CHECK(resolveFolder(MediaKind::Video, f, known()) == standardFolder(MediaKind::Video, known()));
+    f.mode = FolderMode::Shared;
+    CHECK(resolveFolder(MediaKind::Video, f, known()) == pathFromUtf8("/shared"));
+    CHECK(resolveFolder(MediaKind::Shot, f, known()) == pathFromUtf8("/shared"));
+    f.shared.clear();
+    CHECK(resolveFolder(MediaKind::Shot, f, known()) == standardFolder(MediaKind::Shot, known()));
+    f.mode = FolderMode::Separate;
+    CHECK(resolveFolder(MediaKind::Video, f, known()) == pathFromUtf8("/vid"));
+    CHECK(resolveFolder(MediaKind::Shot, f, known()) == pathFromUtf8("/img"));
+    f.videos.clear();
+    CHECK(resolveFolder(MediaKind::Video, f, known()) == standardFolder(MediaKind::Video, known()));
+    CHECK(resolveFolder(MediaKind::Shot, f, known()) == pathFromUtf8("/img"));
+}
+
+static FolderPlace place(const char* path, const std::vector<const char*>& roots = {}) {
+    std::vector<std::filesystem::path> sync;
+    for (const char* r : roots) sync.push_back(pathFromUtf8(r));
+    return classifyFolder(pathFromUtf8(path), sync);
+}
+
+TEST(save_paths_classify_network) {
+    CHECK(place("\\\\server\\share\\v") == FolderPlace::Network);
+    CHECK(place("//server/share") == FolderPlace::Network);
+    CHECK(place("\\\\?\\UNC\\server\\share") == FolderPlace::Network);
+    CHECK(place("\\\\?\\C:\\Videos") == FolderPlace::Local);
+    CHECK(place("C:\\Users\\a\\Videos") == FolderPlace::Local);
+}
+
+TEST(save_paths_classify_known_sync_names) {
+    for (const char* p : {"C:\\Users\\a\\OneDrive\\Видео", "C:/Users/a/OneDrive - Контора/v", "D:\\Dropbox",
+                          "C:\\Users\\a\\YandexDisk\\x", "C:\\Users\\a\\Яндекс.Диск", "C:\\Users\\a\\Google Drive\\x",
+                          "G:\\Мой диск\\x", "C:\\Users\\a\\iCloudDrive", "c:\\users\\a\\ONEDRIVE"}) {
+        CHECK(place(p) == FolderPlace::Synced);
+    }
+    CHECK(place("C:\\Users\\a\\OneDriveBackup\\x") == FolderPlace::Local);
+    CHECK(place("C:\\Users\\a\\OneDrive\\..\\Videos") == FolderPlace::Local);
+}
+
+TEST(save_paths_classify_sync_roots) {
+    CHECK(place("D:\\Обмен\\Ролики", {"d:\\обмен"}) == FolderPlace::Synced);
+    CHECK(place("D:/Обмен", {"D:\\Обмен\\"}) == FolderPlace::Synced);
+    CHECK(place("D:\\Обмен2", {"D:\\Обмен"}) == FolderPlace::Local);
+    CHECK(place("D:\\Обмен", {"D:\\Обмен\\внутри"}) == FolderPlace::Local);
+    CHECK(place("D:\\Обмен", {""}) == FolderPlace::Local);
+}

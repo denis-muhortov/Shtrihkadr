@@ -1,0 +1,13 @@
+namespace Shtrihkadr
+{
+    // Фирменная пиктограмма: <local:SkIcon Glyph="record" Size="20"/>. Цвет берётся из Foreground.
+    [default_interface]
+    runtimeclass SkIcon : Microsoft.UI.Xaml.Controls.PathIcon
+    {
+        SkIcon();
+        String Glyph;
+        Double Size;
+        static Microsoft.UI.Xaml.DependencyProperty GlyphProperty { get; };
+        static Microsoft.UI.Xaml.DependencyProperty SizeProperty { get; };
+    }
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Единственное место с версиями пакетов NuGet и приложения. -->
+  <PropertyGroup>
+    <SkVersion Condition="'$(SkVersion)'==''">1.0.0</SkVersion>
+    <SkCppWinRTVersion>3.1.261203.4</SkCppWinRTVersion>
+    <SkWinUIVersion>2.7.2</SkWinUIVersion>
+    <SkWebView2Version>1.0.3719.77</SkWebView2Version>
+    <SkSdkToolsVersion>10.0.26100.4654</SkSdkToolsVersion>
+    <SkMsixToolsVersion>1.7.251221100</SkMsixToolsVersion>
+  </PropertyGroup>
+</Project>

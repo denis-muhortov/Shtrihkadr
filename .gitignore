@@ -1,0 +1,23 @@
+# Сборка
+/build/
+/out/
+/packages/
+**/Generated Files/
+*.user
+*.suo
+.vs/
+*.obj
+*.pch
+*.pdb
+*.ilk
+*.log
+*.binlog
+
+# Временные материалы и состояние задач
+/.tmp/
+/.logs/
+/.memory_bank/
+
+# Медиа тестовых прогонов
+/artifacts/
+*.mp4

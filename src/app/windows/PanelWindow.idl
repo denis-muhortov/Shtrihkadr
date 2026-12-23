@@ -1,0 +1,9 @@
+namespace Shtrihkadr
+{
+    // Панель поверх окон: готовность, отсчёт, запись, пауза, внимание, сохранение.
+    [default_interface]
+    runtimeclass PanelWindow : Microsoft.UI.Xaml.Window
+    {
+        PanelWindow();
+    }
+}

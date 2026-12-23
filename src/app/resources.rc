@@ -1,0 +1,46 @@
+#pragma code_page(65001)
+#include <windows.h>
+#include "resource_ids.h"
+
+IDI_APP ICON "..\\..\\assets\\windows\\shtrihkadr.ico"
+
+IDI_TRAY_LIGHT_READY     ICON "..\\..\\assets\\windows\\tray\\light\\ready.ico"
+IDI_TRAY_LIGHT_RECORDING ICON "..\\..\\assets\\windows\\tray\\light\\recording.ico"
+IDI_TRAY_LIGHT_PAUSED    ICON "..\\..\\assets\\windows\\tray\\light\\paused.ico"
+IDI_TRAY_LIGHT_SAVING    ICON "..\\..\\assets\\windows\\tray\\light\\saving.ico"
+IDI_TRAY_LIGHT_ATTENTION ICON "..\\..\\assets\\windows\\tray\\light\\attention.ico"
+IDI_TRAY_DARK_READY      ICON "..\\..\\assets\\windows\\tray\\dark\\ready.ico"
+IDI_TRAY_DARK_RECORDING  ICON "..\\..\\assets\\windows\\tray\\dark\\recording.ico"
+IDI_TRAY_DARK_PAUSED     ICON "..\\..\\assets\\windows\\tray\\dark\\paused.ico"
+IDI_TRAY_DARK_SAVING     ICON "..\\..\\assets\\windows\\tray\\dark\\saving.ico"
+IDI_TRAY_DARK_ATTENTION  ICON "..\\..\\assets\\windows\\tray\\dark\\attention.ico"
+
+#ifndef SK_VERSION_COMMAS
+#define SK_VERSION_COMMAS 1,0,0,0
+#define SK_VERSION_TEXT "1.0.0"
+#endif
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION SK_VERSION_COMMAS
+PRODUCTVERSION SK_VERSION_COMMAS
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041904B0"
+        BEGIN
+            VALUE "CompanyName", "Штрихкадр"
+            VALUE "FileDescription", "Штрихкадр"
+            VALUE "FileVersion", SK_VERSION_TEXT
+            VALUE "InternalName", "Shtrihkadr"
+            VALUE "OriginalFilename", "Shtrihkadr.exe"
+            VALUE "ProductName", "Штрихкадр"
+            VALUE "ProductVersion", SK_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0419, 1200
+    END
+END

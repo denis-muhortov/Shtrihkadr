@@ -1,0 +1,181 @@
+#include "pch.h"
+#include "floating_window.h"
+
+#include <DispatcherQueue.h>
+#include <commctrl.h>
+#include <dwmapi.h>
+#include <microsoft.ui.xaml.window.h>
+
+#include <cmath>
+
+#include "capture_guard.h"
+
+namespace sk {
+namespace {
+
+namespace mux = winrt::Microsoft::UI::Xaml;
+namespace wuc = winrt::Windows::UI::Composition;
+
+// Публичного прозрачного фона в WinUI 3 нет: подставляем прозрачную кисть системной композиции.
+struct TransparentBackdrop : mux::Media::SystemBackdropT<TransparentBackdrop> {
+    void OnTargetConnected(winrt::Microsoft::UI::Composition::ICompositionSupportsSystemBackdrop const& target,
+                           mux::XamlRoot const& root) {
+        mux::Media::SystemBackdropT<TransparentBackdrop>::OnTargetConnected(target, root);
+        target.SystemBackdrop(compositor().CreateColorBrush(winrt::Windows::UI::Color{0, 0, 0, 0}));
+    }
+    void OnTargetDisconnected(winrt::Microsoft::UI::Composition::ICompositionSupportsSystemBackdrop const& target) {
+        mux::Media::SystemBackdropT<TransparentBackdrop>::OnTargetDisconnected(target);
+        target.SystemBackdrop(nullptr);
+    }
+
+private:
+    static wuc::Compositor compositor() {
+        static winrt::Windows::System::DispatcherQueueController controller{nullptr};
+        static wuc::Compositor instance{nullptr};
+        if (!instance) {
+            if (!winrt::Windows::System::DispatcherQueue::GetForCurrentThread()) {
+                const DispatcherQueueOptions options{sizeof(options), DQTYPE_THREAD_CURRENT, DQTAT_COM_STA};
+                winrt::check_hresult(CreateDispatcherQueueController(
+                    options, reinterpret_cast<ABI::Windows::System::IDispatcherQueueController**>(
+                                 winrt::put_abi(controller))));
+            }
+            instance = wuc::Compositor();
+        }
+        return instance;
+    }
+};
+
+constexpr UINT_PTR kSubclass = 1;
+
+}  // namespace
+
+HWND windowHandle(mux::Window const& window) {
+    HWND hwnd = nullptr;
+    winrt::check_hresult(window.as<::IWindowNative>()->get_WindowHandle(&hwnd));
+    return hwnd;
+}
+
+FloatingWindow::FloatingWindow(mux::Window const& window, Options options)
+    : window_(window), hwnd_(windowHandle(window)), options_(options) {
+    window_.SystemBackdrop(winrt::make<TransparentBackdrop>());
+    const auto appWindow = window_.AppWindow();
+    const auto presenter = appWindow.Presenter().as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>();
+    presenter.SetBorderAndTitleBar(false, false);
+    presenter.IsResizable(false);
+    presenter.IsMaximizable(false);
+    presenter.IsMinimizable(false);
+    presenter.IsAlwaysOnTop(options_.topmost);
+    appWindow.IsShownInSwitchers(false);
+
+    SetWindowLongPtrW(hwnd_, GWL_EXSTYLE, GetWindowLongPtrW(hwnd_, GWL_EXSTYLE) | WS_EX_TOOLWINDOW);
+    // На Windows 11 система добавляет своё скругление и рамку: они спорят с нашими.
+    const int corner = 1;               // DWMWCP_DONOTROUND
+    const COLORREF noBorder = 0xFFFFFFFE;  // DWMWA_COLOR_NONE
+    DwmSetWindowAttribute(hwnd_, 33, &corner, sizeof(corner));
+    DwmSetWindowAttribute(hwnd_, 34, &noBorder, sizeof(noBorder));
+
+    SetWindowSubclass(hwnd_, &FloatingWindow::proc, kSubclass, reinterpret_cast<DWORD_PTR>(this));
+    configureDwm();
+    CaptureGuard::protect(hwnd_);
+}
+
+FloatingWindow::~FloatingWindow() {
+    if (IsWindow(hwnd_)) RemoveWindowSubclass(hwnd_, &FloatingWindow::proc, kSubclass);
+}
+
+void FloatingWindow::configureDwm() {
+    const MARGINS margins{};
+    DwmExtendFrameIntoClientArea(hwnd_, &margins);
+    const HRGN empty = CreateRectRgn(-2, -2, -1, -1);
+    const DWM_BLURBEHIND blur{DWM_BB_ENABLE | DWM_BB_BLURREGION, TRUE, empty, FALSE};
+    DwmEnableBlurBehindWindow(hwnd_, &blur);
+    DeleteObject(empty);
+}
+
+unsigned FloatingWindow::dpi() const { return GetDpiForWindow(hwnd_); }
+bool FloatingWindow::visible() const { return IsWindowVisible(hwnd_) != FALSE; }
+
+SizeI FloatingWindow::measure(mux::FrameworkElement const& root) const {
+    root.Measure({INFINITY, INFINITY});
+    const auto size = root.DesiredSize();
+    return {static_cast<int>(std::ceil(size.Width)), static_cast<int>(std::ceil(size.Height))};
+}
+
+void FloatingWindow::place(const RectI& card) {
+    const int shadow = toPhysical(options_.shadow, dpi());
+    const RectI outer = card.inflate(shadow);
+    SetWindowPos(hwnd_, nullptr, outer.x, outer.y, outer.w, outer.h, SWP_NOZORDER | SWP_NOACTIVATE);
+    updateRegion();
+}
+
+RectI FloatingWindow::card() const {
+    RECT r{};
+    GetWindowRect(hwnd_, &r);
+    return RectI::fromEdges(r.left, r.top, r.right, r.bottom).inflate(-toPhysical(options_.shadow, dpi()));
+}
+
+// Регион обрезает углы, чтобы щелчки за скруглением уходили окну под панелью. Он проходит по краю
+// тени, поэтому его ступенчатый край не виден.
+void FloatingWindow::updateRegion() {
+    RECT r{};
+    GetWindowRect(hwnd_, &r);
+    const int radius = toPhysical(options_.radius + options_.shadow, dpi()) * 2;
+    SetWindowRgn(hwnd_, CreateRoundRectRgn(0, 0, r.right - r.left + 1, r.bottom - r.top + 1, radius, radius), TRUE);
+}
+
+void FloatingWindow::show(bool activate) {
+    CaptureGuard::protect(hwnd_);
+    window_.AppWindow().Show(activate);
+    if (activate) SetForegroundWindow(hwnd_);
+    setTopmost(options_.topmost);
+}
+
+void FloatingWindow::hide() { window_.AppWindow().Hide(); }
+
+void FloatingWindow::setTopmost(bool on) {
+    options_.topmost = on;
+    SetWindowPos(hwnd_, on ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+LRESULT CALLBACK FloatingWindow::proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR,
+                                      DWORD_PTR data) {
+    auto* self = reinterpret_cast<FloatingWindow*>(data);
+    switch (message) {
+    case WM_ERASEBKGND: {
+        // Чёрный цвет GDI при включённом размытии DWM означает нулевую альфу.
+        RECT r{};
+        GetClientRect(hwnd, &r);
+        FillRect(reinterpret_cast<HDC>(wParam), &r, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+        return 1;
+    }
+    case WM_DWMCOMPOSITIONCHANGED:
+        self->configureDwm();
+        break;
+    case WM_MOUSEACTIVATE:
+        if (!self->options_.activateOnClick) return MA_NOACTIVATE;
+        break;
+    case WM_ACTIVATE:
+        if (LOWORD(wParam) == WA_INACTIVE && self->deactivated) self->deactivated();
+        break;
+    case WM_DPICHANGED: {
+        const LRESULT result = DefSubclassProc(hwnd, message, wParam, lParam);
+        self->updateRegion();
+        if (self->dpiChanged) self->dpiChanged();
+        return result;
+    }
+    case WM_CLOSE:
+        if (self->closeRequested) {
+            self->closeRequested();
+            return 0;
+        }
+        break;
+    case WM_NCDESTROY:
+        RemoveWindowSubclass(hwnd, &FloatingWindow::proc, kSubclass);
+        break;
+    default:
+        break;
+    }
+    return DefSubclassProc(hwnd, message, wParam, lParam);
+}
+
+}  // namespace sk

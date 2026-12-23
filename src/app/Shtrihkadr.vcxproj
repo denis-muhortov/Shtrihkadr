@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="..\..\msbuild\Configurations.props" />
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{6E0B0B4C-5B0E-4B0F-9E55-0C6B5D1D7A05}</ProjectGuid>
+    <!-- Имена EXE, PRI и WinMD должны совпадать с корневым пространством имён. -->
+    <ProjectName>Shtrihkadr</ProjectName>
+    <RootNamespace>Shtrihkadr</RootNamespace>
+    <TargetName>Shtrihkadr</TargetName>
+    <AppContainerApplication>false</AppContainerApplication>
+    <ApplicationType>Windows Store</ApplicationType>
+    <ApplicationTypeRevision>10.0</ApplicationTypeRevision>
+    <CppWinRTOptimized>true</CppWinRTOptimized>
+    <CppWinRTRootNamespaceAutoMerge>true</CppWinRTRootNamespaceAutoMerge>
+    <MinimalCoreWin>true</MinimalCoreWin>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <AppxPackage>false</AppxPackage>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <WebView2UseWinRT>true</WebView2UseWinRT>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <DesktopCompatible>true</DesktopCompatible>
+  </PropertyGroup>
+  <Import Project="..\..\msbuild\Toolset.props" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="..\..\msbuild\Common.props" />
+  <Import Project="..\..\msbuild\Engine.Link.props" />
+  <PropertyGroup>
+    <!-- Без этого URI ресурсов неупакованного приложения получают лишнее пространство имён. -->
+    <AppxPriInitialPath />
+    <SkIconHeader>$(IntDir)icons\icon_paths.g.h</SkIconHeader>
+    <SkVersionCommas>$(SkVersion.Replace('.', ',')),0</SkVersionCommas>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <PreprocessorDefinitions>DISABLE_XAML_GENERATED_MAIN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)controls;$(ProjectDir)windows;$(IntDir)icons;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>SK_VERSION_COMMAS=$(SkVersionCommas);SK_VERSION_TEXT=\"$(SkVersion)\";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="$(SkWinUIVersion)" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="$(SkWebView2Version)" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="$(SkSdkToolsVersion)" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" Version="$(SkMsixToolsVersion)" />
+    <PackageReference Include="Microsoft.Windows.CppWinRT" Version="$(SkCppWinRTVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Manifest Include="app.manifest" />
+    <ResourceCompile Include="resources.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ApplicationDefinition Include="App.xaml" />
+    <Page Include="theme\*.xaml" />
+    <Page Include="windows\*.xaml" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- DependentUpon нужен XAML-компилятору: по нему он находит заголовок класса страницы. -->
+    <ClInclude Include="App.xaml.h">
+      <DependentUpon>App.xaml</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="windows\*.xaml.h">
+      <DependentUpon>%(RelativeDir)%(Filename)</DependentUpon>
+    </ClInclude>
+    <ClInclude Include="*.h;controls\*.h;shell\*.h;overlay\*.h;model\*.h;windows\*.h" Exclude="App.xaml.h;windows\*.xaml.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="pch.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="App.xaml.cpp">
+      <DependentUpon>App.xaml</DependentUpon>
+    </ClCompile>
+    <ClCompile Include="windows\*.xaml.cpp">
+      <DependentUpon>%(RelativeDir)%(Filename)</DependentUpon>
+    </ClCompile>
+    <ClCompile Include="main.cpp;controls\Sk*.cpp;shell\*.cpp;overlay\*.cpp;model\*.cpp;windows\*.cpp"
+               Exclude="windows\*.xaml.cpp;shell\capture_guard.cpp" />
+    <ClCompile Include="controls\svg_path.cpp;controls\icon_geometry.cpp;shell\capture_guard.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="$(GeneratedFilesDir)module.g.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <Midl Include="controls\*.idl" />
+    <Midl Include="windows\*.idl">
+      <SubType>Code</SubType>
+      <DependentUpon>%(RelativeDir)%(Filename).xaml</DependentUpon>
+    </Midl>
+  </ItemGroup>
+  <ItemGroup>
+    <SkIconSvg Include="..\..\assets\ui\*.svg" />
+    <SkBrandFile Include="..\..\assets\brand\*.svg" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="SkGenerateIcons" BeforeTargets="PrepareForBuild;ClCompile" Inputs="@(SkIconSvg);..\..\tools\gen-icons.ps1" Outputs="$(SkIconHeader)">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(SkRoot)tools\gen-icons.ps1&quot; -Source &quot;$(SkRoot)assets\ui&quot; -Output &quot;$(SkIconHeader)&quot;" />
+  </Target>
+  <Target Name="SkCopyBrand" AfterTargets="Build">
+    <Copy SourceFiles="@(SkBrandFile)" DestinationFolder="$(OutDir)assets\brand" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

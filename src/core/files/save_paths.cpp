@@ -1,0 +1,110 @@
+#include "save_paths.h"
+
+#include <string>
+#include <string_view>
+
+#include "../base/text.h"
+
+namespace sk {
+namespace {
+
+bool isSeparator(wchar_t c) { return c == L'\\' || c == L'/'; }
+
+bool equalsNoCase(std::wstring_view a, std::wstring_view b) { return a.size() == b.size() && containsNoCase(a, b); }
+
+// Разбор по строке, а не через filesystem::path: пути Windows проверяются и в тестах под Linux.
+std::vector<std::wstring> components(std::wstring_view text) {
+    std::vector<std::wstring> out;
+    std::size_t start = 0;
+    for (std::size_t i = 0; i <= text.size(); ++i) {
+        if (i < text.size() && !isSeparator(text[i])) continue;
+        const std::wstring_view part = text.substr(start, i - start);
+        start = i + 1;
+        if (part.empty() || part == L".") continue;
+        if (part == L"..") {
+            if (!out.empty()) out.pop_back();
+        } else {
+            out.emplace_back(part);
+        }
+    }
+    return out;
+}
+
+struct Parsed {
+    bool network = false;
+    std::vector<std::wstring> parts;
+};
+
+Parsed parse(const std::filesystem::path& path) {
+    const std::wstring wide = toWide(pathToUtf8(path));
+    std::wstring_view text = wide;
+    Parsed result;
+    if (text.size() >= 2 && isSeparator(text[0]) && isSeparator(text[1])) {
+        const bool device = text.size() >= 4 && (text[2] == L'?' || text[2] == L'.') && isSeparator(text[3]);
+        if (!device) {
+            result.network = true;
+        } else {
+            text.remove_prefix(4);
+            result.network = text.size() >= 4 && equalsNoCase(text.substr(0, 3), L"UNC") && isSeparator(text[3]);
+        }
+    }
+    result.parts = components(text);
+    return result;
+}
+
+bool isSyncFolderName(std::wstring_view name) {
+    for (const wchar_t* exact : {L"OneDrive", L"Dropbox", L"Yandex.Disk", L"YandexDisk", L"Яндекс.Диск",
+                                 L"ЯндексДиск", L"Google Drive", L"GoogleDrive", L"Google Диск", L"My Drive",
+                                 L"Мой диск", L"iCloudDrive", L"iCloud Drive"}) {
+        if (equalsNoCase(name, exact)) return true;
+    }
+    // Рабочие учётные записи: «OneDrive - Организация», «Dropbox (Команда)».
+    for (const std::wstring_view prefix : {std::wstring_view(L"OneDrive - "), std::wstring_view(L"Dropbox (")}) {
+        if (name.size() > prefix.size() && equalsNoCase(name.substr(0, prefix.size()), prefix)) return true;
+    }
+    return false;
+}
+
+bool isUnder(const std::vector<std::wstring>& parts, const std::vector<std::wstring>& root) {
+    if (root.empty() || parts.size() < root.size()) return false;
+    for (std::size_t i = 0; i < root.size(); ++i) {
+        if (!equalsNoCase(parts[i], root[i])) return false;
+    }
+    return true;
+}
+
+std::filesystem::path chosen(const std::string& folder, MediaKind kind, const KnownFolders& known) {
+    return folder.empty() ? standardFolder(kind, known) : pathFromUtf8(folder);
+}
+
+}  // namespace
+
+std::filesystem::path standardFolder(MediaKind kind, const KnownFolders& known) {
+    const auto& base = kind == MediaKind::Video ? known.videos : known.pictures;
+    return base / pathFromUtf8(toUtf8(kAppFolder));
+}
+
+std::filesystem::path resolveFolder(MediaKind kind, const FolderSettings& settings, const KnownFolders& known) {
+    switch (settings.mode) {
+        case FolderMode::Shared: return chosen(settings.shared, kind, known);
+        case FolderMode::Separate:
+            return chosen(kind == MediaKind::Video ? settings.videos : settings.shots, kind, known);
+        case FolderMode::Standard: break;
+    }
+    return standardFolder(kind, known);
+}
+
+// Подключённый сетевой диск с буквой по строке не распознать: это проверяет вызывающий через Win32.
+FolderPlace classifyFolder(const std::filesystem::path& path, const std::vector<std::filesystem::path>& syncRoots) {
+    const Parsed target = parse(path);
+    if (target.network) return FolderPlace::Network;
+    for (const std::wstring& part : target.parts) {
+        if (isSyncFolderName(part)) return FolderPlace::Synced;
+    }
+    for (const auto& root : syncRoots) {
+        if (isUnder(target.parts, parse(root).parts)) return FolderPlace::Synced;
+    }
+    return FolderPlace::Local;
+}
+
+}  // namespace sk
