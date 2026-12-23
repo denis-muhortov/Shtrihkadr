@@ -32,6 +32,7 @@ public:
 
     void show(CardContent content) override;
     void close(const std::string& tag) override;
+    void closeResults() override;
 
 private:
     struct Card {
@@ -225,6 +226,16 @@ void Stack::close(const std::string& tag) {
         }
         remove(it->id);
         it = cards_.begin();
+    }
+}
+
+void Stack::closeResults() {
+    for (;;) {
+        const auto it = std::find_if(cards_.begin(), cards_.end(), [](const Card& card) {
+            return card.content.kind == CardKind::Success && !card.content.holds;
+        });
+        if (it == cards_.end()) return;
+        remove(it->id);
     }
 }
 

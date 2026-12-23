@@ -41,6 +41,7 @@ void buildShortcutList(Form& form) {
         CheckBox box;
         box.MinWidth(0);
         box.MinHeight(36);
+        box.Padding({8, 7, 0, 0});  // подпись вровень с квадратом: стандартный отступ рассчитан на другой шрифт
         box.Content(winrt::box_value(winrt::hstring{hint.label}));
         const std::wstring id = L"SettingsShortcut" + std::wstring(hint.label);
         setId(box, id);

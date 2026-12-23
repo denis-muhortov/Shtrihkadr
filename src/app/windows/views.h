@@ -40,6 +40,7 @@ public:
     virtual ~CardStackView() = default;
     virtual void show(CardContent card) = 0;
     virtual void close(const std::string& tag) = 0;
+    virtual void closeResults() = 0;  // «Сохранено» и подобное: открывается обычное окно, карточка закрыла бы его
 };
 
 class SettingsView {

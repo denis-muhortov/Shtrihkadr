@@ -75,6 +75,9 @@ FloatingWindow::FloatingWindow(mux::Window const& window, Options options)
     DwmSetWindowAttribute(hwnd_, 34, &noBorder, sizeof(noBorder));
 
     SetWindowSubclass(hwnd_, &FloatingWindow::proc, kSubclass, reinterpret_cast<DWORD_PTR>(this));
+    // Рамка пересчитывается уже нашим WM_NCCALCSIZE.
+    SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
+                 SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     configureDwm();
     CaptureGuard::protect(hwnd_);
 }
@@ -141,6 +144,14 @@ LRESULT CALLBACK FloatingWindow::proc(HWND hwnd, UINT message, WPARAM wParam, LP
                                       DWORD_PTR data) {
     auto* self = reinterpret_cast<FloatingWindow*>(data);
     switch (message) {
+    // Без заголовка у окна остаётся системная рамка в 3 пикселя: она отнимала бы место у карточки,
+    // а с регионом ещё и рисовалась белым. Содержимое занимает всё окно, рисовать вокруг нечего.
+    case WM_NCCALCSIZE:
+        return 0;
+    case WM_NCPAINT:
+        return 0;
+    case WM_NCACTIVATE:
+        return DefSubclassProc(hwnd, message, wParam, -1);  // -1: состояние меняется без перерисовки рамки
     case WM_ERASEBKGND: {
         // Чёрный цвет GDI при включённом размытии DWM означает нулевую альфу.
         RECT r{};

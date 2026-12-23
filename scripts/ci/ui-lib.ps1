@@ -16,10 +16,27 @@ public static class Native {
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder text, int size);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
+    [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Box box);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Box box);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
     public static void Minimize(IntPtr window) { ShowWindow(window, 6); }
     public static void Restore(IntPtr window) { ShowWindow(window, 9); }
     public static void Press() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); }
     public static void Release() { mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
+    // Панель и карточки (WS_EX_TOOLWINDOW), у которых рамка Windows отняла место у содержимого.
+    public static List<string> Framed(int process) {
+        var result = new List<string>();
+        EnumWindows((w, d) => {
+            uint owner; GetWindowThreadProcessId(w, out owner);
+            if (owner != process || !IsWindowVisible(w) || (GetWindowLong(w, -20) & 0x80) == 0) return true;
+            Box outer, inner; GetWindowRect(w, out outer); GetClientRect(w, out inner);
+            int x = outer.R - outer.L - inner.R, y = outer.B - outer.T - inner.B;
+            if (x != 0 || y != 0) result.Add(outer.L + "," + outer.T + ": " + x + "x" + y);
+            return true;
+        }, IntPtr.Zero);
+        return result;
+    }
     // Видимые окна процесса и признак исключения из захвата (0x11).
     public static List<string> Affinity(int process) {
         var result = new List<string>();

@@ -108,6 +108,9 @@ function Mask-Scenario([string]$theme) {
     $bitmap.Dispose()
     Copy-Item $picture.FullName "$out\$theme-снимок-с-маской.png"
     Press-Id 'More'; Press-Id 'MoreRemoveMasks'
+    Check 'Снятие масок спрашивает подтверждение' ([bool](ById 'Masks' 1))
+    Press-Name 'Снять маски'
+    Check 'Маски сняты по ответу' ([bool](WaitFor { -not (ById 'Masks' 0.2) } 5))
 }
 
 # Ничего открытого не попадает в ролик и ничего снятого не пропадает без вопроса.
@@ -203,7 +206,10 @@ function Tour([string]$theme) {
 
     Press-Id 'More'; Shot "$theme-02-ещё"; Keys '{ESC}'
     Press-Id 'CameraModes'; Shot "$theme-03-снимки"; Keys '{ESC}'
-    Press-Id 'Source'; Start-Sleep 1; Shot "$theme-04-источник"; Tree "$theme-04-источник"; Keys '{ESC}'
+    Press-Id 'Source'; Start-Sleep 1; Shot "$theme-04-источник"; Tree "$theme-04-источник"
+    $framed = [Native]::Framed($script:App.Id)
+    Check 'У панели и карточек нет системной рамки' ($framed.Count -eq 0) ($framed -join '; ')
+    Keys '{ESC}'
     Pick-Scene
     Shot "$theme-05-окно-выбрано"
 }
@@ -257,6 +263,7 @@ function Windows-Tour([string]$theme) {
     foreach ($page in @{ id = 'MoreHistory'; name = 'история' }, @{ id = 'MoreSettings'; name = 'настройки' }, @{ id = 'MoreHelp'; name = 'справка' }) {
         Press-Id 'More'; Press-Id $page.id; Start-Sleep 1
         Shot "$theme-20-$($page.name)"; Tree "$theme-20-$($page.name)"
+        Check "Карточка результата не закрывает окно: $($page.name)" (-not (ById 'CardTitle-saved' 0.3))
         if ($page.id -eq 'MoreSettings') {
             foreach ($section in $SettingsPages) { Press-Id $section; Shot "$theme-21-$section" }
         }

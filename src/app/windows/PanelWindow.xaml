@@ -97,7 +97,7 @@
 
                 <Button x:Name="MicButton" Style="{StaticResource SkIconButton}" Padding="8,5">
                     <Grid Width="20" Height="26">
-                        <local:SkIcon x:Name="MicIcon" Glyph="microphone-off" VerticalAlignment="Top"/>
+                        <local:SkIcon x:Name="MicIcon" Glyph="microphone-off" VerticalAlignment="Center"/>
                         <local:SkIcon x:Name="MicWarn" Glyph="warning" Size="11" HorizontalAlignment="Right" VerticalAlignment="Top"
                                       Margin="0,-4,-6,0" Foreground="{ThemeResource SkDangerBrush}" Visibility="Collapsed"/>
                         <Grid x:Name="MicMeter" Height="3" VerticalAlignment="Bottom" CornerRadius="1.5"
@@ -108,7 +108,7 @@
                 </Button>
                 <Button x:Name="SpeakerButton" Style="{StaticResource SkIconButton}" Padding="8,5">
                     <Grid Width="20" Height="26">
-                        <local:SkIcon x:Name="SpeakerIcon" Glyph="speaker-off" VerticalAlignment="Top"/>
+                        <local:SkIcon x:Name="SpeakerIcon" Glyph="speaker-off" VerticalAlignment="Center"/>
                         <local:SkIcon x:Name="SpeakerWarn" Glyph="warning" Size="11" HorizontalAlignment="Right" VerticalAlignment="Top"
                                       Margin="0,-4,-6,0" Foreground="{ThemeResource SkDangerBrush}" Visibility="Collapsed"/>
                         <Grid x:Name="SpeakerMeter" Height="3" VerticalAlignment="Bottom" CornerRadius="1.5"

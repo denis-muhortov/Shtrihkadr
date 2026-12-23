@@ -205,6 +205,8 @@ void PanelWindow::applyMeter(sk::AudioFlow flow) {
                       state.mode == PanelMode::Attention;
     const bool shown = live && (input ? state.microphone : state.speaker);
     display(input ? MicMeter() : SpeakerMeter(), shown);
+    // Шкала занимает низ кнопки. Без неё значок стоит вровень с остальными.
+    (input ? MicIcon() : SpeakerIcon()).VerticalAlignment(shown ? VerticalAlignment::Top : VerticalAlignment::Center);
     if (!shown) return;
     const sk::AudioLevel level = input ? state.recorder.microphoneLevel : state.recorder.speakerLevel;
     // Шкала в децибелах от -60: в линейной тихая речь почти не видна.

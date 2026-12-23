@@ -32,9 +32,18 @@ public:
     void closeCard(const std::string& tag) override {
         if (cards_.existing()) (*cards_).close(tag);
     }
-    void showSettings(int section) override { (*settings_).show(static_cast<SettingsSection>(section)); }
-    void showHistory() override { (*history_).show(); }
-    void showHelp() override { (*help_).show(); }
+    void showSettings(int section) override {
+        closeResults();
+        (*settings_).show(static_cast<SettingsSection>(section));
+    }
+    void showHistory() override {
+        closeResults();
+        (*history_).show();
+    }
+    void showHelp() override {
+        closeResults();
+        (*help_).show();
+    }
     void showPalette(bool visible) override {
         if (visible || palette_.existing()) (*palette_).setVisible(visible);
     }
@@ -48,10 +57,12 @@ public:
     void pickWindow(std::function<void(HWND)> done) override { (*picker_).pickWindow(std::move(done)); }
     void identifyMonitors() override { (*region_).identify(); }
     void editShot(PendingShot shot, std::function<void()> closed) override {
+        closeResults();
         (*shots_).open(std::move(shot), std::move(closed));
     }
     void editVideoMasks(Image frame, GeometryKey geometry, MaskSet current,
                         std::function<void(std::optional<MaskSet>)> done) override {
+        closeResults();
         (*masks_).open(std::move(frame), geometry, std::move(current), std::move(done));
     }
     void raiseMaskEditor() override {
@@ -84,6 +95,11 @@ public:
     RectI panelRect() const override { return panel_.existing() ? panel_.existing()->rect() : RectI{}; }
 
 private:
+    // Карточки стоят поверх окон, а результат остаётся в «Последних файлах».
+    void closeResults() {
+        if (cards_.existing()) (*cards_).closeResults();
+    }
+
     Lazy<PanelView> panel_;
     Lazy<SourcePickerView> picker_;
     Lazy<CardStackView> cards_;

@@ -41,9 +41,9 @@
                         <TextBlock x:Name="ReviewText" Style="{StaticResource SkCaption}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
-                        <CheckBox x:Name="Reviewed" Content="Проверено" MinHeight="36" MinWidth="36"
+                        <CheckBox x:Name="Reviewed" Content="Проверено" MinHeight="36" MinWidth="36" Padding="8,7,0,0"
                                   AutomationProperties.AutomationId="ShotReviewed"/>
-                        <CheckBox x:Name="NothingToHide" Content="Скрывать нечего" MinHeight="36" MinWidth="36"
+                        <CheckBox x:Name="NothingToHide" Content="Скрывать нечего" MinHeight="36" MinWidth="36" Padding="8,7,0,0"
                                   AutomationProperties.AutomationId="ShotNothingToHide"/>
                     </StackPanel>
                 </Grid>
