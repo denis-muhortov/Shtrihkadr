@@ -12,9 +12,9 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Metadata.h>
 #include <winrt/Windows.Graphics.DirectX.h>
-#include <winrt/Windows.Security.Authorization.AppCapabilityAccess.h>
 
 #include "../platform/journal.h"
+#include "capture_border.h"
 #include "capture_interop.h"
 #include "gpu_lock.h"
 
@@ -63,26 +63,6 @@ void keepService(const wgc::GraphicsCaptureItem& item) {
     std::swap(kept.item, previous);
 }
 
-// Жёлтая рамка: отключается там, где Windows это умеет. Отказ не мешает захвату.
-void hideBorder(const wgc::GraphicsCaptureSession& session) {
-    if (!ApiInformation::IsPropertyPresent(kSessionType, L"IsBorderRequired")) return;
-    try {
-        const auto request = wgc::GraphicsCaptureAccess::RequestAccessAsync(wgc::GraphicsCaptureAccessKind::Borderless);
-        // Разрешение приходит позже: повторяем установку, не задерживая открытие источника.
-        request.Completed([session](const auto&, winrt::Windows::Foundation::AsyncStatus status) {
-            if (status != winrt::Windows::Foundation::AsyncStatus::Completed) return;
-            try {
-                session.IsBorderRequired(false);
-            } catch (const winrt::hresult_error&) {
-                journal("capture.border_kept", "after_access");  // сеанс уже закрыт или запрещено
-            }
-        });
-        session.IsBorderRequired(false);
-    } catch (const winrt::hresult_error&) {
-        journal("capture.border_kept", "unavailable");
-    }
-}
-
 void limitRate(const wgc::GraphicsCaptureSession& session) {
     if (!ApiInformation::IsPropertyPresent(kSessionType, L"MinUpdateInterval")) return;
     try {
@@ -129,7 +109,7 @@ Error FrameStream::openSession() {
         const Pool pool = Pool::CreateFreeThreaded(device_->winrtDevice, kPixelFormat, kBuffers, size);
         const auto session = pool.CreateCaptureSession(item);
         session.IsCursorCaptureEnabled(false);  // указатель рисует композитор
-        hideBorder(session);
+        hideCaptureBorder(session);
         limitRate(session);
 
         const std::weak_ptr<FrameStream> weak = weak_from_this();

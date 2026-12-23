@@ -4,13 +4,16 @@
 #include <cmath>
 
 #include "../../core/files/disk_budget.h"
+#include "../../engine/capture/capture_border.h"
 #include "../../engine/capture/capture_target.h"
+#include "../../engine/platform/shell.h"
 #include "../model/messages.h"
 
 namespace sk::prefs {
 namespace {
 
-using winrt::Microsoft::UI::Xaml::Controls::TextBlock;
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
 
 // Оценка по выбранному источнику, без него — по кадру 1920 × 1080.
 std::wstring estimate() {
@@ -28,10 +31,49 @@ std::wstring estimate() {
     return L"≈ " + std::to_wstring(megabytes) + L" МБ в минуту для кадра " + sizeText(profile.frame);
 }
 
+// О жёлтой рамке Windows рассказывает, только если она появится: ответ читается в фоне при каждом показе.
+class RecordingSection final : public FormSection, public std::enable_shared_from_this<RecordingSection> {
+public:
+    using FormSection::FormSection;
+
+    void buildBorder() {
+        border_ = form().warning();
+        allow_ = action(Icon::ExternalLink, L"Разрешить в Windows", L"SettingsBorderAllow",
+                        [] { openSettingsUri(L"ms-settings:privacy-graphicscapturewithoutborder"); });
+        allow_.HorizontalAlignment(HorizontalAlignment::Left);
+        setVisible(allow_, false);
+        form().add(allow_);
+    }
+    void shown() override { readBorder(); }
+    void activated() override { readBorder(); }
+
+private:
+    void readBorder() {
+        const auto found = std::make_shared<CaptureBorder>(CaptureBorder::Hidden);
+        app().background([found] { *found = captureBorder(); },
+                         [weak = weak_from_this(), found] {
+                             if (const auto self = weak.lock()) self->showBorder(*found);
+                         });
+    }
+
+    void showBorder(CaptureBorder border) {
+        constexpr const wchar_t* kDenied =
+            L"Windows рисует вокруг источника жёлтую рамку: убирать её программам запрещено. "
+            L"Рамка видна и в записи экрана.";
+        constexpr const wchar_t* kAlways =
+            L"Эта версия Windows рисует вокруг источника жёлтую рамку. Убрать её нельзя, она видна и в записи экрана.";
+        border_.show(border == CaptureBorder::Denied ? kDenied : border == CaptureBorder::Always ? kAlways : L"");
+        setVisible(allow_, border == CaptureBorder::Denied);
+    }
+
+    Warning border_;
+    Button allow_{nullptr};
+};
+
 }  // namespace
 
 std::shared_ptr<Section> makeRecordingSection(const SectionContext& context) {
-    auto section = std::make_shared<FormSection>(context.host);
+    auto section = std::make_shared<RecordingSection>(context.host);
     Form& form = section->form();
     form.note(L"Изменения применяются со следующей записи.");
     form.combo({.title = L"Размер кадра", .id = L"SettingsVideoSize", .hint = L"Со следующей записи",
@@ -56,6 +98,7 @@ std::shared_ptr<Section> makeRecordingSection(const SectionContext& context) {
     const TextBlock size = form.note(L"");
     setId(size, L"SettingsSizeEstimate");
     form.watch([size] { size.Text(winrt::hstring{estimate()}); });
+    section->buildBorder();
 
     form.heading(L"Перед стартом");
     form.segments({.title = L"Отсчёт", .id = L"SettingsCountdown", .icon = Icon::Countdown},
