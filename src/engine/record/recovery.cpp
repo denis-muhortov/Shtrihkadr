@@ -56,6 +56,7 @@ RecordResult recoverSession(const UnfinishedSession& session, const std::filesys
                             const std::function<void(float)>& progress) {
     RecordResult result;
     result.fragments = session.folder;
+    record::noteSaved(result, session.manifest);  // остаётся верным, если до сборки не дойдёт
     const Error error = record::guarded(ErrorCode::MuxFailed, [&]() -> Error {
         const ComScope com;
         const MediaFoundationScope media;

@@ -207,7 +207,7 @@ TEST(recorder_rejected_masks_block_shots) {
     const RecordRequest r = request(window.hwnd(), dirs);
     if (!ready(h, r) || !startRecording(h, r)) return;
     pause(600ms);
-    CHECK(h.rec->grabFrame(true, false).ok());
+    CHECK(h.rec->grabFrame(true, false, false).ok());
 
     CHECK(h.rec->beginMaskEdit().accepted);
     const GeometryKey current = h.rec->targetState().geometry;
@@ -217,13 +217,13 @@ TEST(recorder_rejected_masks_block_shots) {
     h.rec->applyMasks(MaskSet{{mask}, stale, 1});
     CHECK(h.rec->masks().active());  // снимок другого источника тоже уйдёт на проверку
     CHECK(h.rec->status().resumeBlocker == RejectReason::MasksNotVerified);
-    const auto blocked = h.rec->grabFrame(true, false);
+    const auto blocked = h.rec->grabFrame(true, false, false);
     CHECK(!blocked.ok());
     if (!blocked.ok()) CHECK(blocked.error().code == ErrorCode::MaskGeometryChanged);
 
     h.rec->applyMasks(MaskSet{{mask}, current, 2});
     CHECK(h.rec->status().resumeBlocker == RejectReason::None);
-    const auto covered = h.rec->grabFrame(true, false);
+    const auto covered = h.rec->grabFrame(true, false, false);
     CHECK(covered.ok());
     if (covered.ok()) CHECK(plateCovers(covered.value(), mask.rect));
     CHECK(h.rec->resume().accepted);
@@ -263,13 +263,13 @@ TEST(recorder_grab_frame_keeps_recording) {
     TestWindow window(80, 80, 480, 360);
     Harness h;
     const RecordRequest r = request(window.hwnd(), dirs);
-    CHECK(!h.rec->grabFrame(true, false).ok());  // вне сеанса кадра нет
+    CHECK(!h.rec->grabFrame(true, false, false).ok());  // вне сеанса кадра нет
     if (!ready(h, r) || !startRecording(h, r)) return;
     pause(600ms);
-    const auto shot = h.rec->grabFrame(true, false);
+    const auto shot = h.rec->grabFrame(true, false, false);
     CHECK(shot.ok());
     if (shot.ok()) CHECK(shot->size == h.rec->targetState().geometry.size);
-    CHECK(h.rec->grabFrame(false, false).ok());
+    CHECK(h.rec->grabFrame(false, false, false).ok());
     CHECK(h.rec->status().state == SessionState::Recording);
     pause(600ms);
     const auto result = stopAndWait(h);

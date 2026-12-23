@@ -3,6 +3,7 @@
 #include "../../src/engine/encode/encoders.h"
 #include "../../src/engine/encode/media_reader.h"
 #include "../../src/engine/record/support.h"
+#include "../../src/engine/render/pointer_tracker.h"
 #include "../../src/engine/shot/shot_service.h"
 #include "handle_count.h"
 #include "record_harness.h"
@@ -68,12 +69,55 @@ TEST(handles_recording_cycles_are_released) {
     CHECK(steady("чтение готового ролика", [&] { (void)readFrameAt(last, 0); }));
 }
 
+// Программа проверяет источник и звук перед каждой записью и ставит её на паузу: это отдельные пути.
+TEST(handles_check_and_pause_are_released) {
+    const Dirs dirs("handles-check");
+    TestWindow window(80, 80, 480, 360);
+    Harness h;
+    RecordRequest r = request(window.hwnd(), dirs);
+    if (!ready(h, r)) return;
+    CHECK(steady("проверка перед записью", [&] { (void)h.rec->check(r); }));
+    RecordRequest sound = r;
+    sound.audio.speaker = true;
+    sound.audio.microphone = true;
+    CHECK(steady("проверка перед записью со звуком", [&] { (void)h.rec->check(sound); }));
+    CHECK(steady("запись со звуком и паузой", [&] {
+        if (!startRecording(h, sound)) return;
+        pause(300ms);
+        CHECK(h.rec->pause().accepted);
+        pause(100ms);
+        CHECK(h.rec->resume().accepted);
+        pause(300ms);
+        (void)stopAndWait(h);
+        h.rec->waitFinished();
+    }));
+}
+
+TEST(handles_pointer_hooks_are_released) {
+    PointerSettings settings;
+    settings.clicks = true;
+    settings.shortcuts = true;
+    settings.allowedShortcuts = {knownShortcutHints().front().id};
+    const auto tracker = PointerTracker::create();
+    REQUIRE(tracker != nullptr);
+    tracker->setOptions(settings);
+    CHECK(steady("слежение за мышью и клавишами", [&] {
+        tracker->start();
+        ::Sleep(30);
+        tracker->stop();
+    }));
+}
+
 TEST(handles_shots_are_released) {
     TestWindow window(80, 80, 480, 360);
     Harness h;
     auto shots = ShotService::create(h.rec.get());
     REQUIRE(shots.ok());
-    CHECK(steady("снимок", [&] {
-        (void)shots.value()->capture(CaptureTarget::ofWindow(window.hwnd()), PointerSettings{});
-    }));
+    const CaptureTarget target = CaptureTarget::ofWindow(window.hwnd());
+    PointerSettings none;
+    none.showCursor = false;
+    CHECK(steady("снимок без указателя", [&] { (void)shots.value()->capture(target, none); }));
+    CHECK(steady("снимок", [&] { (void)shots.value()->capture(target, PointerSettings{}); }));
+    // Рост, который прекращается, — запас системы, а не утечка.
+    CHECK(steady("снимок, долгий ряд", [&] { (void)shots.value()->capture(target, PointerSettings{}); }, 40));
 }

@@ -41,7 +41,7 @@ void AppCore::editMasks() {
         if (!t.accepted && state_.recorder.state != SessionState::Paused) return;
         maskEditing_ = true;
         longWork_->post([this, retry] {
-            auto frame = recorder_->grabFrame(false, false);
+            auto frame = recorder_->grabFrame(false, false, false);
             const GeometryKey geometry = recorder_->targetState().geometry;
             // Кадр и геометрия обязаны относиться к одному моменту, иначе плашки лягут не туда.
             const bool same = frame.ok() && frame->size == geometry.size;
@@ -152,7 +152,7 @@ void AppCore::checkFrame(bool open, bool activate) {
     frameActivate_ = frameActivate_ || activate;
     if (std::exchange(frameBusy_, true)) return;
     longWork_->post([this] {
-        auto frame = recorder_->grabFrame(true, true);
+        auto frame = recorder_->grabFrame(true, true, true);
         const Error error = frame.error();
         auto image = std::make_shared<Image>(frame.ok() ? std::move(*frame) : Image{});
         post([this, image, error] {

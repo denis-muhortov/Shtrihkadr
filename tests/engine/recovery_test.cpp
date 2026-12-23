@@ -44,6 +44,8 @@ TEST(recovery_low_disk_keeps_fragments_then_recovers) {
     REQUIRE(!failed->fragments.empty());
     CHECK(std::filesystem::exists(failed->fragments / RecoveryManifest::kFileName));
     CHECK(countFiles(failed->fragments, ".mp4") > 0);
+    CHECK_EQ(failed->savedFragments, static_cast<int>(countFiles(failed->fragments, ".mp4")));
+    CHECK(seconds(failed->savedDuration) > 0.5);
     CHECK_EQ(countFiles(dirs.video, ".mp4"), countFiles(failed->fragments, ".mp4"));
 
     h.rec->waitFinished();
@@ -56,6 +58,8 @@ TEST(recovery_low_disk_keeps_fragments_then_recovers) {
     REQUIRE(std::filesystem::exists(recovered.file));
     CHECK(seconds(recovered.duration) > 0.5);
     CHECK(!std::filesystem::exists(list[0].folder));
+    CHECK_EQ(recovered.savedFragments, 0);
+    CHECK_EQ(recovered.savedDuration, Ticks{0});
     CHECK(findUnfinished(dirs.app).empty());
 }
 
@@ -75,6 +79,8 @@ TEST(recovery_assembly_failure_keeps_fragments_and_existing_files) {
     CHECK(failed->error.code == ErrorCode::MuxFailed);
     CHECK(failed->file.empty());
     REQUIRE(!failed->fragments.empty());
+    CHECK(failed->savedFragments > 0);
+    CHECK(seconds(failed->savedDuration) > 0.5);
     h.rec->waitFinished();
 
     recorderHooks() = {};

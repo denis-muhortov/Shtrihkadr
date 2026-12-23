@@ -24,6 +24,7 @@ struct FrozenMonitor {
     Image image;
     MaskSet masks;
     VideoOrigin video;
+    Scene overlay;  // только указатель момента съёмки; пуст, если в PNG он не нужен
 };
 
 // Снимки не трогают ролик: свой захват, свой композитор. Вызывать из рабочего потока.
@@ -35,7 +36,7 @@ public:
     // Текущий кадр ролика либо выбранного источника (в ожидании), со всеми слоями.
     virtual Result<PendingShot> currentFrame(const CaptureTarget& target, const PointerSettings& pointer) = 0;
     virtual Result<PendingShot> capture(const CaptureTarget& target, const PointerSettings& pointer) = 0;
-    virtual Result<FrozenMonitor> freeze(const std::wstring& monitorDevice) = 0;
+    virtual Result<FrozenMonitor> freeze(const std::wstring& monitorDevice, const PointerSettings& pointer) = 0;
     virtual Result<PendingShot> cropFrozen(const FrozenMonitor& frozen, RectI region) = 0;
 
     // Применить разметку, маски и обрезку редактора к снимку из памяти.

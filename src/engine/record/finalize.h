@@ -17,7 +17,10 @@ struct FinalizeJob {
     std::function<void(float)> progress;
 };
 
-// Заполняет error, file, fragments, duration, bytes, frame, partial и cover.
+// Заполняет error, file, fragments, savedFragments, savedDuration, duration, bytes, frame, partial и cover.
 RecordResult finalizeSession(FinalizeJob job) noexcept;
+
+// Сколько записанного остаётся в папке фрагментов, когда она не удаляется.
+void noteSaved(RecordResult& result, const RecoveryManifest& manifest);
 
 }  // namespace sk::record

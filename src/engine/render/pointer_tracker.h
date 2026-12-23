@@ -28,4 +28,8 @@ public:
 
 PointerStyle pointerStyle(const PointerSettings& settings, unsigned dpi, bool reducedMotion);
 
+// Ввод в окно верхнего уровня относится к источнику: для окна — это оно само, для монитора — окно на нём,
+// для области — окно, заходящее в область. Всё, что определить не удалось, не относится.
+bool windowFeedsTarget(const CaptureTarget& target, HWND window);
+
 }  // namespace sk

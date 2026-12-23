@@ -2,6 +2,7 @@
 #include "../platform/clock.h"
 #include "../platform/journal.h"
 #include "../platform/window_list.h"
+#include "recorder_hooks.h"
 #include "recorder_impl.h"
 #include "support.h"
 
@@ -10,6 +11,17 @@ namespace {
 
 constexpr int kGrabWaitMs = 100;
 constexpr int kComposeFailureLimit = 30;
+constexpr Ticks kReopenPeriod = 2 * kTicksPerSecond;
+constexpr Ticks kReopenFrameTimeout = 5 * kTicksPerSecond;
+// При перенастройке дисплеев монитор на миг пропадает: отключённым он считается после ~2 с обходов.
+constexpr int kMissingMonitorLimit = 10;
+
+// Попытки повторяются всё время сбоя: в журнал идёт только новый исход.
+void noteReopen(Session& s, ErrorCode code) {
+    if (s.reopenResult == code) return;
+    s.reopenResult = code;
+    journal("record.reopen", errorName(code));
+}
 
 }  // namespace
 
@@ -42,7 +54,9 @@ void RecorderImpl::sourceEvent(std::uint64_t serial, std::uint64_t generation, S
         case SourceEvent::Closed: sourceClosed(); break;
         case SourceEvent::Failed: sourceStalled(*s, error); break;
         case SourceEvent::GeometryChanged: flagGeometry(*s); break;
-        case SourceEvent::FirstFrame: break;
+        case SourceEvent::FirstFrame:
+            if (s->reopened) (void)acceptReopened(*s);
+            break;
     }
 }
 
@@ -53,7 +67,7 @@ void RecorderImpl::sourceClosed() {
 }
 
 void RecorderImpl::sourceStalled(Session& s, const Error& error) {
-    journalError("record.source_failed", error);
+    if (!s.stalled) journalError("record.source_failed", error);
     const std::uint64_t serial = s.serial;
     bool starting = false;
     {
@@ -62,34 +76,91 @@ void RecorderImpl::sourceStalled(Session& s, const Error& error) {
         if (!starting) {
             const Transition t = machine_.interrupt(PauseReason::SourceStalled);
             applyLocked(t, error);
-            if (t.accepted && !s.reopenTried) {
-                s.reopenTried = true;
-                post([this, serial] { reopenSource(serial); });
+            if (t.accepted) {
+                if (!s.stalled) {
+                    s.stalled = true;
+                    s.reopenResult.reset();
+                    s.nextWatch = 0;  // первая попытка — без ожидания очередного обхода
+                } else if (s.reopened) {
+                    noteReopen(s, error.code);  // новый источник отказал, не дав кадра
+                }
+                s.reopened = false;
+                s.missingMonitor = 0;
             }
         }
     }
     if (starting) abortStarting(serial, error);
 }
 
-void RecorderImpl::reopenSource(std::uint64_t serial) {
-    Session* s = current(serial);
-    if (!s || !s->source) return;
-    s->source->stop();
+// Отказавший захват сам не оживает и об отключении не сообщает, поэтому за источником следим здесь.
+void RecorderImpl::recoverSource(Session& s) {
+    const CaptureTarget& target = s.request.target;
+    const TargetStatus status = inspectTarget(target).status;
+    if (target.kind == TargetKind::Window) {
+        if (status == TargetStatus::Gone) return sourceClosed();
+        if (status == TargetStatus::Minimized) {
+            sourceEvent(s.serial, s.sourceGeneration, SourceEvent::Minimized, {});
+            return;
+        }
+        if (s.minimized) sourceEvent(s.serial, s.sourceGeneration, SourceEvent::Restored, {});
+    } else if (!targetMonitor(target)) {
+        if (++s.missingMonitor >= kMissingMonitorLimit) sourceClosed();
+        return;
+    }
+    s.missingMonitor = 0;
+    if (s.reopened) {
+        if (acceptReopened(s) || now() < s.reopenDeadline) return;
+        s.reopened = false;
+        noteReopen(s, ErrorCode::CaptureFailed);
+    }
+    // Не Ready и при живом мониторе: например, область оказалась за экраном другого разрешения.
+    // На потерянном видеоустройстве повторять нечего: им же собираются кадры ролика.
+    if (status == TargetStatus::Ready && !s.device->lost() && now() >= s.nextReopen) reopenSource(s);
+}
+
+// Не ждёт кадра: его принимает acceptReopened по событию или на следующем обходе.
+void RecorderImpl::reopenSource(Session& s) {
+    s.nextReopen = now() + kReopenPeriod;
+    if (s.source) s.source->stop();
+    const std::uint64_t generation = ++s.sourceGeneration;
     const Error error = guarded(ErrorCode::CaptureFailed, [&]() -> Error {
-        auto source = FrameSource::open(s->device, s->request.target, sourceCallback(serial, ++s->sourceGeneration));
+        if (const auto& hook = recorderHooks().beforeReopen) {
+            if (const Error failed = hook()) return failed;
+        }
+        auto source = FrameSource::open(s.device, s.request.target, sourceCallback(s.serial, generation));
         if (!source) return source.error();
-        s->source = std::shared_ptr<FrameSource>(std::move(source).value());
+        s.source = std::shared_ptr<FrameSource>(std::move(source).value());
+        s.reopened = true;
+        s.reopenDeadline = now() + kReopenFrameTimeout;
         const std::lock_guard lock(mutex_);
-        source_ = s->source;
-        machine_.clearObstacle(PauseReason::SourceStalled);
-        postChangedLocked();
+        source_ = s.source;
         return {};
     });
-    journal("record.reopen", errorName(error.code));
+    if (error) noteReopen(s, error.code);
+}
+
+// Препятствие снимается только после первого кадра: открытый сеанс ещё не значит, что картинка вернулась.
+// Запись при этом не продолжается — это делает пользователь.
+bool RecorderImpl::acceptReopened(Session& s) {
+    if (!s.source || !s.source->latest()) return false;
+    flagGeometry(s);  // сначала маски: «Продолжить» не должно открыться раньше их проверки
+    const RectI desktop = s.source->state().desktop;
+    s.stalled = false;
+    s.reopened = false;
+    noteReopen(s, ErrorCode::None);
+    const std::lock_guard lock(mutex_);
+    desktop_ = desktop;
+    machine_.clearObstacle(PauseReason::SourceStalled);
+    postChangedLocked();
+    return true;
 }
 
 void RecorderImpl::watchSource(Session& s) {
     if (!s.source) return;
+    if (s.stalled) return recoverSource(s);
+    if (const auto& hook = recorderHooks().captureFailure) {
+        if (const Error failed = hook()) return sourceStalled(s, failed);
+    }
     const TargetState state = s.source->state();
     if (state.status == TargetStatus::Gone) {
         // Монитор при перенастройке дисплеев пропадает на миг: о его отключении сообщает сам источник.
@@ -276,7 +347,7 @@ void RecorderImpl::encodeFailed(StopReason reason, const Error& error) {
     failLocked(reason, error);
 }
 
-Result<Image> RecorderImpl::grabFrame(bool forExport, bool includePointer) {
+Result<Image> RecorderImpl::grabFrame(bool forExport, bool includePointer, bool includeKeys) {
     std::shared_ptr<FrameSource> source;
     std::shared_ptr<GraphicsDevice> device;
     {
@@ -306,6 +377,9 @@ Result<Image> RecorderImpl::grabFrame(bool forExport, bool includePointer) {
             scene.pointerStyle.cursor = false;
             scene.pointerStyle.halo = false;
             scene.pointerStyle.clicks = false;
+        }
+        if (!includeKeys) {
+            scene.pointer.hint.clear();
             scene.pointerStyle.hints = false;
         }
         if (scene.masks && !framePermitted(*scene.masks, frame->geometry)) {

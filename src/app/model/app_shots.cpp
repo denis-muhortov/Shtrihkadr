@@ -12,6 +12,14 @@ namespace {
 
 constexpr int kSavedMs = 7000;
 
+// «Включать указатель в PNG» выключено — все эффекты мыши для снимка выключены.
+PointerSettings pngPointer(const PointerSettings& pointer, bool include) {
+    if (include) return pointer;
+    PointerSettings none;
+    none.showCursor = false;
+    return none;
+}
+
 }  // namespace
 
 void AppCore::withShots(std::function<void(ShotService&)> work, Action failed) {
@@ -72,14 +80,9 @@ void AppCore::shotCurrent() {
     const Action retry = [this] { shotCurrent(); };
     if (!active() && !sourceReady(retry)) return;
     const CaptureTarget target = state_.source->target;
-    const PointerSettings pointer = settings_.pointer;
-    PointerSettings effective = pointer;
-    if (!settings_.shots.includePointer) {
-        effective = {};
-        effective.showCursor = false;
-    }
-    withShots([this, target, effective, retry](ShotService& shots) {
-        auto shot = std::make_shared<Result<PendingShot>>(shots.currentFrame(target, effective));
+    const PointerSettings pointer = pngPointer(settings_.pointer, settings_.shots.includePointer);
+    withShots([this, target, pointer, retry](ShotService& shots) {
+        auto shot = std::make_shared<Result<PendingShot>>(shots.currentFrame(target, pointer));
         post([this, shot, retry] {
             if (!shot->ok()) shotFailed(shot->error(), retry);
             else finishShot(std::move(**shot));
@@ -89,11 +92,7 @@ void AppCore::shotCurrent() {
 
 void AppCore::shotOf(const CaptureTarget& target) {
     const Action retry = [this, target] { shotOf(target); };
-    PointerSettings pointer = settings_.pointer;
-    if (!settings_.shots.includePointer) {
-        pointer = {};
-        pointer.showCursor = false;
-    }
+    const PointerSettings pointer = pngPointer(settings_.pointer, settings_.shots.includePointer);
     withShots([this, target, pointer, retry](ShotService& shots) {
         auto shot = std::make_shared<Result<PendingShot>>(shots.capture(target, pointer));
         post([this, shot, retry] {
@@ -134,11 +133,12 @@ void AppCore::shotRegion() {
     GetCursorPos(&cursor);
     std::stable_partition(monitors.begin(), monitors.end(),
                           [&](const MonitorInfo& m) { return m.bounds.contains(PointI{cursor.x, cursor.y}); });
-    withShots([this, monitors, retry, finished](ShotService& shots) {
+    const PointerSettings pointer = pngPointer(settings_.pointer, settings_.shots.includePointer);
+    withShots([this, monitors, pointer, retry, finished](ShotService& shots) {
         auto frozen = std::make_shared<std::vector<FrozenMonitor>>();
         Error error;
         for (const auto& monitor : monitors) {
-            auto one = shots.freeze(monitor.device);
+            auto one = shots.freeze(monitor.device, pointer);
             if (one) frozen->push_back(std::move(*one));
             else error = one.error();
         }

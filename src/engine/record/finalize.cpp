@@ -89,11 +89,17 @@ void loadCover(RecordResult& result) {
 
 }  // namespace
 
+void noteSaved(RecordResult& result, const RecoveryManifest& manifest) {
+    result.savedFragments = static_cast<int>(manifest.segments.size());
+    result.savedDuration = manifest.duration();
+}
+
 RecordResult finalizeSession(FinalizeJob job) noexcept {
     RecordResult result;
     std::filesystem::path temporary;
     result.error = guarded(ErrorCode::MuxFailed, [&]() -> Error {
         result.fragments = job.folder.path();
+        noteSaved(result, job.manifest);
         result.frame = job.manifest.frame;
         result.duration = job.manifest.duration();
         temporary = job.scratch / pathFromUtf8("assembly-" + job.folder.id() + ".tmp.mp4");
@@ -122,6 +128,8 @@ RecordResult finalizeSession(FinalizeJob job) noexcept {
         note(job.folder.path(), job.manifest, ManifestState::Done);
         job.folder.remove();
         result.fragments.clear();
+        result.savedFragments = 0;
+        result.savedDuration = 0;
         journal("record.saved");
     } catch (...) {
         // Уборка после переноса не меняет исход: файл уже на месте.

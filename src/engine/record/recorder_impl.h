@@ -56,8 +56,14 @@ struct Session {
 
     DiskBudget budget;
     std::uint64_t sourceGeneration = 0;
-    bool reopenTried = false;  // одна попытка переоткрытия до следующего продолжения
     bool minimized = false;
+    // Восстановление после сбоя захвата, пока висит PauseReason::SourceStalled.
+    bool stalled = false;
+    bool reopened = false;       // новый источник открыт, ждём его первый кадр
+    Ticks nextReopen = 0;        // попытки не чаще раза в пару секунд
+    Ticks reopenDeadline = 0;    // срок первого кадра
+    int missingMonitor = 0;      // подряд идущие обходы без монитора источника
+    std::optional<ErrorCode> reopenResult;  // в журнал попадает только смена исхода
     Ticks openDeadline = 0;    // 0 — источник ещё не открыт или первый кадр уже принят
     Ticks nextSecond = 0;
     Ticks nextWatch = 0;
@@ -97,7 +103,7 @@ public:
     void cancelMaskEdit() override;
     MaskSet masks() const override;
 
-    Result<Image> grabFrame(bool forExport, bool includePointer) override;
+    Result<Image> grabFrame(bool forExport, bool includePointer, bool includeKeys) override;
     TargetState targetState() const override;
 
     void onSessionLocked(bool locked) override { onSystem(PauseReason::SessionLocked, locked); }
@@ -150,7 +156,9 @@ private:
     void sourceEvent(std::uint64_t serial, std::uint64_t generation, SourceEvent event, const Error& error);
     void sourceClosed();
     void sourceStalled(Session& s, const Error& error);
-    void reopenSource(std::uint64_t serial);
+    void recoverSource(Session& s);
+    void reopenSource(Session& s);
+    bool acceptReopened(Session& s);
     void flagGeometry(Session& s);
     void onSystem(PauseReason reason, bool active);
     void openTracker(const CaptureTarget& target);

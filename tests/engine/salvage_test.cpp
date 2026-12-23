@@ -48,6 +48,8 @@ TEST(salvage_partial_file_keeps_all_fragments) {
     CHECK(partial.partial);
     CHECK(std::filesystem::exists(partial.file));
     CHECK(partial.fragments == session.folder);
+    CHECK_EQ(partial.savedFragments, static_cast<int>(session.manifest.segments.size()));
+    CHECK_EQ(partial.savedDuration, session.manifest.duration());
     CHECK(std::filesystem::exists(session.folder / session.manifest.segments[2].file));
 
     // Сеанс остался в списке, и после устранения причины собирается целиком.
@@ -58,6 +60,7 @@ TEST(salvage_partial_file_keeps_all_fragments) {
     const auto whole = sk::recoverSession(list[0], session.video);
     CHECK(!whole.error);
     CHECK(whole.fragments.empty());
+    CHECK_EQ(whole.savedFragments, 0);
     CHECK(whole.file != partial.file);
     CHECK_NEAR(whole.duration, 13 * sk::kTicksPerSecond, kQuarter);
     CHECK(!std::filesystem::exists(session.folder));

@@ -92,10 +92,10 @@ public:
         return guarded<PendingShot>([&] { return takeSource(target, pointer); });
     }
 
-    Result<FrozenMonitor> freeze(const std::wstring& monitorDevice) override {
+    Result<FrozenMonitor> freeze(const std::wstring& monitorDevice, const PointerSettings& pointer) override {
         const ComScope com;
         const std::lock_guard lock(mutex_);
-        return guarded<FrozenMonitor>([&] { return freezeMonitor(monitorDevice); });
+        return guarded<FrozenMonitor>([&] { return freezeMonitor(monitorDevice, pointer); });
     }
 
     Result<PendingShot> cropFrozen(const FrozenMonitor& frozen, RectI region) override {
@@ -180,7 +180,7 @@ private:
     Result<PendingShot> takeCurrent(const CaptureTarget& target, const PointerSettings& pointer) {
         const SessionState state = session();
         if (state == SessionState::Recording || state == SessionState::Paused) {
-            auto image = recorder_->grabFrame(true, wantsPointer(pointer));
+            auto image = recorder_->grabFrame(true, wantsPointer(pointer), false);
             if (!image) return image.error();
             const TargetState video = recorder_->targetState();
             PendingShot shot;
@@ -222,15 +222,18 @@ private:
         return review(*frame, decideShot(masks, video, origin), target.kind);
     }
 
-    Result<FrozenMonitor> freezeMonitor(const std::wstring& device) {
+    Result<FrozenMonitor> freezeMonitor(const std::wstring& device, const PointerSettings& pointer) {
         const auto monitor = findMonitor(device);
         if (!monitor) return Error{ErrorCode::SourceUnavailable};
         if (const Error error = prepare()) return error;
-        const auto frame = captureOnce(device_, CaptureTarget::monitor(device));
+        const CaptureTarget target = CaptureTarget::monitor(device);
+        const auto frame = captureOnce(device_, target);
         if (!frame) return frame.error();
+        // Указатель запоминается вместе с кадром: пока выбирают область, он уедет.
+        Scene at = pointerScene(target, pointer, frame->geometry.dpi);
         auto image = compositor_->readSource(*frame);
         if (!image) return image.error();
-        return FrozenMonitor{*monitor, std::move(image).value(), activeMasks(), videoFor()};
+        return FrozenMonitor{*monitor, std::move(image).value(), activeMasks(), videoFor(), std::move(at)};
     }
 
     Result<PendingShot> cutFrozen(const FrozenMonitor& frozen, RectI region) {
@@ -238,7 +241,17 @@ private:
         const RectI rect = intersect(region, {0, 0, frozen.image.size.w, frozen.image.size.h});
         if (rect.empty()) return Error{ErrorCode::InvalidArgument};
         PendingShot shot;
-        shot.image = cropImage(frozen.image, rect);
+        if (frozen.overlay.pointer.inside) {
+            // Указатель ложится на весь кадр до обрезки. Маски всегда выше него: при них снимок идёт
+            // на проверку, и редактор накладывает их поверх этой картинки.
+            if (const Error error = prepare()) return error;
+            const GeometryKey whole{frozen.image.size, frozen.monitor.dpi, frozen.monitor.rotation};
+            auto drawn = compositor_->composeShot(frozen.image, whole, frozen.overlay);
+            if (!drawn) return drawn.error();
+            shot.image = cropImage(*drawn, rect);
+        } else {
+            shot.image = cropImage(frozen.image, rect);
+        }
         shot.geometry = {rect.size(), frozen.monitor.dpi, frozen.monitor.rotation};
         shot.source = TargetKind::Region;
         // Действующие сейчас маски важнее, но снятые после стоп-кадра всё равно относятся к нему.

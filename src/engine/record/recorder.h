@@ -41,6 +41,8 @@ struct RecordResult {
     Error error;                       // None — файл проверен и лежит по адресу file
     std::filesystem::path file;
     std::filesystem::path fragments;   // при ошибке: папка с сохранёнными фрагментами
+    int savedFragments = 0;            // сколько закрытых фрагментов осталось в fragments
+    Ticks savedDuration = 0;           // и их общая длина
     StopReason reason = StopReason::User;
     Ticks duration = 0;
     std::uint64_t bytes = 0;
@@ -122,8 +124,9 @@ public:
     virtual MaskSet masks() const = 0;
 
     // Свежий кадр источника в памяти. forExport применяет маски, рисунки и указатель; false —
-    // исходник для окна проверки масок, сохранять и копировать его нельзя.
-    virtual Result<Image> grabFrame(bool forExport, bool includePointer) = 0;
+    // исходник для окна проверки масок, сохранять и копировать его нельзя. includeKeys — подсказка
+    // сочетания клавиш: она видна только в видео, поэтому в PNG её не просят.
+    virtual Result<Image> grabFrame(bool forExport, bool includePointer, bool includeKeys) = 0;
     virtual TargetState targetState() const = 0;
 
     virtual void onSessionLocked(bool locked) = 0;

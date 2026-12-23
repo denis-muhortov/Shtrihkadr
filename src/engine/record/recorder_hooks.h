@@ -9,12 +9,14 @@
 
 namespace sk {
 
-// Подмена внешних условий в тестах: нехватка места, отказ сборки, вид кодировщика.
+// Подмена внешних условий в тестах: нехватка места, отказ сборки или захвата, вид кодировщика.
 // В приложении все поля пусты.
 struct RecorderHooks {
     std::function<std::optional<std::uint64_t>(const std::filesystem::path&)> freeSpace;
     std::function<Error()> beforeAssemble;
     std::optional<EncoderKind> encoder;
+    std::function<Error()> captureFailure;  // спрашивается при обходе источника: ошибка — захват отказал
+    std::function<Error()> beforeReopen;    // ошибка — повторное открытие источника не удалось
 };
 RecorderHooks& recorderHooks();
 

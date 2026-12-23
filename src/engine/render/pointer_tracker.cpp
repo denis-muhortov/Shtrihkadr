@@ -41,18 +41,11 @@ bool pointBelongs(const CaptureTarget& target, POINT point) {
     return !root || !ownProcess(root);
 }
 
-// Ввод идёт в источник. Всё, что определить не удалось, скрывается.
+// Ввод идёт в источник. Служебные окна программы не в счёт.
 bool keyboardBelongs(const CaptureTarget& target) {
     const HWND foreground = ::GetForegroundWindow();
     const HWND root = foreground ? ::GetAncestor(foreground, GA_ROOT) : nullptr;
-    if (!root || ownProcess(root)) return false;
-    if (target.kind == TargetKind::Window) return root == target.window;
-    if (target.kind == TargetKind::None) return false;
-    const HMONITOR monitor = ::MonitorFromWindow(root, MONITOR_DEFAULTTONULL);
-    MONITORINFOEXW info{};
-    info.cbSize = sizeof(info);
-    return monitor && ::GetMonitorInfoW(monitor, &info) &&
-           ::lstrcmpiW(info.szDevice, target.monitorDevice.c_str()) == 0;
+    return root && !ownProcess(root) && windowFeedsTarget(target, root);
 }
 
 HookConfig wantedHooks(const PointerSettings& settings) {
@@ -218,6 +211,21 @@ private:
 };
 
 }  // namespace
+
+bool windowFeedsTarget(const CaptureTarget& target, HWND window) {
+    if (!window || target.kind == TargetKind::None) return false;
+    if (target.kind == TargetKind::Window) return window == target.window;
+    if (target.kind == TargetKind::Region) {
+        // Одного монитора мало: окно за пределами области в ролик не попадает, и его команды тоже.
+        const TargetState region = inspectTarget(target);
+        return region.status == TargetStatus::Ready && !intersect(windowFrame(window), region.desktop).empty();
+    }
+    const HMONITOR monitor = ::MonitorFromWindow(window, MONITOR_DEFAULTTONULL);
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof(info);
+    return monitor && ::GetMonitorInfoW(monitor, &info) &&
+           ::lstrcmpiW(info.szDevice, target.monitorDevice.c_str()) == 0;
+}
 
 std::unique_ptr<PointerTracker> PointerTracker::create() {
     try {

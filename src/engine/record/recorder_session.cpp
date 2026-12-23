@@ -1,6 +1,7 @@
 // Жизнь конвейера в потоке control: открытие, первый кадр, пауза, продолжение, отмена и сохранение.
 #include "../../core/base/text.h"
 #include "../../core/files/naming.h"
+#include "../encode/segments.h"
 #include "../platform/clock.h"
 #include "../platform/journal.h"
 #include "finalize.h"
@@ -162,7 +163,7 @@ Error RecorderImpl::acceptFirstFrame(Session& s, const SourceFrame& first) {
         encoder_ = kind;
         disk_ = forecast;
         journal("record.state", "recording");
-        journal("record.profile", std::to_string(layout.frame.w) + "x" + std::to_string(layout.frame.h) + "@" +
+        journal("record.profile", std::to_string(layout.frame.w) + "x" + std::to_string(layout.frame.h) + " fps=" +
                                       std::to_string(video.fps));
     }
     // С этого места сеанс обязан дойти до finished.
@@ -198,11 +199,14 @@ void RecorderImpl::resumeMedia(std::uint64_t serial, std::uint64_t run) {
         if (run != run_ || machine_.state() != SessionState::Recording) return;
     }
     const Ticks requested = now();
-    s->reopenTried = false;
     syncAudio(serial);
     const auto frame = s->source->waitFresh(requested, kResumeWaitMs);
-    if (!frame && frame.error().code != ErrorCode::SourceMinimized &&
-        frame.error().code != ErrorCode::SourceUnavailable) {
+    // «Источник недоступен» при живом окне или мониторе (область за экраном) — сбой захвата, а не отключение.
+    const CaptureTarget& target = s->request.target;
+    const bool removed = !frame && frame.error().code == ErrorCode::SourceUnavailable &&
+                         (target.kind == TargetKind::Window ? inspectTarget(target).status == TargetStatus::Gone
+                                                            : !targetMonitor(target));
+    if (!frame && !removed && frame.error().code != ErrorCode::SourceMinimized) {
         sourceStalled(*s, frame.error());
         return;
     }
@@ -286,7 +290,7 @@ void RecorderImpl::finalize(std::uint64_t serial) {
         if (outcome.manifest.segments.empty()) {
             result.error = outcome.error ? outcome.error : Error{ErrorCode::CaptureFailed};
             // Пустую папку убираем; после отказа остатки не трогаем.
-            if (outcome.error) result.fragments = s->folder.path();
+            if (outcome.error) result.fragments = s->folder.path();  // закрытых фрагментов в ней нет
             else s->folder.remove();
             return {};
         }
@@ -307,7 +311,14 @@ void RecorderImpl::finalize(std::uint64_t serial) {
     });
     if (failure && !result.error) {
         result.error = failure;
-        if (Session* s = current(serial)) result.fragments = s->folder.path();
+        if (Session* s = current(serial)) {
+            result.fragments = s->folder.path();
+            // Сборка до этого не дошла: о сохранённом знает только перечень на диске.
+            (void)guarded(ErrorCode::FileFailed, [&]() -> Error {
+                if (const auto manifest = loadManifest(result.fragments)) noteSaved(result, *manifest);
+                return {};
+            });
+        }
     }
     session_.reset();
     {
