@@ -81,7 +81,10 @@ void normalizeHotkeys(HotkeyMap& map) {
             continue;
         }
         const HotkeyIssue issue = checkHotkey(map, static_cast<HotkeyCommand>(i), h);
-        if (issue == HotkeyIssue::NeedsModifier || issue == HotkeyIssue::Reserved) h = defaults[i];
+        if (issue != HotkeyIssue::NeedsModifier && issue != HotkeyIssue::Reserved) continue;
+        h = defaults[i];
+        // Исходное сочетание могло достаться другой команде: лучше без назначения, чем спор за клавишу.
+        if (checkHotkey(map, static_cast<HotkeyCommand>(i), h) == HotkeyIssue::Duplicate) h = Hotkey{};
     }
 }
 

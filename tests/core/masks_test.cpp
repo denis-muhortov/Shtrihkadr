@@ -188,7 +188,10 @@ TEST(masks_shot_ambiguous_binding_requires_review) {
         decideShot(set, window, same), decideShot(set, monitor, other), decideShot(set, monitor, shotWindow),
         decideShot(set, window, shotWindow), decideShot(set, VideoOrigin{}, same),
         // Видео сменило размер после проверки масок: переносить их нельзя.
-        decideShot(set, {VideoOrigin::Kind::Monitor, 1, {0, 0, 1280, 720}}, same)};
+        decideShot(set, {VideoOrigin::Kind::Monitor, 1, {0, 0, 1280, 720}}, same),
+        // Размер прежний, но сменился масштаб или ориентация.
+        decideShot(set, {VideoOrigin::Kind::Monitor, 1, {0, 0, 1920, 1080}, {{1920, 1080}, 144}}, same),
+        decideShot(set, {VideoOrigin::Kind::Monitor, 1, {0, 0, 1920, 1080}, {{1920, 1080}, 96, Rotation::Deg180}}, same)};
     for (const auto& d : cases) {
         CHECK(d.rule == ShotRule::ReviewFromScratch);
         CHECK(d.masks.empty());

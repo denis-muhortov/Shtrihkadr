@@ -81,7 +81,9 @@ public:
     // События движка.
     Transition firstFrame();
     Transition interrupt(PauseReason reason);  // автоматическая пауза; на ручной паузе запоминает препятствие
-    void clearObstacle(PauseReason reason);    // источник вернулся, сеанс разблокирован, маски проверены
+    // Источник вернулся, сеанс разблокирован, маски проверены. pauseReason() остаётся прежней, чтобы
+    // интерфейс объяснил, чего ждала запись; можно ли продолжить, говорит resumeBlocker().
+    void clearObstacle(PauseReason reason);
     Transition fail(StopReason reason);        // закрытие источника, диск, кодировщик → Finalize
     Transition saved();                        // Saving → Idle (успех или ошибка сборки)
 

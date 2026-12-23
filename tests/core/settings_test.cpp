@@ -151,3 +151,14 @@ TEST(settings_dangerous_hotkeys_fall_back) {
     CHECK(s.hotkeys[4] == defaults[4]);
     CHECK(s.hotkeys[5] == defaults[5]);
 }
+
+TEST(settings_fallback_hotkey_does_not_duplicate_another_command) {
+    // Панели вручную отдали сочетание записи, а записи — недопустимый Esc.
+    Json keys = Json::object();
+    keys.set("togglePanel", "Ctrl+Alt+R").set("startRecording", "Esc");
+    Json json = Json::object();
+    json.set("hotkeys", keys);
+    const Settings s = settingsFromJson(json);
+    CHECK(s.hotkeys[0] == defaultHotkeys()[1]);
+    CHECK(s.hotkeys[1].empty());
+}

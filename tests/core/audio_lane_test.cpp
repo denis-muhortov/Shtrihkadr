@@ -65,7 +65,7 @@ TEST(audio_disabled_by_default_and_without_timeline) {
     lane.setTimeline(running());
     pushConst(lane, kStart, kBlock, 0.5f);  // канал не включали
     CHECK(allNear(mix(lane, 0, 960), 0, 960, 0.0f));
-    CHECK_NEAR(lane.level().peak, 0.0f, 1e-6);
+    CHECK_NEAR(lane.level(at(kBlock)).peak, 0.0f, 1e-6);
 }
 
 TEST(audio_jittered_blocks_are_glued_without_gaps) {
@@ -165,19 +165,28 @@ TEST(audio_gain_and_level) {
     Lane l;
     l.lane.setGain(0.5f);
     for (int i = 0; i < 10; ++i) pushConst(l.lane, at(i * 480), kBlock, 0.8f);
-    CHECK_NEAR(l.lane.level().peak, 0.4f, 1e-5);
-    CHECK_NEAR(l.lane.level().rms, 0.4f, 1e-4);
-    CHECK(!l.lane.level().clipped);
+    CHECK_NEAR(l.lane.level(at(10 * 480)).peak, 0.4f, 1e-5);
+    CHECK_NEAR(l.lane.level(at(10 * 480)).rms, 0.4f, 1e-4);
+    CHECK(!l.lane.level(at(10 * 480)).clipped);
     CHECK(allNear(mix(l.lane, 0, 480), 0, 480, 0.4f));
     l.lane.setGain(5.0f);  // ограничивается 2
     for (int i = 10; i < 20; ++i) pushConst(l.lane, at(i * 480), kBlock, 0.8f);
-    CHECK_NEAR(l.lane.level().peak, 1.6f, 1e-5);
-    CHECK(l.lane.level().clipped);
+    CHECK_NEAR(l.lane.level(at(20 * 480)).peak, 1.6f, 1e-5);
+    CHECK(l.lane.level(at(20 * 480)).clipped);
     for (int i = 20; i < 30; ++i) pushConst(l.lane, at(i * 480), kBlock, 0.0f);
-    CHECK_NEAR(l.lane.level().peak, 0.0f, 1e-6);  // пик старше 50 мс забыт
+    CHECK_NEAR(l.lane.level(at(30 * 480)).peak, 0.0f, 1e-6);  // пик старше 50 мс забыт
     pushConst(l.lane, at(30 * 480), kBlock, 0.3f);
     l.lane.setEnabled(false, at(31 * 480));
-    CHECK_NEAR(l.lane.level().peak, 0.0f, 1e-6);
+    CHECK_NEAR(l.lane.level(at(31 * 480)).peak, 0.0f, 1e-6);
+}
+
+TEST(audio_level_falls_silent_when_blocks_stop) {
+    Lane l;
+    pushConst(l.lane, at(0), kBlock, 0.8f);
+    CHECK_NEAR(l.lane.level(at(kBlock) + ms(250)).peak, 0.8f, 1e-5);  // короткая задержка буфера не мигает
+    CHECK_NEAR(l.lane.level(at(kBlock) + ms(301)).peak, 0.0f, 1e-6);
+    pushConst(l.lane, at(48000), kBlock, 0.5f);  // устройство вернулось
+    CHECK_NEAR(l.lane.level(at(48000 + 480)).peak, 0.5f, 1e-5);
 }
 
 TEST(audio_read_data_is_forgotten_and_late_data_dropped) {
@@ -276,7 +285,7 @@ TEST(audio_push_and_mix_from_two_threads) {
         for (int i = 0; i < 3000; ++i) {
             for (const float v : mix(l.lane, i * 480, 480))
                 if (v < 0.0f || v > 0.5f) { CHECK(false); return; }
-            (void)l.lane.level();
+            (void)l.lane.level(at(i * 480));
             (void)l.lane.droppedSamples();
         }
     });

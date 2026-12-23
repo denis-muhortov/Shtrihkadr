@@ -106,6 +106,7 @@ ShotDecision decideShot(const MaskSet& videoMasks, const VideoOrigin& video, con
     // Источник изменил размер после проверки масок: их координаты больше ничего не гарантируют.
     const SizeI verified = videoMasks.verified.size;
     if (!verified.empty() && verified != video.onMonitor.size()) return fromScratch;
+    if (!video.current.size.empty() && video.current != videoMasks.verified) return fromScratch;
 
     ShotDecision decision{ShotRule::ReviewWithMasks, {}};
     const RectI shotLocal{0, 0, shot.onMonitor.w, shot.onMonitor.h};

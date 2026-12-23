@@ -14,6 +14,7 @@ constexpr double kHurry = 480;         // дальше 10 мс подгонка 
 constexpr std::size_t kMeterChunk = 480;
 constexpr std::size_t kMeterWindow = 2400;  // ~50 мс
 constexpr float kLimiterKnee = 0.8f;
+constexpr Ticks kLevelHold = 300 * kTicksPerMs;
 
 // Перевод с округлением к ближайшему: метки получены из номеров сэмплов с отбрасыванием дроби,
 // и обратное отбрасывание сдвигало бы границы пауз на сэмпл.
@@ -88,6 +89,7 @@ void AudioLane::push(const float* stereo, std::size_t frames, Ticks captureTime)
     if (!stereo || frames == 0) return;
     const std::lock_guard lock(mutex_);
     const Ticks end = captureTime + samplesToTicks(static_cast<std::int64_t>(frames));
+    heardUntil_ = std::max(heardUntil_, end);
 
     // Блок делится по всем моментам, где меняется его судьба.
     std::vector<Ticks> edges;
@@ -319,10 +321,11 @@ void AudioLane::meter(const float* stereo, std::size_t frames) {
     level_.clipped = peak >= 1.0f;
 }
 
-AudioLevel AudioLane::level() const {
+AudioLevel AudioLane::level(Ticks now) const {
     const std::lock_guard lock(mutex_);
     // Запоздавший буфер, снятый до выключения, не должен оживлять индикатор.
     if (gates_.empty() || !gates_.back().on) return {};
+    if (now - heardUntil_ > kLevelHold) return {};
     return level_;
 }
 

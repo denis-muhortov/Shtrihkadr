@@ -40,7 +40,7 @@
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <PreprocessorDefinitions>DISABLE_XAML_GENERATED_MAIN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)controls;$(ProjectDir)windows;$(IntDir)icons;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(ProjectDir)controls;$(ProjectDir)windows;$(GeneratedFilesDir)controls;$(GeneratedFilesDir)windows;$(IntDir)icons;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ResourceCompile>
       <PreprocessorDefinitions>SK_VERSION_COMMAS=$(SkVersionCommas);SK_VERSION_TEXT=\"$(SkVersion)\";%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -76,6 +76,10 @@
     <ClInclude Include="*.h;controls\*.h;shell\*.h;overlay\*.h;model\*.h;windows\*.h" Exclude="App.xaml.h;windows\*.xaml.h" />
   </ItemGroup>
   <ItemGroup>
+    <SkPlain Include="model\*.cpp;overlay\*.cpp;controls\svg_path.cpp;controls\icon_geometry.cpp" />
+    <SkPlain Include="shell\capture_guard.cpp;shell\system_events.cpp;shell\tray.cpp;shell\hotkey_registrar.cpp;shell\dialogs.cpp" />
+  </ItemGroup>
+  <ItemGroup>
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>
@@ -85,9 +89,10 @@
     <ClCompile Include="windows\*.xaml.cpp">
       <DependentUpon>%(RelativeDir)%(Filename)</DependentUpon>
     </ClCompile>
-    <ClCompile Include="main.cpp;controls\Sk*.cpp;shell\*.cpp;overlay\*.cpp;model\*.cpp;windows\*.cpp"
-               Exclude="windows\*.xaml.cpp;shell\capture_guard.cpp" />
-    <ClCompile Include="controls\svg_path.cpp;controls\icon_geometry.cpp;shell\capture_guard.cpp">
+    <!-- С предкомпилированным заголовком собирается всё, что работает с XAML. -->
+    <ClCompile Include="main.cpp;controls\*.cpp;shell\*.cpp;windows\*.cpp"
+               Exclude="windows\*.xaml.cpp;@(SkPlain)" />
+    <ClCompile Include="@(SkPlain)">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="$(GeneratedFilesDir)module.g.cpp" />

@@ -73,6 +73,7 @@ struct VideoOrigin {
     enum class Kind : std::uint8_t { None, Monitor, Region, Window } kind = Kind::None;
     std::uint64_t monitor = 0;
     RectI onMonitor;
+    GeometryKey current{};  // геометрия источника сейчас; пустой размер — неизвестна
 };
 
 enum class ShotRule : std::uint8_t {

@@ -36,7 +36,9 @@ public:
     // Прибавить звук участка [start, start+frames) к out. Чего нет — тишина. Прочитанное забывается.
     void mixInto(std::int64_t start, float* out, std::size_t frames);
 
-    AudioLevel level() const;  // уровень последних ~50 мс после громкости; тишина при выключении
+    // Уровень последних ~50 мс после громкости. Тишина при выключении и если блоков нет дольше 300 мс:
+    // на паузе и после потери устройства индикатор не должен застыть на последнем звуке.
+    AudioLevel level(Ticks now) const;
     std::int64_t droppedSamples() const;
 
 private:
@@ -70,6 +72,7 @@ private:
     std::int64_t writePos_ = 0;         // конец последнего размещённого блока
     float gain_ = 1.0f;
     AudioLevel level_{};
+    Ticks heardUntil_ = 0;              // конец последнего полученного блока
     std::int64_t dropped_ = 0;
     std::size_t lastSpan_ = 0, lastGate_ = 0;  // чьё продолжение можно приклеить
     bool gluable_ = false;
