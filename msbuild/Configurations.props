@@ -23,6 +23,7 @@
     <NuGetTargetMoniker>native,Version=v0.0</NuGetTargetMoniker>
     <NuGetTargetPlatformIdentifier>Windows</NuGetTargetPlatformIdentifier>
     <NuGetTargetPlatformVersion>$(WindowsTargetPlatformVersion)</NuGetTargetPlatformVersion>
-    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <!-- Обычные проекты VS 2026 ищут win-x64, проект с ApplicationType «Windows Store» — win10-x64. -->
+    <RuntimeIdentifiers>win-x64;win10-x64</RuntimeIdentifiers>
   </PropertyGroup>
 </Project>
