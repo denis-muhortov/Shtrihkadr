@@ -209,7 +209,8 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
-  if PageID = CheckPage.ID then Result := FindProblem = '';
+  { Тихую установку страница остановила бы без объяснения: причину сообщает PrepareToInstall. }
+  if PageID = CheckPage.ID then Result := WizardSilent or (FindProblem = '');
   { При обновлении остаются прежние настройки, спрашивать о них заново незачем. }
   if PageID = wpSelectTasks then Result := Upgrade;
 end;

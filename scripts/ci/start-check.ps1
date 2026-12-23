@@ -1,7 +1,16 @@
-﻿# Первый запуск собранной программы на одноразовой машине CI: панель появляется, --quit закрывает.
+﻿# Первый запуск программы на одноразовой машине CI: панель появляется, --quit закрывает.
+# -Setup: сначала поставить её установщиком туда, где её ждут проверки интерфейса.
 # При сбое собирает код выхода, журнал, события Windows и стек аварийного дампа в artifacts\ui.
+param([string]$Setup = '')
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\ui-lib.ps1"
+if ($Setup) {
+    $log = "$(New-Item -ItemType Directory -Force artifacts\installer)\for-ui.log"
+    $p = Start-Process $Setup -PassThru -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=topmost',
+        "/DIR=$pwd\build\bin\Release\Shtrihkadr", "/LOG=$log"
+    Check 'Установщик ставит программу' ($p.ExitCode -eq 0) "код $($p.ExitCode)"
+    if ($p.ExitCode) { Get-Content $log -Encoding UTF8 -Tail 20 | Write-Host; exit 1 }
+}
 $dumps = New-Item -ItemType Directory -Force artifacts\ui\дампы
 $key = New-Item -Force 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Shtrihkadr.exe'
 [void](New-ItemProperty $key.PSPath -Name DumpFolder -Value $dumps.FullName -Force)
@@ -32,7 +41,7 @@ if ($script:Failed) {
     Write-Host "--- дампы: $((Get-ChildItem $dumps).Name -join ', '), отладчик: $(Test-Path $cdb)"
     $dump = Get-ChildItem $dumps -Filter *.dmp | Select-Object -First 1
     if ($dump -and (Test-Path $cdb)) {
-        $symbols = "$pwd\build\bin\Release\Shtrihkadr;srv*$env:TEMP\symbols*https://msdl.microsoft.com/download/symbols"
+        $symbols = "$pwd\build\symbols;srv*$env:TEMP\symbols*https://msdl.microsoft.com/download/symbols"
         & $cdb -z $dump.FullName -y $symbols -lines -c '.ecxr; kv 60; !analyze -v; q' 2>&1 | Out-File "$out\стек.txt" -Encoding utf8
         Get-Content "$out\стек.txt" -Encoding UTF8 | Select-Object -First 200 | Write-Host
     }

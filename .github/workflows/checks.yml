@@ -1,0 +1,80 @@
+# Проверка готового установщика на чистой машине. Вызывается после сборки, а вручную берёт установщик
+# прежнего прогона: правку сценария проверки не нужно ждать вместе со сборкой.
+# Пример: gh workflow run checks.yml -f run=<номер прогона windows>
+name: checks
+on:
+  workflow_call:
+    inputs:
+      run: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      run: { type: string, required: true, description: 'Номер прогона windows с установщиком' }
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  checks:
+    name: Проверка программы и установщика
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+          path: build/installer
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: symbols
+          path: build/symbols
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+
+      - name: Установщик без Media Foundation
+        shell: powershell
+        run: scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName -MediaMissing
+
+      # На Windows Server кодировщики H.264 и AAC стоят отдельным компонентом.
+      - name: Компоненты мультимедиа
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: Install-WindowsFeature Server-Media-Foundation | Format-Table -AutoSize
+
+      - name: Виртуальное звуковое устройство
+        if: ${{ !cancelled() }}
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+
+      - name: Рабочий стол для проверок
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: scripts/ci/prepare-desktop.ps1
+
+      - name: Первый запуск
+        id: start
+        if: ${{ !cancelled() }}
+        shell: powershell
+        timeout-minutes: 6
+        run: scripts/ci/start-check.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName
+
+      - name: Проверка интерфейса
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        shell: powershell
+        timeout-minutes: 12
+        run: scripts/ci/ui-tests.ps1
+
+      - name: Установка, обновление, удаление
+        if: ${{ !cancelled() }}
+        shell: powershell
+        timeout-minutes: 8
+        run: scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: checks
+          retention-days: 3
+          path: artifacts/

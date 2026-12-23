@@ -3,7 +3,6 @@
 // записывает в память короткий MP4: чёрные кадры и тишину.
 // Код выхода: 0 — всё есть; 10 — нет Media Foundation (Windows N); 11 — не работает кодировщик H.264;
 // 12 — не работает кодировщик AAC; 13 — не создаётся MP4.
-// SK_MEDIA_CHECK=<код> подменяет ответ: так проверяется поведение установщика на Windows N.
 #include <windows.h>
 
 #include <mfapi.h>
@@ -12,7 +11,6 @@
 #include <propvarutil.h>
 #include <wrl/client.h>
 
-#include <cstdlib>
 #include <cstring>
 
 using Microsoft::WRL::ComPtr;
@@ -141,8 +139,6 @@ int record(const Api& api) {
 }
 
 int check() {
-    wchar_t forced[8]{};
-    if (GetEnvironmentVariableW(L"SK_MEDIA_CHECK", forced, ARRAYSIZE(forced)) > 0) return _wtoi(forced);
     const Api api;
     if (!api.complete() || FAILED(api.startup(MF_VERSION, MFSTARTUP_LITE))) return kNoMediaFoundation;
     const int result = record(api);

@@ -48,9 +48,10 @@ function Check([string]$name, [bool]$ok, [string]$detail = '') {
     $script:Report += $line
     if (-not $ok) { $script:Failed++ }
 }
-function WaitFor([scriptblock]$condition, [double]$seconds = 8) {
-    $until = (Get-Date).AddSeconds($seconds)
-    do { $value = & $condition; if ($value) { return $value }; Start-Sleep -Milliseconds 100 } while ((Get-Date) -lt $until)
+# Блок видит переменные вызвавшей функции через область WaitFor, поэтому имена здесь свои.
+function WaitFor([scriptblock]$waitProbe, [double]$waitSeconds = 8) {
+    $waitUntil = (Get-Date).AddSeconds($waitSeconds)
+    do { $waitValue = & $waitProbe; if ($waitValue) { return $waitValue }; Start-Sleep -Milliseconds 100 } while ((Get-Date) -lt $waitUntil)
     return $null
 }
 # Окна программы, включая меню и подсказки в отдельных окнах.

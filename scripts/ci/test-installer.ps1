@@ -1,6 +1,6 @@
 ﻿# Проверка установщика на одноразовой машине CI. На компьютере разработчика не запускать:
 # скрипт устанавливает и удаляет программу и меняет автозапуск текущего пользователя.
-# -MediaMissing: изображает Windows N без мультимедийных компонентов.
+# -MediaMissing: до установки компонентов мультимедиа сервер ведёт себя как Windows N.
 param([Parameter(Mandatory)][string]$Setup, [switch]$MediaMissing)
 $ErrorActionPreference = 'Stop'
 $app = "$env:LOCALAPPDATA\Programs\Shtrihkadr"
@@ -22,19 +22,25 @@ function Install([string]$log, [string[]]$more = @()) {
     return $p.ExitCode
 }
 function Processes { @(Get-Process Shtrihkadr -ErrorAction SilentlyContinue).Count }
-function WaitFor([scriptblock]$condition, [int]$seconds = 15) {
-    for ($i = 0; $i -lt $seconds * 5; $i++) { if (& $condition) { return $true }; Start-Sleep -Milliseconds 200 }
+function WaitFor([scriptblock]$waitProbe, [int]$waitSeconds = 15) {
+    for ($waitStep = 0; $waitStep -lt $waitSeconds * 5; $waitStep++) { if (& $waitProbe) { return $true }; Start-Sleep -Milliseconds 200 }
     return $false
 }
 
 if ($MediaMissing) {
-    # Ответ проверки подменяется: у сервера без компонента кодировщики могут и работать.
-    $env:SK_MEDIA_CHECK = '10'
     $code = Install 'media-missing'
-    $env:SK_MEDIA_CHECK = $null
+    Select-String -Path "$logs\media-missing.log" -Pattern 'media_check: \d+' | Select-Object -Last 1 | ForEach-Object { Write-Host $_.Line }
     Check "Без Media Foundation установка остановлена (код $code)" ($code -eq 7)
     Check 'Частичной установки нет' (-not (Test-Path $app) -and -not (Test-Path $uninstallKey) -and -not (Test-Path $link) -and -not (RunValue))
     exit $failed
+}
+
+# Копия, которую ставили для проверок интерфейса.
+$copy = 'build\bin\Release\Shtrihkadr\unins000.exe'
+if (Test-Path $copy) {
+    Get-Process Shtrihkadr -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Process $copy -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+    [void](WaitFor { -not (Test-Path $uninstallKey) })
 }
 
 $code = Install 'install'
