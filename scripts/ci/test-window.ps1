@@ -33,4 +33,6 @@ $timer.Interval = 50
 $script:frame = 0
 $timer.Add_Tick({ $script:frame++; $counter.Text = "Кадр $($script:frame)" })
 $timer.Start()
+# Без мыши счётчик показа курсора у потока начинается с -1, и над окном курсора нет.
+if (-not [System.Windows.Forms.SystemInformation]::MousePresent) { [System.Windows.Forms.Cursor]::Show() }
 [void]$form.ShowDialog()

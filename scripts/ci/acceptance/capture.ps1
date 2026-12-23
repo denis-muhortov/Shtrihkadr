@@ -35,8 +35,9 @@ public static class CaptureCheckNative {
         byte[] keys = { 0x11, key, key, 0x11 };
         for (int i = 0; i < 4; i++) { keybd_event(keys[i], 0, i < 2 ? 0u : 2u, UIntPtr.Zero); System.Threading.Thread.Sleep(60); }
     }
-    public static bool CursorShown() {
-        CURSORINFO i = new CURSORINFO(); i.Size = Marshal.SizeOf(typeof(CURSORINFO)); return GetCursorInfo(ref i) && (i.Flags & 1) != 0;
+    // 1 — курсор показан, 0 — скрыт программой, 2 — подавлен Windows, -1 — нет ответа.
+    public static int CursorFlags() {
+        CURSORINFO i = new CURSORINFO(); i.Size = Marshal.SizeOf(typeof(CURSORINFO)); return GetCursorInfo(ref i) ? i.Flags : -1;
     }
     static byte[] Bytes(Bitmap m) {
         BitmapData d = m.LockBits(new Rectangle(0, 0, m.Width, m.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
@@ -391,7 +392,8 @@ Section 'A11 · Курсор, ореол, клики и сочетания по 
             # Чужое окно с полем ввода лежит поверх сцены: сюда печатают и щёлкают мимо источника.
             if (-not $typing) { $typing = Cap-Form 0xFFFFFF ($sc.X + 700) ($sc.Y + 470) 420 140 $true -Field }
             [void][Native]::SetCursorPos($sc.X + 1075, $sc.Y + 150)
-            Check "A11 ${mode}: Windows показывает курсор" ([CaptureCheckNative]::CursorShown())
+            $flags = WaitFor { if ([CaptureCheckNative]::CursorFlags() -eq 1) { 1 } } 2
+            Check "A11 ${mode}: Windows показывает курсор" ($flags -eq 1) "флаги $([CaptureCheckNative]::CursorFlags()), мышь есть: $([System.Windows.Forms.SystemInformation]::MousePresent)"
             Cap-Record; $clock = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Milliseconds 1500
             # Щелчок и ввод в чужом окне: в ролике окна их быть не должно.
             [void][Native]::SetCursorPos($sc.X + 900, $sc.Y + 540); Start-Sleep -Milliseconds 200
