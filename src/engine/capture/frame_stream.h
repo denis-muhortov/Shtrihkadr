@@ -40,6 +40,9 @@ private:
     void closeSession();
     void onFrame(const Pool& pool);
     void takeFrame(const Pool& pool, Events& events);
+    void copyFrame(const winrt::Windows::Graphics::Capture::Direct3D11CaptureFrame& frame, SizeI contentSize,
+                   Events& events);
+    unsigned currentDpi() const;  // 0 — узнать не удалось
     void publish(winrt::com_ptr<ID3D11Texture2D> texture, const GeometryKey& geometry, Ticks time, Events& events);
     void watch();
     void inspect(Events& events);
@@ -77,7 +80,7 @@ private:
     Rotation rotation_ = Rotation::Deg0;
     SizeI monitorSize_;
 
-    HMONITOR monitor_ = nullptr;  // только поток открытия и сторожевой поток
+    std::atomic<HMONITOR> monitor_{nullptr};  // меняет сторожевой поток, читает поток кадров
     int monitorMisses_ = 0;
 
     std::recursive_timed_mutex callbackMutex_;

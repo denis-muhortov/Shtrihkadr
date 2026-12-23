@@ -11,7 +11,57 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  engine:
+    name: Ядро и движок
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ hashFiles('msbuild/Versions.props') }}
+      - uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+
+      - name: Сборка ядра и движка
+        shell: pwsh
+        run: scripts/build.ps1 -Configuration Release -Target core_tests,engine_tests
+
+      - name: Тесты ядра
+        shell: pwsh
+        run: '& build/bin/Release/core_tests/core_tests.exe; exit $LASTEXITCODE'
+
+      # На Windows Server кодировщики H.264 и AAC стоят отдельным компонентом.
+      - name: Компоненты мультимедиа
+        shell: powershell
+        run: Install-WindowsFeature Server-Media-Foundation | Format-Table -AutoSize
+
+      # Виртуальный кабель: устройство вывода с loopback и «микрофон». Настоящего звука у раннера нет.
+      - name: Виртуальное звуковое устройство
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+
+      - name: Рабочий стол для проверок
+        shell: powershell
+        run: scripts/ci/prepare-desktop.ps1
+
+      - name: Тесты движка
+        shell: pwsh
+        timeout-minutes: 15
+        run: scripts/run-engine-tests.ps1
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: engine
+          retention-days: 3
+          path: |
+            artifacts/
+            build/logs/*.binlog
+
+  app:
+    name: Приложение
     runs-on: windows-2025
     timeout-minutes: 40
     steps:
@@ -24,43 +74,18 @@ jobs:
         with:
           msbuild-architecture: x64
 
-      - name: Сборка
+      - name: Сборка приложения
         shell: pwsh
-        run: scripts/build.ps1 -Configuration Release -Target core_tests,Shtrihkadr
-
-      - name: Тесты ядра
-        shell: pwsh
-        run: '& build/bin/Release/core_tests/core_tests.exe; exit $LASTEXITCODE'
+        run: scripts/build.ps1 -Configuration Release -Target Shtrihkadr
 
       - name: Рабочий стол для проверок
         shell: powershell
-        run: |
-          $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
-          New-Item -Path $k -Force | Out-Null
-          New-ItemProperty -Path $k -Name DisablePrivacyExperience -Value 1 -PropertyType DWord -Force | Out-Null
-          Get-Process WWAHost, CloudExperienceHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        run: scripts/ci/prepare-desktop.ps1
 
       - name: Запуск приложения и снимок
         shell: powershell
         timeout-minutes: 3
-        run: |
-          $env:SK_UI_SCREENSHOTS = '1'
-          New-Item -ItemType Directory -Force artifacts | Out-Null
-          $app = Start-Process build\bin\Release\Shtrihkadr\Shtrihkadr.exe -PassThru
-          Start-Sleep -Seconds 6
-          $app.Refresh()
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("$pwd\artifacts\desktop.png")
-          Get-ChildItem build\bin\Release\Shtrihkadr -Recurse -File | ForEach-Object { '{0,12} {1}' -f $_.Length, $_.FullName.Substring($pwd.Path.Length) } | Out-File artifacts\files.txt
-          if ($app.HasExited) {
-            Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000,1026} -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List Message | Out-String | Write-Host
-            throw "Приложение завершилось с кодом $($app.ExitCode)"
-          }
-          Stop-Process -Id $app.Id -Force
+        run: scripts/ci/launch-app.ps1
 
       - name: Заголовки проекции для проверки типов
         if: always()
@@ -71,7 +96,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: spike
+          name: app
           retention-days: 3
           path: |
             artifacts/

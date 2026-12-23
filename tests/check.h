@@ -55,20 +55,23 @@ void equal(const A& a, const B& b, const char* expr, const char* file, int line)
     report(ok, expr, file, line, ok ? std::string{} : show(a) + " != " + show(b));
 }
 
-// argv: [--list] [фильтр по части имени]
+// argv: [--list] [--exact] [фильтр по части имени]
 inline int run(int argc, char** argv) {
     std::string filter;
+    bool exact = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--list") {
             for (const auto& c : cases()) std::printf("%s\n", c.name);
             return 0;
         }
+        if (arg == "--exact") exact = true;
         if (arg.rfind("--", 0) != 0) filter = arg;
     }
     int ran = 0, failed = 0;
     for (const auto& c : cases()) {
-        if (!filter.empty() && std::string(c.name).find(filter) == std::string::npos) continue;
+        const std::string name = c.name;
+        if (!filter.empty() && (exact ? name != filter : name.find(filter) == std::string::npos)) continue;
         ++ran;
         const int before = failures();
         std::printf("[ ТЕСТ ] %s\n", c.name);

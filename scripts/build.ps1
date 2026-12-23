@@ -1,4 +1,4 @@
-# Сборка Штрихкадра. Пример: scripts\build.ps1 -Configuration Release
+﻿# Сборка Штрихкадра. Пример: scripts\build.ps1 -Configuration Release
 # Нужны Visual Studio 2022/2026 или Build Tools: C++, Windows SDK 10.0.26100, «Разработка приложений WinUI».
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',

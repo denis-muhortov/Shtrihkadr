@@ -38,8 +38,11 @@ HRESULT makeH264Type(const VideoFormat& format, winrt::com_ptr<IMFMediaType>& ty
     chain(t->SetUINT32(MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709));
     chain(t->SetUINT32(MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709));
     chain(t->SetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235));
-    chain(t->SetBlob(MF_MT_MPEG_SEQUENCE_HEADER, format.parameterSets.data(),
-                     static_cast<UINT32>(format.parameterSets.size())));
+    // Без атрибута синк сам берёт SPS/PPS из потока, а пустой блок он принял бы за настоящий.
+    if (!format.parameterSets.empty()) {
+        chain(t->SetBlob(MF_MT_MPEG_SEQUENCE_HEADER, format.parameterSets.data(),
+                         static_cast<UINT32>(format.parameterSets.size())));
+    }
     return chain.hr;
 }
 
@@ -80,9 +83,14 @@ HRESULT Mp4Writer::open(const std::filesystem::path& file, IMFMediaType* videoTy
 }
 
 HRESULT Mp4Writer::finalize() {
+    if (!writer_) return MF_E_INVALIDREQUEST;
     const HRESULT hr = writer_->Finalize();
-    close();
+    writer_ = nullptr;
     return hr;
+}
+
+void Mp4Writer::close() {
+    if (writer_) (void)finalize();
 }
 
 }  // namespace sk

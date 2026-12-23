@@ -2,6 +2,7 @@
 
 #include <codecapi.h>
 
+#include <chrono>
 #include <cstdlib>
 
 #include "../../core/video/pixel_convert.h"
@@ -16,6 +17,13 @@ constexpr ULONGLONG kEventTimeoutMs = 3000;
 constexpr int kMaxOutputsPerCall = 1024;
 
 Error timedOut() { return mfError(ErrorCode::EncoderFailed, HRESULT_FROM_WIN32(ERROR_TIMEOUT)); }
+
+// Событие обычно приходит за доли миллисекунды, а Sleep(1) без повышенной точности таймера длится до
+// 16 мс: такая пауза на каждом кадре исказила бы замер и задержала кодирование.
+void waitForEvent(std::chrono::steady_clock::time_point since) {
+    if (std::chrono::steady_clock::now() - since < std::chrono::milliseconds(4)) ::SwitchToThread();
+    else ::Sleep(1);
+}
 
 }  // namespace
 
@@ -190,6 +198,7 @@ Error H264Encoder::pumpEvents(std::vector<VideoPacket>& out) {
 
 Error H264Encoder::submitAsync(IMFSample* sample, std::vector<VideoPacket>& out) {
     const ULONGLONG deadline = ::GetTickCount64() + kEventTimeoutMs;
+    const auto since = std::chrono::steady_clock::now();
     for (;;) {
         if (Error error = pumpEvents(out)) return error;
         if (needInput_ > 0) {
@@ -199,7 +208,7 @@ Error H264Encoder::submitAsync(IMFSample* sample, std::vector<VideoPacket>& out)
             if (hr != MF_E_NOTACCEPTING) return mfError(ErrorCode::EncoderFailed, hr);
         }
         if (::GetTickCount64() >= deadline) return timedOut();
-        ::Sleep(1);
+        waitForEvent(since);
     }
     --needInput_;
     return pumpEvents(out);
@@ -210,13 +219,17 @@ Error H264Encoder::drainAsync(std::vector<VideoPacket>& out) {
     HRESULT hr = mft_->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
     if (FAILED(hr)) return mfError(ErrorCode::EncoderFailed, hr);
     ULONGLONG deadline = ::GetTickCount64() + kEventTimeoutMs;
+    auto since = std::chrono::steady_clock::now();
     while (!drained_) {
         const std::size_t before = out.size();
         if (Error error = pumpEvents(out)) return error;
         const ULONGLONG time = ::GetTickCount64();
-        if (out.size() != before) deadline = time + kEventTimeoutMs;
+        if (out.size() != before) {
+            deadline = time + kEventTimeoutMs;
+            since = std::chrono::steady_clock::now();
+        }
         if (time >= deadline) return timedOut();
-        if (!drained_) ::Sleep(1);
+        if (!drained_) waitForEvent(since);
     }
     needInput_ = 0;
     hr = mft_->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);

@@ -78,7 +78,7 @@ void FrameStream::inspectMonitorTarget(Events& events) {
         monitorSize_ = monitor->bounds.size();
     }
     updateDisplay(monitor->dpi, monitor->rotation, events);
-    if (monitor->handle != monitor_) {
+    if (monitor->handle != monitor_.load() && !stopping_) {
         // Тот же дисплей с новым дескриптором: прежний сеанс молча перестал бы обновляться.
         monitor_ = monitor->handle;
         closeSession();

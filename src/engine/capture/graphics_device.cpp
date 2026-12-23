@@ -50,7 +50,8 @@ Result<std::shared_ptr<GraphicsDevice>> GraphicsDevice::create(bool forceSoftwar
         base->GetImmediateContext(immediate.put());
         device->context = immediate.as<ID3D11DeviceContext4>();
         device->d3d = base.as<ID3D11Device5>();
-        base.as<ID3D11Multithread>()->SetMultithreadProtected(TRUE);
+        // ID3D11Multithread отдаёт immediate context, а не устройство.
+        immediate.as<ID3D11Multithread>()->SetMultithreadProtected(TRUE);
 
         const auto dxgi = base.as<IDXGIDevice>();
         if (softwareAdapter(*dxgi)) device->software = true;

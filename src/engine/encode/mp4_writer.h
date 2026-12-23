@@ -11,13 +11,20 @@ HRESULT makeAacType(const AudioFormat& format, winrt::com_ptr<IMFMediaType>& typ
 
 class Mp4Writer {
 public:
+    Mp4Writer() = default;
+    ~Mp4Writer() { close(); }
+    Mp4Writer(const Mp4Writer&) = delete;
+    Mp4Writer& operator=(const Mp4Writer&) = delete;
+
     // audioType == nullptr — файл без звуковой дорожки.
     HRESULT open(const std::filesystem::path& file, IMFMediaType* videoType, IMFMediaType* audioType);
     HRESULT writeVideo(IMFSample* sample) { return writer_->WriteSample(video_, sample); }
     HRESULT writeAudio(IMFSample* sample) { return writer_->WriteSample(audio_, sample); }
     // Без успешного finalize файл непригоден. Закрывает и освобождает файл.
     HRESULT finalize();
-    void close() { writer_ = nullptr; }
+    // Бросить недописанный файл. Простое освобождение не закрывает синк, и файл остался бы занят:
+    // его нельзя было бы ни удалить, ни переписать.
+    void close();
 
 private:
     winrt::com_ptr<IMFSinkWriter> writer_;

@@ -85,6 +85,7 @@ VideoOrigin videoOrigin(const CaptureTarget& target) {
     origin.monitor = monitorKey(target.monitorDevice);
     if (const auto monitor = findMonitor(target.monitorDevice)) {
         origin.onMonitor = partOnMonitor(target, *monitor);
+        origin.current = {origin.onMonitor.size(), monitor->dpi, monitor->rotation};
     } else if (target.kind == TargetKind::Region) {
         origin.onMonitor = target.region;
     }

@@ -34,16 +34,21 @@ Error videoAt(const std::filesystem::path& file, Ticks at, SizeI frame) {
     return {};
 }
 
+// Переход по MP4 может встать раньше запрошенного (на опорный кадр видео), поэтому дочитываем.
 Error audioAt(const std::filesystem::path& file, Ticks at) {
     AudioDecode decode;
     HRESULT hr = decode.open(file);
     if (SUCCEEDED(hr) && at > 0) hr = decode.seek(at);
-    std::vector<float> samples;
-    Ticks time = 0;
-    if (SUCCEEDED(hr)) hr = decode.next(samples, time);
     if (FAILED(hr)) return failed(hr);
-    if (hr == S_FALSE || samples.empty() || time < at - kPositionTolerance) return Error{ErrorCode::VerifyFailed};
-    return {};
+    std::vector<float> samples;
+    for (;;) {
+        samples.clear();
+        Ticks time = 0;
+        hr = decode.next(samples, time);
+        if (FAILED(hr)) return failed(hr);
+        if (hr == S_FALSE) return Error{ErrorCode::VerifyFailed};
+        if (!samples.empty() && time >= at - kPositionTolerance) return {};
+    }
 }
 
 }  // namespace

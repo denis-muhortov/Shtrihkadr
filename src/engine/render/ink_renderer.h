@@ -9,6 +9,8 @@ namespace sk {
 
 // Рисует разметку одинаково в ролике, на холсте поверх рабочего стола и в редакторе снимка.
 // Привязан к одному контексту Direct2D и одному потоку.
+class CompositorImpl;
+
 class InkRenderer {
 public:
     InkRenderer(winrt::com_ptr<ID2D1DeviceContext5> context, winrt::com_ptr<IDWriteFactory5> dwrite);
@@ -20,6 +22,13 @@ public:
     void resetResources();  // после потери устройства
 
 private:
+    friend class CompositorImpl;  // забирает failure_: открытые методы ничего не возвращают и не бросают
+
+    void drawText(const InkShape& shape);
+    void drawHalo(const PointerState& state, const PointerStyle& style);
+    void drawRing(const ClickRing& ring, const PointerStyle& style);
+    void drawCursor(const PointerState& state);
+    void drawHint(const PointerState& state, const PointerStyle& style);
     void drawShape(const InkShape& shape);
     void drawArrow(const InkShape& shape, ID2D1Brush* brush);
     void drawStroke(const InkShape& shape, ID2D1Brush* brush);
@@ -33,6 +42,7 @@ private:
     winrt::com_ptr<ID2D1Bitmap1> cursorBitmap_;
     winrt::com_ptr<ID2D1Bitmap1> cursorInvert_;
     std::uint64_t cursorKey_ = 0;
+    HRESULT failure_ = S_OK;  // первая ошибка создания ресурсов с момента последней проверки
 };
 
 }  // namespace sk

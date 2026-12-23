@@ -1,6 +1,8 @@
 // Сеанс Windows.Graphics.Capture: кадры копируются в свои текстуры, пул WGC сразу освобождается.
 #include "frame_stream.h"
 
+#include <shellscalingapi.h>
+
 #include <algorithm>
 #include <chrono>
 #include <new>
@@ -106,7 +108,7 @@ Error FrameStream::start() {
 
 Error FrameStream::openSession() {
     try {
-        const auto item = createItem(target_, monitor_);
+        const auto item = createItem(target_, monitor_.load());
         const auto size = item.Size();
         if (size.Width <= 0 || size.Height <= 0) return Error{ErrorCode::CaptureFailed};
         const Pool pool = Pool::CreateFreeThreaded(device_->winrtDevice, kPixelFormat, kBuffers, size);
@@ -197,62 +199,81 @@ void FrameStream::takeFrame(const Pool& pool, Events& events) {
         frame.Close();
         frame = next;
     }
-    if (target_.kind == TargetKind::Window && ::IsIconic(target_.window)) return;
-
-    const auto content = frame.ContentSize();
-    if (content.Width <= 0 || content.Height <= 0) return;
-    const SizeI contentSize{content.Width, content.Height};
-    const Ticks time = frame.SystemRelativeTime().count();
-    {
-        const auto source = surfaceTexture(frame.Surface());
-        D3D11_TEXTURE2D_DESC desc{};
-        source->GetDesc(&desc);
-        // Всё за пределами ContentSize — мусор; всё, что не поместилось в буфер, отсутствует.
-        const RectI available{0, 0, std::min(contentSize.w, static_cast<int>(desc.Width)),
-                              std::min(contentSize.h, static_cast<int>(desc.Height))};
-        RectI wanted{0, 0, contentSize.w, contentSize.h};
-        SizeI monitorSize;
-        GeometryKey geometry;
-        {
-            const std::lock_guard lock(stateMutex_);
-            monitorSize = monitorSize_;
-            geometry.dpi = dpi_;
-            geometry.rotation = rotation_;
-        }
-        // Кадр должен быть уже повёрнут. Переставленные стороны означают, что координаты неверны.
-        const bool swapped = monitorSize.w != monitorSize.h && contentSize.w == monitorSize.h &&
-                             contentSize.h == monitorSize.w;
-        if (target_.kind != TargetKind::Window && swapped) return;
-        if (target_.kind == TargetKind::Region) wanted = intersect(target_.region, wanted);
-        if (wanted.empty()) {
-            fail(Error{ErrorCode::SourceUnavailable}, events);
-            return;
-        }
-        geometry.size = wanted.size();
-        auto texture = textures_.acquire(*device_->d3d, wanted.size());
-        const RectI copy = intersect(wanted, available);
-        {
-            const GpuLock gpu(*device_);
-            if (copy.size() != wanted.size()) {
-                winrt::com_ptr<ID3D11RenderTargetView> view;
-                winrt::check_hresult(device_->d3d->CreateRenderTargetView(texture.get(), nullptr, view.put()));
-                const float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-                device_->context->ClearRenderTargetView(view.get(), black);
-            }
-            if (!copy.empty()) {
-                const D3D11_BOX box{static_cast<UINT>(copy.x),       static_cast<UINT>(copy.y),        0,
-                                    static_cast<UINT>(copy.right()), static_cast<UINT>(copy.bottom()), 1};
-                device_->context->CopySubresourceRegion(texture.get(), 0, static_cast<UINT>(copy.x - wanted.x),
-                                                        static_cast<UINT>(copy.y - wanted.y), 0, source.get(), 0, &box);
-            }
-        }
-        publish(std::move(texture), geometry, time, events);
+    // Свёрнутое окно отдаёт служебный размер: ни кадр, ни размер пула по нему не меняем.
+    if (target_.kind == TargetKind::Window && ::IsIconic(target_.window)) {
+        frame.Close();
+        return;
     }
+    const auto content = frame.ContentSize();
+    const SizeI contentSize{content.Width, content.Height};
+    if (!contentSize.empty()) copyFrame(frame, contentSize, events);
     frame.Close();
-    if (contentSize != poolSize_) {
+    // И после отброшенного кадра: иначе повёрнутый монитор остался бы с обрезающим буфером.
+    if (!contentSize.empty() && contentSize != poolSize_) {
         pool.Recreate(device_->winrtDevice, kPixelFormat, kBuffers, content);
         poolSize_ = contentSize;
     }
+}
+
+void FrameStream::copyFrame(const wgc::Direct3D11CaptureFrame& frame, SizeI contentSize, Events& events) {
+    const auto source = surfaceTexture(frame.Surface());
+    D3D11_TEXTURE2D_DESC desc{};
+    source->GetDesc(&desc);
+    // Всё за пределами ContentSize — мусор; всё, что не поместилось в буфер, отсутствует.
+    const RectI available{0, 0, std::min(contentSize.w, static_cast<int>(desc.Width)),
+                          std::min(contentSize.h, static_cast<int>(desc.Height))};
+    RectI wanted{0, 0, contentSize.w, contentSize.h};
+    SizeI monitorSize;
+    {
+        const std::lock_guard lock(stateMutex_);
+        monitorSize = monitorSize_;
+    }
+    // Кадр должен быть уже повёрнут. Переставленные стороны означают, что координаты неверны.
+    const bool swapped =
+        monitorSize.w != monitorSize.h && contentSize.w == monitorSize.h && contentSize.h == monitorSize.w;
+    if (target_.kind != TargetKind::Window && swapped) return;
+    if (target_.kind == TargetKind::Region) wanted = intersect(target_.region, wanted);
+    if (wanted.empty()) {
+        fail(Error{ErrorCode::SourceUnavailable}, events);
+        return;
+    }
+    // Масштаб читается для каждого кадра: перерисованное по-новому содержимое не должно пройти
+    // проверку масок под прежней геометрией до очередного обхода сторожевого потока.
+    const unsigned dpi = currentDpi();
+    GeometryKey geometry;
+    geometry.size = wanted.size();
+    {
+        const std::lock_guard lock(stateMutex_);
+        if (dpi != 0) dpi_ = dpi;
+        geometry.dpi = dpi_;
+        geometry.rotation = rotation_;
+    }
+    auto texture = textures_.acquire(*device_->d3d, wanted.size());
+    const RectI copy = intersect(wanted, available);
+    {
+        const GpuLock gpu(*device_);
+        if (copy.size() != wanted.size()) {
+            winrt::com_ptr<ID3D11RenderTargetView> view;
+            winrt::check_hresult(device_->d3d->CreateRenderTargetView(texture.get(), nullptr, view.put()));
+            const float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+            device_->context->ClearRenderTargetView(view.get(), black);
+        }
+        if (!copy.empty()) {
+            const D3D11_BOX box{static_cast<UINT>(copy.x),       static_cast<UINT>(copy.y),        0,
+                                static_cast<UINT>(copy.right()), static_cast<UINT>(copy.bottom()), 1};
+            device_->context->CopySubresourceRegion(texture.get(), 0, static_cast<UINT>(copy.x - wanted.x),
+                                                    static_cast<UINT>(copy.y - wanted.y), 0, source.get(), 0, &box);
+        }
+    }
+    publish(std::move(texture), geometry, frame.SystemRelativeTime().count(), events);
+}
+
+unsigned FrameStream::currentDpi() const {
+    if (target_.kind == TargetKind::Window) return windowDpi(target_.window);
+    UINT x = 0;
+    UINT y = 0;
+    if (FAILED(::GetDpiForMonitor(monitor_.load(), MDT_EFFECTIVE_DPI, &x, &y))) return 0;
+    return x;
 }
 
 void FrameStream::publish(winrt::com_ptr<ID3D11Texture2D> texture, const GeometryKey& geometry, Ticks time,

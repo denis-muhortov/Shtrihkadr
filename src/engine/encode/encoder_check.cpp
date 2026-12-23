@@ -1,3 +1,4 @@
+#include "../../core/video/pixel_convert.h"
 #include "encoders.h"
 #include "mf_util.h"
 #include "nv12_image.h"
@@ -27,9 +28,9 @@ Image testFrame(SizeI size, int number) {
         for (int x = 0; x < size.w; ++x) {
             const Bgr c = kQuadrants[(y >= size.h / 2 ? 2 : 0) + (x >= size.w / 2 ? 1 : 0)];
             const bool stripe = y < size.h / 16 && (x + number * 8) % 64 < 16;
-            row[x * 4 + 0] = stripe ? 235 : c.b;
-            row[x * 4 + 1] = stripe ? 235 : c.g;
-            row[x * 4 + 2] = stripe ? 235 : c.r;
+            row[x * 4 + 0] = static_cast<std::uint8_t>(stripe ? 235 : c.b);
+            row[x * 4 + 1] = static_cast<std::uint8_t>(stripe ? 235 : c.g);
+            row[x * 4 + 2] = static_cast<std::uint8_t>(stripe ? 235 : c.r);
             row[x * 4 + 3] = 255;
         }
     }
@@ -75,10 +76,16 @@ public:
         return chain.hr;
     }
 
-    HRESULT decode(const std::vector<VideoPacket>& packets, int fps, Image& out) {
+    HRESULT decode(const std::vector<VideoPacket>& packets, const VideoFormat& format, Image& out) {
+        const int fps = format.fps;
         for (const VideoPacket& packet : packets) {
+            // Часть кодировщиков не кладёт SPS/PPS в поток, а декодеру без файла взять их больше негде.
+            std::vector<std::uint8_t> data = packet.data;
+            if (&packet == &packets.front() && inspectH264(data.data(), data.size()).parameterSets.empty()) {
+                data.insert(data.begin(), format.parameterSets.begin(), format.parameterSets.end());
+            }
             winrt::com_ptr<IMFSample> sample;
-            HRESULT hr = makeSample(packet.data.data(), packet.data.size(), frameToTicks(packet.frame, fps),
+            HRESULT hr = makeSample(data.data(), data.size(), frameToTicks(packet.frame, fps),
                                     kTicksPerSecond / fps, sample);
             if (SUCCEEDED(hr)) hr = mft_->ProcessInput(0, sample.get(), 0);
             if (hr == MF_E_NOTACCEPTING) {
@@ -126,9 +133,11 @@ Result<EncoderCheck> tryKind(const EncodeProfile& profile, EncoderKind kind) {
 
     const Image frames[2] = {testFrame(profile.frame, 0), testFrame(profile.frame, 1)};
     std::vector<VideoPacket> packets;
-    const auto begin = std::chrono::steady_clock::now();
+    // Первый кадр включает разогрев кодировщика и в замер не входит.
+    std::chrono::steady_clock::time_point begin;
     for (int i = 0; i < kFrames; ++i) {
         if (Error error = encoder.encode(frames[i % 2], i, i == kForcedKey, packets)) return error;
+        if (i == 0) begin = std::chrono::steady_clock::now();
     }
     if (Error error = encoder.drain(packets)) return error;
     const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
@@ -144,13 +153,13 @@ Result<EncoderCheck> tryKind(const EncodeProfile& profile, EncoderKind kind) {
     FirstFrameDecoder decoder;
     Image decoded;
     HRESULT hr = decoder.open(encoder.format());
-    if (SUCCEEDED(hr)) hr = decoder.decode(packets, profile.fps, decoded);
+    if (SUCCEEDED(hr)) hr = decoder.decode(packets, encoder.format(), decoded);
     if (FAILED(hr)) return mfError(ErrorCode::EncoderFailed, hr);
     if (!colorsMatch(decoded, profile.frame)) return Error{ErrorCode::EncoderFailed};
 
     EncoderCheck result;
     result.kind = kind;
-    result.msPerFrame = spent.count() / kFrames;
+    result.msPerFrame = spent.count() / (kFrames - 1);
     result.realtime = result.msPerFrame <= 700.0 / profile.fps;
     return result;
 }

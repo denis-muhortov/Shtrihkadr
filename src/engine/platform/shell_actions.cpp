@@ -68,7 +68,9 @@ Error openFolder(const std::filesystem::path& folder) {
     if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
         return Error{ErrorCode::FolderUnavailable, ERROR_DIRECTORY};
     }
-    return execute(path.c_str());
+    // Без завершающей черты оболочка может предпочесть соседний «имя.exe» самой папке.
+    const std::filesystem::path directory = path / L"";
+    return execute(directory.c_str());
 }
 
 Error openSettingsUri(const wchar_t* uri) {
