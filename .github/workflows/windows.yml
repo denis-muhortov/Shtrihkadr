@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths-ignore: ['**/*.md', 'docs/**']
   workflow_dispatch:
+    inputs:
+      engine:
+        description: Только ядро и движок, без приложения и установщика
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -67,6 +72,7 @@ jobs:
 
   app:
     name: Приложение
+    if: ${{ !inputs.engine }}
     runs-on: windows-2025
     timeout-minutes: 40
     steps:

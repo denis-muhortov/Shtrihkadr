@@ -36,6 +36,15 @@ function Ses-Flip($clock, [string]$value) {
     }
     throw "Таймер не показал $value, сейчас «$($label.Current.Name)»"
 }
+# Когда на часах сценария началась запись. Годится любой переход таймера: первый можно и не застать.
+function Ses-Zero($clock) {
+    $label = Ses-Wait 'Timer' 10; if (-not $label) { throw 'Нет таймера панели' }; $first = $label.Current.Name; $limit = $clock.Elapsed.TotalSeconds + 5
+    while ($clock.Elapsed.TotalSeconds -lt $limit) {
+        $value = $label.Current.Name; $moment = $clock.Elapsed.TotalSeconds - 0.05
+        if ($value -ne $first -and $value -match '^(\d+):(\d+)$') { return $moment - 60 * [int]$Matches[1] - [int]$Matches[2] }; Start-Sleep -Milliseconds 10
+    }
+    throw "Таймер стоит на «$first»"
+}
 
 # ---- Ролики. Только корень папки: фрагменты и временная сборка результатом не считаются ----
 function Ses-Videos([string]$folder = $script:Files) { @(Get-ChildItem $folder -Filter *.mp4 -File -ErrorAction SilentlyContinue | Where-Object Name -notlike 'assembly-*') }
@@ -148,7 +157,7 @@ Section 'A06 · Пауза 10 + 20 + 10 и стоп на паузе' { Ses-Guard
     $b = (Scene-Element 'Кнопка сцены').Current.BoundingRectangle; $cx = [int]($b.X - 40 + 315); $cy = [int]($b.Y - 440 + 160)
     $at = "$($cx - 30),$($cy - 40),60,80"; $look = '--tone', '440', '--tone', '880', '--area', "$at,4682B4", '--area', "$at,8FBC8F"; Start-Tone 440
     $known = @(Ses-Videos | ForEach-Object FullName); $clock = [Diagnostics.Stopwatch]::StartNew(); Ses-Hot '^%r'
-    $zero = (Ses-Flip $clock '00:01') - 1; Ses-At $clock ($zero + 10); Ses-Hot '^%p'; $first = $clock.Elapsed.TotalSeconds
+    $zero = Ses-Zero $clock; Ses-At $clock ($zero + 10); Ses-Hot '^%p'; $first = $clock.Elapsed.TotalSeconds
     Check 'A06: пауза включилась' ([bool](Ses-Wait 'Resume' 5)); $frozen = Ses-Text 'PauseTimer'; $cover = Ses-Intruder
     try {
         $screen = Ses-Grab (New-Object System.Drawing.Rectangle $cx, $cy, 1, 1)
@@ -171,7 +180,7 @@ Section 'A06 · Пауза 10 + 20 + 10 и стоп на паузе' { Ses-Guard
     Check 'A06: звука из паузы в ролике нет' ((Ses-Heard $own) -and (Ses-Quiet $alien 0.03)) "440: $(Ses-Range $own); 880: $(Ses-Range $alien)"
 
     $known = @(Ses-Videos | ForEach-Object FullName); $clock = [Diagnostics.Stopwatch]::StartNew(); Ses-Hot '^%r'
-    $zero = (Ses-Flip $clock '00:01') - 1; Ses-At $clock ($zero + 5); Ses-Hot '^%p'
+    $zero = Ses-Zero $clock; Ses-At $clock ($zero + 5); Ses-Hot '^%p'
     Check 'A06: вторая пауза включилась' ([bool](Ses-Wait 'Resume' 5)); $cover = Ses-Intruder
     try { Start-Sleep 2; Ses-Hot '^%s'; $file = Ses-NewVideo $known } finally { if (-not $cover.HasExited) { $cover.Kill() } }
     $clip = Probe $file.FullName $look; $alien = @(Ses-Levels $clip '880' 0 0)
@@ -331,11 +340,12 @@ Section 'A14 · Нехватка места и другая папка' { Ses-Gu
         $known = @(Ses-Videos $other | ForEach-Object FullName)
         # Щелчок мышью: выбор папки открывается в потоке окна, и вызов через UI Automation ждал бы его закрытия.
         Ses-Mouse (Ses-Wait 'CardAction-error-1' 5); $edit = ById '1152' 10; Check 'A14: открылся выбор папки' ([bool]$edit)
-        $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($other)
-        # У строк списка в диалоге идентификаторы тоже числа, поэтому «1» ищется только среди кнопок.
+        # Поле системного диалога не даёт задать текст через UI Automation: путь вставляется, как это сделал бы человек.
+        [System.Windows.Forms.Clipboard]::SetText($other); Ses-Mouse $edit; Keys '^a'; Keys '^v'; Shot 'A14-выбор-папки'
+        # У строк списка в диалоге идентификаторы тоже числа, поэтому «1» ищется вместе с подписью кнопки.
         $ok = New-Object System.Windows.Automation.AndCondition (New-Object System.Windows.Automation.PropertyCondition $UIA::AutomationIdProperty, '1'),
-            (New-Object System.Windows.Automation.PropertyCondition $UIA::ControlTypeProperty, ([System.Windows.Automation.ControlType]::Button))
-        for ($i = 0; $i -lt 3 -and (ById '1152' 1); $i++) { [void](Use-Element (WaitFor { Search $ok } 2)); Start-Sleep 1 }
+            (New-Object System.Windows.Automation.PropertyCondition $UIA::NameProperty, 'Выбрать')
+        for ($i = 0; $i -lt 3 -and (ById '1152' 1); $i++) { Ses-Mouse (WaitFor { Search $ok } 2); Start-Sleep 1 }
         $file = Ses-NewVideo $known $other 40
         $clip = Probe $file.FullName
         Check 'A14: в другой папке готовый ролик из сохранённых фрагментов' ($clip.duration -ge $closed - 0.2 -and $clip.frames -ge 250) ('{0}: {1:n2} с, закрыто было {2:n2} с' -f $file.Name, $clip.duration, $closed)
@@ -402,12 +412,16 @@ Section 'Стабильность: 25 циклов записи' { Ses-Guard 'ц
         Ses-Hot '^%r'; if (-not (Ses-Wait 'Stop' 10)) { break }; Start-Sleep -Milliseconds 400
         Ses-Hot '^%p'; if (-not (Ses-Wait 'Resume' 5)) { break }; Ses-Hot '^%p'; if (-not (Ses-Wait 'Pause' 5)) { break }
         Start-Sleep -Milliseconds 400; Ses-Hot '^%s'; if (-not (Ses-Wait 'Record' 20)) { break }; $script:App.Refresh()
-        $handles += $script:App.HandleCount
+        $handles += $script:App.HandleCount; $memory = [int]($script:App.PrivateMemorySize64 / 1MB)
+        if ($i -eq 5) { $types = [HandleTypes]::Count($script:App.Handle); $memoryBefore = $memory }
     }
     Check 'Стабильность: 25 циклов Старт → Пауза → Продолжить → Стоп' ($handles.Count -eq 25) ('пройдено {0} за {1:n0} с' -f $handles.Count, $timer.Elapsed.TotalSeconds)
     if ($handles.Count -eq 25) {
         $middle = @($handles[10..14] | Sort-Object)[2]; $last = @($handles[20..24] | Sort-Object)[2]
-        Check 'Стабильность: дескрипторы не растут устойчиво' ($last - $middle -le 30) "медиана циклов 11–15: $middle, 21–25: $last; ряд: $($handles -join ' ')"
+        # Десять циклов между серединами: рост на один дескриптор за запись уже утечка.
+        Check 'Стабильность: дескрипторы не растут устойчиво' ($last - $middle -lt 10) (
+            "медиана циклов 11–15: $middle, 21–25: $last; после пятого цикла: $([HandleTypes]::Growth($types, [HandleTypes]::Count($script:App.Handle))); ряд: $($handles -join ' ')")
+        Check 'Стабильность: память не растёт устойчиво' ($memory - $memoryBefore -le 60) "после пятого цикла $memoryBefore МБ, после последнего $memory МБ"
     }
     $files = Ses-Videos; $bad = @()
     foreach ($file in $files) {
