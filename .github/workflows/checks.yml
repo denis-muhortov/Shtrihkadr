@@ -25,6 +25,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+      - name: Разбор сценариев
+        shell: powershell
+        run: scripts/ci/parse-scripts.ps1
       - uses: actions/download-artifact@v8
         with:
           name: installer

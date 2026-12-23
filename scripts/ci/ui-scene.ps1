@@ -27,7 +27,8 @@ function Duration([string]$path) {
     $folder = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $path))
     [double]$folder.ParseName((Split-Path $path -Leaf)).ExtendedProperty('System.Media.Duration') / 1e7
 }
-function Videos { @(Get-ChildItem $script:Files -Filter *.mp4 -Recurse -ErrorAction SilentlyContinue) }
+# Только корень: временная сборка ролика лежит глубже.
+function Videos { @(Get-ChildItem $script:Files -Filter *.mp4 -File -ErrorAction SilentlyContinue) }
 function Pictures { @(Get-ChildItem $script:Files -Filter *.png -Recurse -ErrorAction SilentlyContinue) }
 function Close-Window { Keys '%{F4}' }
 
@@ -83,16 +84,6 @@ function Draw-Mask {
 }
 
 # ---- Ролики: содержимое разбирает media_probe (tests\probe\main.cpp) ----
-function Newest-Video { Videos | Sort-Object LastWriteTime | Select-Object -Last 1 }
-function Newest-Picture { Pictures | Sort-Object LastWriteTime | Select-Object -Last 1 }
-# Остановить запись и дождаться файла. Возвращает файл или пусто.
-function Stop-Recording([double]$seconds = 30) {
-    $known = @(Videos | ForEach-Object FullName)
-    Press-Id 'Stop'
-    $file = WaitFor { Videos | Where-Object { $_.FullName -notin $known -and $_.Length -gt 0 } | Select-Object -First 1 } $seconds
-    [void](ById 'Record' $seconds)
-    $file
-}
 # Разбор ролика. $more: '--area', 'x,y,w,h,RRGGBB', '--tone', '440', '--frame', '1.5,C:\файл.png'.
 function Probe([string]$file, [string[]]$more = @()) {
     $text = & build\probe\media_probe.exe $file @more
