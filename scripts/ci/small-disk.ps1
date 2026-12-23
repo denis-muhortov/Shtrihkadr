@@ -2,7 +2,7 @@
 $diskFile = Join-Path $env:TEMP 'sk-disk.vhd'; $diskScript = Join-Path $env:TEMP 'sk-diskpart.txt'
 function Disk-Create([int]$mb = 600) {
     $letter = 'T', 'U', 'V', 'W', 'X' | Where-Object { -not (Test-Path "${_}:\") } | Select-Object -First 1
-    Remove-Item $diskFile -Force -ErrorAction SilentlyContinue
+    if (Test-Path $diskFile) { Disk-Remove }  # остался от шага, убитого по времени
     [IO.File]::WriteAllLines($diskScript, [string[]]@("create vdisk file=`"$diskFile`" maximum=$mb type=expandable", "select vdisk file=`"$diskFile`"",
             'attach vdisk', 'create partition primary', 'format fs=ntfs quick label=SKTEST', "assign letter=$letter"), [Text.Encoding]::ASCII)
     $text = & diskpart.exe /s $diskScript

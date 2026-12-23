@@ -51,8 +51,9 @@ if (Test-Path $copy) {
 $letter = Disk-Create 60
 try {
     $code = Install 'low-disk' @("/DIR=${letter}:\Shtrihkadr")
-    Select-String -Path "$logs\low-disk.log" -Pattern 'Мало места[^.]*\.[^.]*\.' | Select-Object -Last 1 | ForEach-Object { Write-Host $_.Matches[0].Value }
-    Check "На маленьком диске установка остановлена заранее (код $code)" ($code -eq 7)
+    $reason = Select-String -Path "$logs\low-disk.log" -Pattern 'Мало места[^.]*\.[^.]*\.' | Select-Object -Last 1
+    if ($reason) { Write-Host $reason.Matches[0].Value }
+    Check "На маленьком диске установка остановлена заранее (код $code)" ($code -eq 7 -and $reason)
     Check 'На нём ничего не осталось' (-not (Test-Path "${letter}:\Shtrihkadr") -and -not (Test-Path $uninstallKey) -and -not (RunValue))
 } finally { Disk-Remove }
 
