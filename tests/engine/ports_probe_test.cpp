@@ -102,7 +102,10 @@ Create g_create = nullptr;
 LONG NTAPI onConnect(HANDLE* port, const Text* name, void* a, void* b, ULONG c, void* d, void* e, void* f, void* g,
                      void* h, void* i) {
     const LONG status = g_connect(port, name, a, b, c, d, e, f, g, h, i);
-    remember(status, port, "connect " + nameOf(name));
+    ULONG_PTR server = 0;
+    if (status >= 0 && e) std::memcpy(&server, static_cast<const BYTE*>(e) + 8, sizeof(server));
+    remember(status, port, "connect " + nameOf(name).substr(0, 17) + " " + processName(static_cast<DWORD>(server)) + " #" +
+                               std::to_string(server));
     return status;
 }
 LONG NTAPI onConnectEx(HANDLE* port, const Attributes* name, void* a, void* b, ULONG c, void* d, void* e, void* f,
@@ -182,7 +185,7 @@ void probe(const char* what, F&& body, int cycles = 6) {
     for (const auto& [text, count] : closed) std::printf("    закрыт  x%d %s\n", count, text.c_str());
 }
 
-void raw(const GraphicsDevice& device, HWND window, bool border, bool request) {
+[[maybe_unused]] void raw(const GraphicsDevice& device, HWND window, bool border, bool request) {
     const auto interop = winrt::get_activation_factory<wgc::GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
     wgc::GraphicsCaptureItem item{nullptr};
     const auto iid = winrt::guid_of<wgc::IGraphicsCaptureItem>();
@@ -198,40 +201,79 @@ void raw(const GraphicsDevice& device, HWND window, bool border, bool request) {
     pool.Close();
 }
 
+bool prepare() {
+    return FrameSource::supported() && hook("NtAlpcConnectPort", &onConnect, g_connect) &&
+           hook("NtAlpcConnectPortEx", &onConnectEx, g_connectEx) &&
+           hook("NtAlpcAcceptConnectPort", &onAccept, g_accept) && hook("NtAlpcCreatePort", &onCreate, g_create);
+}
+
+struct Held {
+    wgc::GraphicsCaptureItem item{nullptr};
+    wgc::Direct3D11CaptureFramePool pool{nullptr};
+    wgc::GraphicsCaptureSession session{nullptr};
+};
+Held hold(const GraphicsDevice& device, HWND window, int steps) {
+    Held held;
+    const auto interop = winrt::get_activation_factory<wgc::GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
+    const auto iid = winrt::guid_of<wgc::IGraphicsCaptureItem>();
+    winrt::check_hresult(
+        interop->CreateForWindow(window, reinterpret_cast<const GUID&>(iid), winrt::put_abi(held.item)));
+    if (steps < 2) return held;
+    held.pool = wgc::Direct3D11CaptureFramePool::CreateFreeThreaded(
+        device.winrtDevice, winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized, 1, {16, 16});
+    if (steps < 3) return held;
+    held.session = held.pool.CreateCaptureSession(held.item);
+    return held;
+}
+
 }  // namespace
 
-TEST(ports_probe) {
-    if (!FrameSource::supported()) return;
-    CHECK(hook("NtAlpcConnectPort", &onConnect, g_connect));
-    CHECK(hook("NtAlpcConnectPortEx", &onConnectEx, g_connectEx));
-    CHECK(hook("NtAlpcAcceptConnectPort", &onAccept, g_accept));
-    CHECK(hook("NtAlpcCreatePort", &onCreate, g_create));
+TEST(ports_probe_steps) {
+    REQUIRE(prepare());
     TestWindow window(80, 80, 480, 360);
     const CaptureTarget target = CaptureTarget::ofWindow(window.hwnd());
     auto device = GraphicsDevice::create();
     REQUIRE(device.ok());
-    probe("captureOnce", [&] { CHECK(captureOnce(device.value(), target).ok()); });
-    probe("captureOnce, кадр держится 60 мс", [&] {
-        const auto frame = captureOnce(device.value(), target);
-        ::Sleep(60);
-    });
-    probe("captureOnce под ComScope", [&] {
-        const ComScope com;
-        (void)captureOnce(device.value(), target);
-    });
-    probe("свой сеанс без рамки и запроса", [&] { raw(*device.value(), window.hwnd(), false, false); });
-    probe("свой сеанс, рамка выключена", [&] { raw(*device.value(), window.hwnd(), true, false); });
-    probe("свой сеанс, рамка и запрос", [&] { raw(*device.value(), window.hwnd(), true, true); });
-    probe("только запрос доступа", [] {
-        (void)wgc::GraphicsCaptureAccess::RequestAccessAsync(wgc::GraphicsCaptureAccessKind::Borderless);
-        ::Sleep(60);
-    });
-    const Dirs dirs("ports");
-    Harness h;
-    probe("captureOnce рядом с рекордером", [&] { (void)captureOnce(device.value(), target); });
-    auto shots = ShotService::create(h.rec.get());
-    REQUIRE(shots.ok());
-    probe("снимок", [&] { CHECK(shots.value()->capture(target, PointerSettings{}).ok()); });
-    const RecordRequest r = request(window.hwnd(), dirs);
-    probe("проверка перед записью", [&] { (void)h.rec->check(r); });
+    const GraphicsDevice& graphics = *device.value();
+    const auto once = [&] { CHECK(captureOnce(device.value(), target).ok()); };
+    probe("только IsSupported", [] { (void)wgc::GraphicsCaptureSession::IsSupported(); });
+    probe("только источник", [&] { (void)hold(graphics, window.hwnd(), 1); });
+    probe("источник и пул", [&] { (void)hold(graphics, window.hwnd(), 2); });
+    probe("источник, пул и сеанс без старта", [&] { (void)hold(graphics, window.hwnd(), 3); });
+    probe("captureOnce", once);
+    {
+        const Held item = hold(graphics, window.hwnd(), 1);
+        probe("captureOnce, удержан источник", once);
+    }
+    {
+        const Held session = hold(graphics, window.hwnd(), 3);
+        probe("captureOnce, удержан сеанс без старта", once);
+    }
+    {
+        Held session = hold(graphics, window.hwnd(), 3);
+        session.item = nullptr;
+        session.pool.Close();
+        session.pool = nullptr;
+        probe("captureOnce, удержан сеанс с закрытым пулом", once);
+    }
+    probe("captureOnce в конце", once);
+}
+
+// Кэш или утечка: освобождает ли COM каналы завершившихся процессов сам и когда.
+TEST(ports_probe_expiry) {
+    REQUIRE(prepare());
+    TestWindow window(80, 80, 480, 360);
+    const CaptureTarget target = CaptureTarget::ofWindow(window.hwnd());
+    auto device = GraphicsDevice::create();
+    REQUIRE(device.ok());
+    const auto ports = [] { return handletest::countHandles()[L"ALPC Port"]; };
+    std::printf("  до: %d\n", ports());
+    for (int i = 0; i < 10; ++i) CHECK(captureOnce(device.value(), target).ok());
+    std::printf("  после 10 захватов: %d\n", ports());
+    for (int minute = 1; minute <= 8; ++minute) {
+        ::Sleep(60'000);
+        const int idle = ports();
+        CHECK(captureOnce(device.value(), target).ok());
+        std::printf("  минута %d: %d, после ещё одного захвата %d\n", minute, idle, ports());
+    }
 }

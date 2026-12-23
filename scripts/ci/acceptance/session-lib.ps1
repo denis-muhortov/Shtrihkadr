@@ -142,17 +142,11 @@ function Ses-Intruder {
 }
 
 # ---- Временный том: на нём можно кончиться месту, не трогая диск машины ----
-$sesVhd = Join-Path $env:TEMP 'sk-disk.vhd'; $sesDiskpart = Join-Path $env:TEMP 'sk-diskpart.txt'
-function Ses-Disk([int]$mb = 600) {
-    $letter = 'T', 'U', 'V', 'W', 'X' | Where-Object { -not (Test-Path "${_}:\") } | Select-Object -First 1; Remove-Item $sesVhd -Force -ErrorAction SilentlyContinue
-    [IO.File]::WriteAllLines($sesDiskpart, [string[]]@("create vdisk file=`"$sesVhd`" maximum=$mb type=expandable", "select vdisk file=`"$sesVhd`"", 'attach vdisk',
-            'create partition primary', 'format fs=ntfs quick label=SKTEST', "assign letter=$letter"), [Text.Encoding]::ASCII)
-    $text = & diskpart.exe /s $sesDiskpart; if (-not (WaitFor { Test-Path "${letter}:\" } 20)) { throw "Том не создан: $($text -join ' ')" }; $letter
-}
+. "$PSScriptRoot\..\small-disk.ps1"
+function Ses-Disk([int]$mb = 600) { Disk-Create $mb }
 function Ses-DiskOff {
     if ($script:App -and -not $script:App.HasExited) { $script:App.Kill(); [void]$script:App.WaitForExit(5000); $script:App = $null }
-    [IO.File]::WriteAllLines($sesDiskpart, [string[]]@("select vdisk file=`"$sesVhd`"", 'detach vdisk'), [Text.Encoding]::ASCII)
-    & diskpart.exe /s $sesDiskpart | Out-Null; Remove-Item $sesVhd, $sesDiskpart -Force -ErrorAction SilentlyContinue
+    Disk-Remove
 }
 # Занять место так, чтобы на томе осталось $leave байт.
 function Ses-Fill([string]$letter, [long]$leave) {

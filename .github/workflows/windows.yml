@@ -61,7 +61,7 @@ jobs:
         timeout-minutes: 15
         env:
           FILTER: ${{ inputs.filter }}
-        run: scripts/run-engine-tests.ps1 -Filter "$env:FILTER"
+        run: scripts/run-engine-tests.ps1 -Filter "$env:FILTER" -TimeoutSeconds $(if ($env:FILTER) { 600 } else { 90 })
 
       - name: Покрытие графики
         if: ${{ !cancelled() }}
