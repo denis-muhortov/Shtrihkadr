@@ -13,7 +13,7 @@ using namespace rectest;
 using handletest::steady;
 
 TEST(handles_graphics_device_is_released) {
-    CHECK(steady("устройство графики", [] { CHECK(GraphicsDevice::create().ok()); }));
+    CHECK(steady("устройство графики", [] { return GraphicsDevice::create().ok(); }));
 }
 
 TEST(handles_capture_is_released) {
@@ -25,11 +25,11 @@ TEST(handles_capture_is_released) {
     auto device = GraphicsDevice::create();
     REQUIRE(device.ok());
     CHECK(steady("снимок окна на одном устройстве", [&] {
-        (void)captureOnce(device.value(), CaptureTarget::ofWindow(window.hwnd()));
+        return captureOnce(device.value(), CaptureTarget::ofWindow(window.hwnd())).ok();
     }));
     CHECK(steady("снимок окна на новом устройстве", [&] {
         auto own = GraphicsDevice::create();
-        if (own) (void)captureOnce(own.value(), CaptureTarget::ofWindow(window.hwnd()));
+        return own.ok() && captureOnce(own.value(), CaptureTarget::ofWindow(window.hwnd())).ok();
     }));
 }
 
@@ -37,19 +37,21 @@ TEST(handles_encoders_are_released) {
     const EncodeProfile profile = record::encodeProfile({480, 360}, VideoSettings{});
     CHECK(steady("кодировщик видео", [&] {
         auto encoder = VideoEncoder::create(profile, EncoderKind::Software);
-        if (!encoder) return;
+        if (!encoder) return false;
         std::vector<VideoPacket> packets;
         Image frame({480, 360});
         for (int i = 0; i < 5; ++i) (void)encoder.value()->encode(frame, i, i == 0, packets);
         (void)encoder.value()->drain(packets);
+        return !packets.empty();
     }));
     CHECK(steady("кодировщик звука", [&] {
         auto encoder = AudioEncoder::create(profile.audioBitrate);
-        if (!encoder) return;
+        if (!encoder) return false;
         std::vector<AudioPacket> packets;
         const std::vector<std::int16_t> silence(static_cast<std::size_t>(48000) * 2);
         (void)encoder.value()->encode(silence.data(), 48000, packets);
         (void)encoder.value()->drain(packets);
+        return !packets.empty();
     }));
 }
 
@@ -61,12 +63,14 @@ TEST(handles_recording_cycles_are_released) {
     if (!ready(h, r)) return;
     std::filesystem::path last;
     CHECK(steady("запись", [&] {
-        if (!startRecording(h, r)) return;
+        if (!startRecording(h, r)) return false;
         pause(400ms);
         const auto result = stopAndWait(h);
-        if (result) last = result->file;
+        if (!result || result->error) return false;
+        last = result->file;
+        return true;
     }));
-    CHECK(steady("чтение готового ролика", [&] { (void)readFrameAt(last, 0); }));
+    CHECK(steady("чтение готового ролика", [&] { return readFrameAt(last, 0).ok(); }));
 }
 
 // Программа проверяет источник и звук перед каждой записью и ставит её на паузу: это отдельные пути.
@@ -76,20 +80,21 @@ TEST(handles_check_and_pause_are_released) {
     Harness h;
     RecordRequest r = request(window.hwnd(), dirs);
     if (!ready(h, r)) return;
-    CHECK(steady("проверка перед записью", [&] { (void)h.rec->check(r); }));
+    CHECK(steady("проверка перед записью", [&] { return !h.rec->check(r).error; }));
     RecordRequest sound = r;
     sound.audio.speaker = true;
     sound.audio.microphone = true;
-    CHECK(steady("проверка перед записью со звуком", [&] { (void)h.rec->check(sound); }));
+    CHECK(steady("проверка перед записью со звуком", [&] { return !h.rec->check(sound).error; }));
     CHECK(steady("запись со звуком и паузой", [&] {
-        if (!startRecording(h, sound)) return;
+        if (!startRecording(h, sound)) return false;
         pause(300ms);
         CHECK(h.rec->pause().accepted);
         pause(100ms);
         CHECK(h.rec->resume().accepted);
         pause(300ms);
-        (void)stopAndWait(h);
+        const auto result = stopAndWait(h);
         h.rec->waitFinished();
+        return result && !result->error;
     }));
 }
 
@@ -105,6 +110,7 @@ TEST(handles_pointer_hooks_are_released) {
         tracker->start();
         ::Sleep(30);
         tracker->stop();
+        return true;
     }));
 }
 
@@ -116,8 +122,8 @@ TEST(handles_shots_are_released) {
     const CaptureTarget target = CaptureTarget::ofWindow(window.hwnd());
     PointerSettings none;
     none.showCursor = false;
-    CHECK(steady("снимок без указателя", [&] { (void)shots.value()->capture(target, none); }));
-    CHECK(steady("снимок", [&] { (void)shots.value()->capture(target, PointerSettings{}); }));
+    CHECK(steady("снимок без указателя", [&] { return shots.value()->capture(target, none).ok(); }));
+    CHECK(steady("снимок", [&] { return shots.value()->capture(target, PointerSettings{}).ok(); }));
     // Рост, который прекращается, — запас системы, а не утечка.
-    CHECK(steady("снимок, долгий ряд", [&] { (void)shots.value()->capture(target, PointerSettings{}); }, 40));
+    CHECK(steady("снимок, долгий ряд", [&] { return shots.value()->capture(target, PointerSettings{}).ok(); }, 40));
 }

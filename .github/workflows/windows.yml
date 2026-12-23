@@ -9,6 +9,10 @@ on:
         description: Только ядро и движок, без приложения и установщика
         type: boolean
         default: false
+      filter:
+        description: Только тесты движка с этой строкой в имени
+        type: string
+        default: ''
 permissions:
   contents: read
   actions: read
@@ -55,7 +59,9 @@ jobs:
       - name: Тесты движка
         shell: pwsh
         timeout-minutes: 15
-        run: scripts/run-engine-tests.ps1
+        env:
+          FILTER: ${{ inputs.filter }}
+        run: scripts/run-engine-tests.ps1 -Filter "$env:FILTER"
 
       - name: Покрытие графики
         if: ${{ !cancelled() }}

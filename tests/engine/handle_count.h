@@ -86,16 +86,23 @@ inline int printGrowth(const char* what, const Counts& before, const Counts& aft
     return growth;
 }
 
-// Прогреть, повторить и убедиться, что прирост меньше одного дескриптора на цикл.
+// Прогреть, повторить и убедиться, что прирост меньше одного дескриптора на цикл. Тело сообщает, удалась ли
+// операция: одни отказы тоже ничего не копят, но рабочий путь этим не проверен.
 template <class F>
 bool steady(const char* what, F&& body, int cycles = 8, int warmup = 3) {
-    for (int i = 0; i < warmup; ++i) body();
+    for (int i = 0; i < warmup; ++i) (void)body();
     ::Sleep(300);  // системные потоки закрываются не сразу
     const Counts before = countHandles();
-    for (int i = 0; i < cycles; ++i) body();
+    int done = 0;
+    for (int i = 0; i < cycles; ++i) done += body() ? 1 : 0;
     ::Sleep(300);
     const Counts after = countHandles();
-    return total(before) > 0 && printGrowth(what, before, after, cycles) < cycles;
+    const int growth = printGrowth(what, before, after, cycles);
+    if (done * 2 <= cycles) {
+        std::printf("    удалось только %d из %d\n", done, cycles);
+        return false;
+    }
+    return total(before) > 0 && growth < cycles;
 }
 
 }  // namespace handletest
