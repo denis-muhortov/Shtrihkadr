@@ -17,8 +17,7 @@ function Section([string]$name, [scriptblock]$body) {
     $script:Report += "== $name"
     try { & $body } catch {
         Check "$name выполняется до конца" $false "$($_.Exception.Message) $($_.InvocationInfo.PositionMessage -replace '\s+', ' ')"
-        Shot "сбой-$($script:Failed)"
-        Tree "сбой-$($script:Failed)"
+        try { Shot "сбой-$($script:Failed)"; Tree "сбой-$($script:Failed)" } catch { Write-Host "Снимок сбоя: $($_.Exception.Message)" }
     }
     if ($script:App -and $script:App.HasExited -and $script:App.ExitCode -ne 0) { Check "$name без аварийного завершения" $false "код $($script:App.ExitCode)" }
 }
@@ -30,6 +29,7 @@ function Duration([string]$path) {
 # Только корень: временная сборка ролика лежит глубже.
 function Videos { @(Get-ChildItem $script:Files -Filter *.mp4 -File -ErrorAction SilentlyContinue) }
 function Pictures { @(Get-ChildItem $script:Files -Filter *.png -Recurse -ErrorAction SilentlyContinue) }
+function Newest-Picture { Pictures | Sort-Object LastWriteTime | Select-Object -Last 1 }
 function Close-Window { Keys '%{F4}' }
 
 function Scene-Element([string]$name) {

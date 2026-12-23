@@ -79,7 +79,8 @@ function Ses-Near($p, [int]$rgb, [int]$by = 14) {
 # Шкала (элемента UI Automation у неё нет): сплошная полоса от 16 точек цветов светлой темы. Значок того же цвета такой не даёт.
 # Возвращает число точек заполнения в строках шкалы.
 function Ses-Meter([string]$id) {
-    $bitmap = Ses-Grab (ById $id).Current.BoundingRectangle; $count = 0
+    # Край кнопки не считается: рамка фокуса того же цвета, что и заполнение.
+    $r = (ById $id).Current.BoundingRectangle; $r.Inflate(-4, -4); $bitmap = Ses-Grab $r; $count = 0
     for ($y = 0; $y -lt $bitmap.Height; $y++) {
         $run = 0; $best = 0; $filled = 0; $gap = 0
         for ($x = 0; $x -lt $bitmap.Width; $x++) {
@@ -111,7 +112,7 @@ function Ses-Window($process, [string]$title) {
 }
 # Во время паузы: чужое окно поверх сцены (сдвиг на клетку) и другой тон. Ни то ни другое не должно записаться.
 function Ses-Intruder {
-    $cover = Start-Cover 'Во время паузы' 430 160; (Ses-Window $cover 'Во время паузы').SetFocus(); Start-Tone 880; $cover
+    $cover = Start-Cover 'Во время паузы' 430 160; Front-Window (Ses-Window $cover 'Во время паузы'); Start-Tone 880; $cover
 }
 
 Section 'A05 · Звук: четыре сочетания и выключение микрофона' { Ses-Guard 'A05' {
@@ -141,7 +142,7 @@ Section 'A05 · Звук: четыре сочетания и выключени�
 
 Section 'A06 · Пауза 10 + 20 + 10 и стоп на паузе' { Ses-Guard 'A06' {
     Ses-Start 'a06' @{ audio = (Ses-Audio $true $false) }; Press-Id 'Source'; Press-Id 'SourceTabScreen'
-    [void](Use-Element (ById 'SourceMonitor1' 5)); Start-Sleep -Milliseconds 500; Keys '{ESC}'; $sceneWindow.SetFocus()
+    [void](Use-Element (ById 'SourceMonitor1' 5)); Start-Sleep -Milliseconds 500; Keys '{ESC}'; Front-Window $sceneWindow
     [void][Native]::SetCursorPos(1900, 1000)
     # Середина второй клетки по кнопке сцены: кнопка стоит в (40, 440) рабочей области.
     $b = (Scene-Element 'Кнопка сцены').Current.BoundingRectangle; $cx = [int]($b.X - 40 + 315); $cy = [int]($b.Y - 440 + 160)
@@ -156,7 +157,7 @@ Section 'A06 · Пауза 10 + 20 + 10 и стоп на паузе' { Ses-Guard
     } finally { if (-not $cover.HasExited) { $cover.Kill() } }
     Start-Tone 440; Ses-At $clock ($first + 20)
     Check 'A06: таймер на паузе стоял 20 с' ((Ses-Text 'PauseTimer') -eq $frozen -and $frozen -in '00:09', '00:10') "было $frozen, стало $(Ses-Text 'PauseTimer')"
-    $sceneWindow.SetFocus(); Ses-Hot '^%p'; $resumed = $clock.Elapsed.TotalSeconds
+    Front-Window $sceneWindow; Ses-Hot '^%p'; $resumed = $clock.Elapsed.TotalSeconds
     # Если бы пауза вошла в отсчёт, таймер перескочил бы за 00:30 и не показал 00:11.
     $eleven = Ses-Flip $clock '00:11'; Ses-At $clock ($eleven + 9); Ses-Hot '^%s'; $end = $clock.Elapsed.TotalSeconds; $file = Ses-NewVideo $known
     [void](ById 'Record' 30); $clip = Probe $file.FullName ($look + @('--frame', "10.0,$($out.FullName)\A06-стык-паузы.png"))
@@ -218,7 +219,7 @@ Section 'A12 · Свёрнутое и закрытое окно' { Ses-Guard 'A1
     try {
         $window = Ses-Window $other 'Окно для закрытия'; Press-Id 'Source'; Press-Id 'SourceTabWindow'
         [void](Use-Element (WaitFor { Search-Like 'SourceWindow' '*Окно для закрытия*' } 10)); Start-Sleep -Milliseconds 500; Keys '{ESC}'
-        $window.SetFocus(); $handle = [IntPtr]$window.Current.NativeWindowHandle; $clock = Ses-Record; Ses-At $clock 3
+        Front-Window $window; $handle = [IntPtr]$window.Current.NativeWindowHandle; $clock = Ses-Record; Ses-At $clock 3
         $live = $clock.Elapsed.TotalSeconds; [Native]::Minimize($handle)
         Check 'A12: свёрнутое окно ставит запись на паузу' ([bool](WaitFor { (Ses-Text 'Attention') -eq 'Окно свёрнуто' } 5) -and -not (Ses-Wait 'Pause' 0)) (Ses-Text 'Attention')
         Shot 'A12-свёрнуто'; Start-Sleep 4; [Native]::Restore($handle)

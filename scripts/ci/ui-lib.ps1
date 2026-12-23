@@ -21,6 +21,19 @@ public static class Native {
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Box box);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string name, string title);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr process);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
+    // Активировать окно. Windows разрешает это только потоку, который делит ввод с активным окном.
+    public static bool Front(IntPtr window) {
+        uint mine = GetCurrentThreadId(), front = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero);
+        bool joined = front != 0 && front != mine && AttachThreadInput(mine, front, true);
+        SetForegroundWindow(window);
+        if (joined) AttachThreadInput(mine, front, false);
+        for (int i = 0; i < 40 && GetForegroundWindow() != window; i++) System.Threading.Thread.Sleep(25);
+        return GetForegroundWindow() == window;
+    }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr w, IntPtr l, uint flags, uint wait, out IntPtr answer);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, uint flags);
@@ -86,6 +99,7 @@ function WaitFor([scriptblock]$waitProbe, [double]$waitSeconds = 8) {
 }
 # Окна программы, включая меню и подсказки в отдельных окнах.
 function Roots {
+    if (-not $script:App) { return }
     $mine = New-Object System.Windows.Automation.PropertyCondition $UIA::ProcessIdProperty, $script:App.Id
     $UIA::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)
 }
@@ -144,6 +158,11 @@ function Drag([int]$x1, [int]$y1, [int]$x2, [int]$y2) {
         [void][Native]::SetCursorPos($x1 + ($x2 - $x1) * $i / 12, $y1 + ($y2 - $y1) * $i / 12); Start-Sleep -Milliseconds 20
     }
     [Native]::Release(); Start-Sleep -Milliseconds 200
+}
+# Сделать окно активным: SetFocus из UI Automation окна WinForms не принимают.
+function Front-Window($element) {
+    if (-not $element) { throw 'Нет окна, которое надо активировать' }
+    if (-not [Native]::Front([IntPtr]$element.Current.NativeWindowHandle)) { Write-Host "Окно «$($element.Current.Name)» не стало активным" }
 }
 function Keys([string]$keys) { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Milliseconds 300 }
 # Дерево доступности: имена и идентификаторы всего, что можно нажать.
