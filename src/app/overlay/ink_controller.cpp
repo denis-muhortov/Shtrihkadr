@@ -196,6 +196,11 @@ void InkSession::hideAll() {
     present();
 }
 
+void InkSession::restore() {
+    if (!std::exchange(hidden_, false)) return;
+    present();
+}
+
 void InkSession::undo() {
     finishText();
     gesture_.release();

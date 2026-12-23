@@ -34,23 +34,11 @@ Check checkFolder(const std::filesystem::path& folder) {
 
 // «Выбрать» в общем режиме меняет общую папку, в остальных переводит в раздельный — как контроллер.
 void store(MediaKind kind, const std::filesystem::path& path) {
-    const std::string value = pathToUtf8(path);
-    app().updateSettings([kind, &value](Settings& s) {
-        s.folders.cloudNoticeShown = true;  // адрес выбран явно
-        if (s.folders.mode == FolderMode::Shared) {
-            s.folders.shared = value;
-            return;
-        }
-        s.folders.mode = FolderMode::Separate;
-        (kind == MediaKind::Video ? s.folders.videos : s.folders.shots) = value;
-    });
+    app().updateSettings([kind, &path](Settings& s) { chooseFolder(s.folders, kind, path); });
 }
 
 void restore(MediaKind kind) {
-    app().updateSettings([kind](Settings& s) {
-        if (s.folders.mode == FolderMode::Shared) s.folders.mode = FolderMode::Standard;
-        else (kind == MediaKind::Video ? s.folders.videos : s.folders.shots).clear();
-    });
+    app().updateSettings([kind](Settings& s) { resetFolder(s.folders, kind); });
 }
 
 bool isStandard(MediaKind kind) {
@@ -73,7 +61,7 @@ public:
                     [] { return static_cast<int>(app().settings().folders.mode); },
                     [](int index) {
                         app().updateSettings(
-                            [index](Settings& s) { s.folders.mode = static_cast<FolderMode>(index); });
+                            [index](Settings& s) { setFolderMode(s.folders, static_cast<FolderMode>(index)); });
                     });
         sharedHint_ = form_.note(L"Общая папка пока не выбрана: используются стандартные.");
         buildBlock(MediaKind::Video, L"Видео", L"Video");

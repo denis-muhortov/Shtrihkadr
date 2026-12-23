@@ -48,8 +48,14 @@ void appendShotModes(Items const& items) {
         {Command::ShotCurrent, L"ShotCurrent"}, {Command::ShotMonitor, L"ShotMonitor"},
         {Command::ShotWindow, L"ShotWindow"},   {Command::ShotLastRegion, L"ShotLastRegion"},
         {Command::ShotRegion, L"ShotRegion"}};
+    // Выбранный источник мог стать недоступен: пункт текущего кадра называет причину.
+    const std::wstring blocker = app().state().source ? app().currentShotBlocker() : std::wstring{};
     for (const auto& [command, id] : modes) {
         const auto item = ui::menuItem(command);
+        if (command == Command::ShotCurrent && !blocker.empty()) {
+            item.Text(item.Text() + L" — " + hstring{blocker});
+            item.IsEnabled(false);
+        }
         Automation::AutomationProperties::SetAutomationId(item, id);
         items.Append(item);
     }
@@ -93,6 +99,7 @@ void showVolume(FrameworkElement const& anchor, AudioFlow flow) {
     content.Children().Append(slider);
     content.Children().Append(ui::text(L"Меняет только файл. 100 % — без изменения.", L"SkCaption"));
 
+    ui::applyTouch(content);
     Flyout flyout;
     flyout.Content(content);
     flyout.ShouldConstrainToRootBounds(false);

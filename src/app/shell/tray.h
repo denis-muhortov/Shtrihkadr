@@ -49,5 +49,6 @@ bool taskbarIsDark();
 bool appsUseDarkTheme();
 bool highContrastOn();
 bool animationsDisabled();
+bool tabletMode();  // сенсорный экран без клавиатуры и мыши
 
 }  // namespace sk

@@ -55,10 +55,10 @@ void RecorderImpl::syncAudio(std::uint64_t serial) {
 
 void RecorderImpl::channelFailed(std::size_t index, const Error& error) {
     const bool lost = error.code == ErrorCode::AudioDeviceLost || error.code == ErrorCode::AudioDeviceMissing;
-    NoticeKind kind = NoticeKind::AudioFailed;
+    NoticeKind kind = NoticeKind::SpeakerFailed;
     if (index == kMicrophone) {
         if (error.code == ErrorCode::AudioAccessDenied) kind = NoticeKind::MicrophoneDenied;
-        else if (lost) kind = NoticeKind::MicrophoneLost;
+        else kind = lost ? NoticeKind::MicrophoneLost : NoticeKind::MicrophoneFailed;
     } else if (lost) {
         kind = NoticeKind::SpeakerLost;
     }

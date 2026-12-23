@@ -61,6 +61,7 @@ private:
     winrt::com_ptr<winrt::Shtrihkadr::implementation::CardStackWindow> page_;
     std::unique_ptr<FloatingWindow> host_;
     std::unique_ptr<ThemeLink> theme_;
+    std::unique_ptr<ui::TouchLink> touch_;
     winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer timer_{nullptr};
     std::vector<Card> cards_;
     unsigned nextId_ = 1;
@@ -76,6 +77,7 @@ Stack::Stack() {
     options.activateOnClick = false;
     host_ = std::make_unique<FloatingWindow>(*page_, options);
     theme_ = std::make_unique<ThemeLink>(page_->Root(), life_.wrap([this] { refill(); }));
+    touch_ = std::make_unique<ui::TouchLink>(page_->Root());
     timer_ = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread().CreateTimer();
     timer_.Interval(std::chrono::milliseconds(kTickMs));
     timer_.Tick(life_.wrap([this](auto&&, auto&&) { tick(); }));
@@ -317,6 +319,7 @@ void Stack::relayout() {
                           : std::max(area->work.bottom() - panel_.bottom(), panel_.y - area->work.y) - gap;
     const double limit = std::max(120.0, toLogical(space, dpi));
     page_->Scroller().MaxHeight(limit);
+    ui::applyTouch(page_->Cards());
     SizeI size = host_->measure(page_->Cards());
     if (size.w <= 0 || size.h <= 0) size = kEstimate;
     size.h = std::min(size.h, static_cast<int>(limit));

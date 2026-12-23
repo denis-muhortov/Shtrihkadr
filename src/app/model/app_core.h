@@ -19,6 +19,12 @@
 
 namespace sk {
 
+// На что пользователь уже согласился в карточках перед стартом.
+struct Consent {
+    bool lowDisk = false;
+    bool heavyVideo = false;
+};
+
 // Реализация AppController. Все поля принадлежат потоку интерфейса, кроме отмеченных.
 // Методы разнесены по файлам: app_core (запуск, события, настройки), app_exit (завершение),
 // app_commands (команды и подписи), app_start (до первого кадра), app_recording (источник и ролик),
@@ -41,6 +47,7 @@ public:
     void suspendHotkeys(bool suspended) override;
 
     void selectSource(const CaptureTarget& target) override;
+    std::wstring currentShotBlocker() override;
     SourceView describeSource(const CaptureTarget& target) const override;
     void selectInputDevice(const std::string& id) override;
     void selectOutputDevice(const std::string& id) override;
@@ -82,6 +89,7 @@ private:
     void connectSystem();
     void createServices();
     void showStartupCards();
+    void showPanelCards();         // первая подсказка и занятые сочетания: вместе с панелью
     void notify(AppChange change);
     void refreshMode();
     void refreshAppearance();
@@ -103,23 +111,29 @@ private:
     void quit();
 
     // app_start.cpp
-    void startRecording(bool lowDiskAccepted = false);
+    void startRecording(Consent consent = {});
     bool sourceReady(const Action& retry);     // показывает карточку, если источник недоступен
     RecordRequest makeRequest() const;
     void askMasksAgain();
-    void onChecked(const RecordRequest& checked, const Recorder::Readiness& ready, bool lowDiskAccepted);
+    void onChecked(const RecordRequest& checked, const Recorder::Readiness& ready, Consent consent);
+    bool offerLighterVideo(const Recorder::Readiness& ready, Consent consent);
     void startInterrupted();
-    void launch();
+    void launch(Consent consent);
     void startFailed(const Error& error);
 
     // app_recording.cpp
     void refreshSource();
+    void restoreSource();      // развернуть свёрнутое окно источника
     void onNotice(Notice notice);
     void onFinished(RecordResult result);
     void onAborted(Error error);
     void rememberVideo(const RecordResult& result);
-    void showSaved(const RecordResult& result);
-    void showUnassembled(const RecordResult& result);
+    static bool complete(const RecordResult& result);  // ролик собран целиком, фрагментов не осталось
+    // leaving: программа собиралась закрыться. Неполный результат выход отменяет.
+    void showResult(const RecordResult& result, bool leaving);
+    CardContent savedCard(const RecordResult& result);
+    CardContent unassembledCard(const RecordResult& result);
+    CardAction openFragments(const std::filesystem::path& fragments);
     void resumeRecording();
 
     // app_audio.cpp
@@ -201,6 +215,7 @@ private:
     int serviceDepth_ = 0;
     bool drawingHeld_ = false;            // рисование вернуть после выделения или редактора
     bool restart_ = false;                // «Начать заново»: новый отсчёт после отмены
+    Consent launched_;                    // с чем согласились перед идущим отсчётом
     bool quitting_ = false;
     bool stopped_ = false;
     bool lowDiskShown_ = false;
@@ -217,6 +232,7 @@ private:
     bool drawingBeforeShot_ = false;      // рисование вернуть, когда закроется последний из них
     int startEpoch_ = 0;                  // растёт при блокировке и сне: проверка до них старт не разрешает
     bool locked_ = false, asleep_ = false;
+    bool panelCardsDue_ = true;           // показать при первом появлении панели
     int recovering_ = 0;
     bool exitWhenDone_ = false;
     std::mutex finishedMutex_;

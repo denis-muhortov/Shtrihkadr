@@ -1,128 +1,6 @@
 ﻿# Сценарии A05, A06, A12–A15, завершение Windows и стабильность. Подключается из ui-acceptance.ps1.
 # Один тон в виртуальном кабеле слышат и «динамик», и «микрофон»: два разных сигнала здесь не различаются.
-
-# ---- Запуск и закрытие: каждая Section начинает и заканчивает без работающей программы ----
-function Ses-Audio([bool]$speaker, [bool]$mic) { @{ speaker = $speaker; microphone = $mic; rememberMicrophone = $true; windowAudioNoticeShown = $true } }
-function Ses-Start([string]$name, [hashtable]$more = @{}, [switch]$Keep) {
-    Get-Process Shtrihkadr -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 300
-    Start-App 'light' $true '' $more "-ses-$name" -Keep:$Keep
-    if (-not (ById 'Record' 20)) { Check "Панель готова ($name)" $false; throw 'Программа не показала панель' }
-}
-function Ses-Guard([string]$sesTag, [scriptblock]$sesBody) {
-    try { & $sesBody }
-    catch { Shot "$sesTag-сбой"; Tree "$sesTag-сбой"; throw }
-    finally {
-        Stop-Tone
-        # Во время записи --quit не действует и Stop-App завершает процесс: это уборка, а не падение программы.
-        try { if ($script:App -and -not $script:App.HasExited) { Stop-App; $script:App = $null } } catch { Write-Host "Закрытие: $($_.Exception.Message)" }
-        Get-Process Shtrihkadr -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-        Copy-Item "$($script:Data)\logs" "$out\журнал-$sesTag" -Recurse -Force -ErrorAction SilentlyContinue
-    }
-}
-
-# ---- Ожидания без длинных пауз ----
-function Ses-Wait([string]$id, [double]$sesSeconds = 10) {
-    $condition = New-Object System.Windows.Automation.PropertyCondition $UIA::AutomationIdProperty, $id; $timer = [Diagnostics.Stopwatch]::StartNew()
-    do { $found = Search $condition; if ($found) { return $found }; Start-Sleep -Milliseconds 15 } while ($timer.Elapsed.TotalSeconds -lt $sesSeconds)
-}
-function Ses-Text([string]$id) { $e = Ses-Wait $id 0; if ($e) { $e.Current.Name } else { '' } }
-function Ses-At($clock, [double]$second) { while ($clock.Elapsed.TotalSeconds -lt $second) { Start-Sleep -Milliseconds 5 } }
-function Ses-Hot([string]$keys) { [System.Windows.Forms.SendKeys]::SendWait($keys) }
-# Момент по часам сценария, когда таймер панели перешёл на $value. Тик панели 100 мс: в среднем минус 0,05 с.
-function Ses-Flip($clock, [string]$value) {
-    $label = Ses-Wait 'Timer' 10; if (-not $label) { throw 'Нет таймера панели' }; $limit = $clock.Elapsed.TotalSeconds + 8
-    while ($clock.Elapsed.TotalSeconds -lt $limit) {
-        if ($label.Current.Name -eq $value) { return $clock.Elapsed.TotalSeconds - 0.05 }; Start-Sleep -Milliseconds 10
-    }
-    throw "Таймер не показал $value, сейчас «$($label.Current.Name)»"
-}
-# Когда на часах сценария началась запись. Годится любой переход таймера: первый можно и не застать.
-function Ses-Zero($clock) {
-    $label = Ses-Wait 'Timer' 10; if (-not $label) { throw 'Нет таймера панели' }; $first = $label.Current.Name; $limit = $clock.Elapsed.TotalSeconds + 5
-    while ($clock.Elapsed.TotalSeconds -lt $limit) {
-        $value = $label.Current.Name; $moment = $clock.Elapsed.TotalSeconds - 0.05
-        if ($value -ne $first -and $value -match '^(\d+):(\d+)$') { return $moment - 60 * [int]$Matches[1] - [int]$Matches[2] }; Start-Sleep -Milliseconds 10
-    }
-    throw "Таймер стоит на «$first»"
-}
-
-# ---- Ролики. Только корень папки: фрагменты и временная сборка результатом не считаются ----
-function Ses-Videos([string]$folder = $script:Files) { @(Get-ChildItem $folder -Filter *.mp4 -File -ErrorAction SilentlyContinue | Where-Object Name -notlike 'assembly-*') }
-function Ses-NewVideo([string[]]$known, [string]$folder = $script:Files, [double]$seconds = 30) {
-    $file = WaitFor { Ses-Videos $folder | Where-Object { $_.FullName -notin $known -and $_.Length -gt 0 } | Select-Object -First 1 } $seconds
-    if (-not $file) { Check 'Появился готовый ролик' $false $folder; throw 'Нет нового ролика' }; $file
-}
-function Ses-Record {
-    # Без задержки Press-Id: часы сценария должны стартовать вместе с записью, иначе отметки в ролике уезжают.
-    if (-not (Use-Element (ById 'Record'))) { Check 'Кнопка Record нажимается' $false }
-    if (-not (Ses-Wait 'Stop' 10)) { Check 'Запись началась' $false (Ses-Text 'CardTitle-error'); throw 'Запись не началась' }
-    [Diagnostics.Stopwatch]::StartNew()
-}
-function Ses-Stop([string]$folder = $script:Files) {
-    $known = @(Ses-Videos $folder | ForEach-Object FullName); Press-Id 'Stop'; Ses-NewVideo $known $folder; [void](ById 'Record' 30)
-}
-
-# ---- Звук: амплитуды тона по окнам 0,1 с. $to <= 0 отсчитывается от конца ----
-function Ses-Levels($clip, [string]$hz, [double]$from = 0.3, [double]$to = -0.3) {
-    $all = @($clip.tones.$hz); if ($to -le 0) { $to = $all.Count * 0.1 + $to }
-    for ($i = [int][Math]::Ceiling($from * 10); $i -lt [Math]::Min($all.Count, [int][Math]::Floor($to * 10)); $i++) { [double]$all[$i] }
-}
-function Ses-Range($values) {
-    if (-not @($values).Count) { return 'нет окон' }; $m = $values | Measure-Object -Minimum -Maximum
-    '{0:n3}…{1:n3}, окон {2}' -f $m.Minimum, $m.Maximum, $m.Count
-}
-function Ses-Heard($values) { $v = @($values); $v.Count -ge 10 -and @($v | Where-Object { $_ -gt 0.02 }).Count -ge $v.Count * 0.9 }
-function Ses-Quiet($values, [double]$limit = 0.005) { $v = @($values); $v.Count -ge 10 -and ($v | Measure-Object -Maximum).Maximum -lt $limit }
-
-# ---- Панель и пиксели ----
-function Ses-Channel([string]$id, [bool]$on) {
-    $button = ById $id; if (($button.Current.Name -like '*Выключить*') -ne $on) { [void](Use-Element $button); Start-Sleep -Milliseconds 400 }
-}
-function Ses-Grab($rect) {
-    $bitmap = New-Object System.Drawing.Bitmap ([int]$rect.Width), ([int]$rect.Height); $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-    $graphics.CopyFromScreen([int]$rect.X, [int]$rect.Y, 0, 0, $bitmap.Size); $graphics.Dispose(); $bitmap
-}
-function Ses-Near($p, [int]$rgb, [int]$by = 14) {
-    [Math]::Abs($p.R - (($rgb -shr 16) -band 255)) -le $by -and [Math]::Abs($p.G - (($rgb -shr 8) -band 255)) -le $by -and [Math]::Abs($p.B - ($rgb -band 255)) -le $by
-}
-# Шкала (элемента UI Automation у неё нет): сплошная полоса от 16 точек цветов светлой темы. Значок того же цвета такой не даёт.
-# Возвращает число точек заполнения в строках шкалы.
-function Ses-Meter([string]$id) {
-    # Край кнопки не считается: рамка фокуса того же цвета, что и заполнение.
-    $r = (ById $id).Current.BoundingRectangle; $r.Inflate(-4, -4); $bitmap = Ses-Grab $r; $count = 0
-    for ($y = 0; $y -lt $bitmap.Height; $y++) {
-        $run = 0; $best = 0; $filled = 0; $gap = 0
-        for ($x = 0; $x -lt $bitmap.Width; $x++) {
-            $p = $bitmap.GetPixel($x, $y); $fill = (Ses-Near $p 0x157362) -or (Ses-Near $p 0xBF383C)
-            # Одна сглаженная точка на краю заполнения полосу не разрывает.
-            if ($fill -or (Ses-Near $p 0xD7E3DF 6)) { $run++; $gap = 0; if ($fill) { $filled++ }; $best = [Math]::Max($best, $run) }
-            elseif (++$gap -gt 1) { $run = 0 }
-        }
-        if ($best -ge 16) { $count += $filled }
-    }
-    $bitmap.Dispose(); $count
-}
-# Различающиеся точки в средней полосе двух снимков одного участка: там лежит штрих.
-function Ses-Diff($a, $b) {
-    $count = 0
-    for ($y = [int]($a.Height * 0.4); $y -lt $a.Height * 0.6; $y++) {
-        for ($x = 0; $x -lt $a.Width; $x += 6) { if ($a.GetPixel($x, $y).ToArgb() -ne $b.GetPixel($x, $y).ToArgb()) { $count++ } }
-    }
-    $count
-}
-function Ses-Mouse($element) {
-    if (-not $element) { throw 'Нет элемента для щелчка' }; $r = $element.Current.BoundingRectangle
-    [void][Native]::SetCursorPos($r.X + $r.Width / 2, $r.Y + $r.Height / 2); Start-Sleep -Milliseconds 100
-    [Native]::Press(); Start-Sleep -Milliseconds 50; [Native]::Release(); Start-Sleep -Milliseconds 300
-}
-function Ses-Window($process, [string]$title) {
-    $owner = New-Object System.Windows.Automation.PropertyCondition $UIA::ProcessIdProperty, $process.Id
-    WaitFor { $UIA::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $owner) | Where-Object { $_.Current.Name -like "$title*" } | Select-Object -First 1 } 10
-}
-# Во время паузы: чужое окно поверх сцены (сдвиг на клетку) и другой тон. Ни то ни другое не должно записаться.
-function Ses-Intruder {
-    $cover = Start-Cover 'Во время паузы' 430 160; Front-Window (Ses-Window $cover 'Во время паузы'); Start-Tone 880; $cover
-}
+. "$PSScriptRoot\session-lib.ps1"
 
 Section 'A05 · Звук: четыре сочетания и выключение микрофона' { Ses-Guard 'A05' {
     # Громкость микрофона 0,35: складываясь в любой фазе, два пути одного тона не гасят друг друга.
@@ -192,17 +70,12 @@ Section 'A12 · Пропажа микрофона' { Ses-Guard 'A12-микроф
     Ses-Start 'a12m' @{ audio = (Ses-Audio $false $true) }; Pick-Scene; Start-Tone 440; $disabled = @()
     try {
         $clock = Ses-Record; Ses-At $clock 3
-        # Сначала только записывающая сторона кабеля; не вышло или программа не заметила — весь кабель.
-        $devices = @(Get-PnpDevice -Class AudioEndpoint -PresentOnly | Where-Object { $_.FriendlyName -like 'CABLE Output*' -and $_.Status -eq 'OK' }) +
-                   @(Get-PnpDevice -Class MEDIA -PresentOnly | Where-Object { $_.FriendlyName -like '*VB-Audio*' -and $_.Status -eq 'OK' })
-        $title = ''; $how = @(); $begin = $clock.Elapsed.TotalSeconds
-        foreach ($d in $devices) {
-            try { Disable-PnpDevice -InstanceId $d.InstanceId -Confirm:$false; $disabled += $d.InstanceId; $how += $d.FriendlyName }
-            catch { Write-Host "Не отключилось $($d.FriendlyName): $($_.Exception.Message)"; continue }
-            $title = Card-Title 'microphone' 8
-            if ($title) { break }
-        }
-        $lost = $clock.Elapsed.TotalSeconds; Check 'A12: микрофон отключён средствами Windows' ($disabled.Count -gt 0) ($how -join ', ')
+        # То же, что «Отключить» в параметрах звука. Через диспетчер устройств открытый поток не прерывается.
+        $device = Get-PnpDevice -Class AudioEndpoint -PresentOnly | Where-Object { $_.FriendlyName -like 'CABLE Output*' -and $_.Status -eq 'OK' } | Select-Object -First 1
+        $id = ($device.InstanceId -replace '^SWD\\MMDEVAPI\\', '').ToLowerInvariant(); $begin = $clock.Elapsed.TotalSeconds
+        $code = [AudioEndpointSwitch]::Show($id, $false); if ($code -eq 0) { $disabled += $id }
+        $title = Card-Title 'microphone' 8
+        $lost = $clock.Elapsed.TotalSeconds; Check 'A12: микрофон отключён средствами Windows' ($code -eq 0) ('{0}, код {1:X8}' -f $device.FriendlyName, $code)
         Check 'A12: карточка о пропаже микрофона' ($title -like '*Микрофон отключён') $title
         Check 'A12: в карточке есть замена и «без голоса»' ([bool](ByName 'Выбрать микрофон' 2) -and [bool](ByName 'Оставить без голоса' 2))
         Check 'A12: запись продолжается' ([bool](Ses-Wait 'Pause' 2)) "таймер $(Ses-Text 'Timer')"
@@ -210,8 +83,7 @@ Section 'A12 · Пропажа микрофона' { Ses-Guard 'A12-микроф
         Shot 'A12-микрофон-пропал'
     } finally {
         foreach ($id in $disabled) {
-            Enable-PnpDevice -InstanceId $id -Confirm:$false -ErrorAction Continue
-            Check 'A12: устройство звука включено обратно' ([bool](WaitFor { (Get-PnpDevice -InstanceId $id).Status -eq 'OK' } 20)) $id
+            Check 'A12: устройство звука включено обратно' ([AudioEndpointSwitch]::Show($id, $true) -eq 0) $id
         }
     }
     Start-Sleep 2; Start-Tone 440; Start-Sleep 2
@@ -313,20 +185,15 @@ Section 'A13 · Редактор снимка при блокировке' { Ses
 } }
 
 Section 'A14 · Нехватка места и другая папка' { Ses-Guard 'A14' {
-    $letter = 'T', 'U', 'V', 'W', 'X' | Where-Object { -not (Test-Path "${_}:\") } | Select-Object -First 1; $vhd = Join-Path $env:TEMP 'sk-a14.vhd'
-    $commands = Join-Path $env:TEMP 'sk-a14-diskpart.txt'
     try {
-        Remove-Item $vhd -Force -ErrorAction SilentlyContinue
-        [IO.File]::WriteAllLines($commands, [string[]]@("create vdisk file=`"$vhd`" maximum=600 type=expandable", "select vdisk file=`"$vhd`"", 'attach vdisk',
-                'create partition primary', 'format fs=ntfs quick label=SKA14', "assign letter=$letter"), [Text.Encoding]::ASCII)
-        $text = & diskpart.exe /s $commands; if (-not (WaitFor { Test-Path "${letter}:\" } 20)) { throw "Том не создан: $($text -join ' ')" }
+        $letter = Ses-Disk
         $root = "${letter}:\sk"; New-Item -ItemType Directory -Force $root | Out-Null
         Ses-Start 'a14' @{ folders = @{ mode = 'shared'; shared = $root; cloudNoticeShown = $true } }; Pick-Scene
         $clock = Ses-Record; Ses-At $clock 2; $old = Ses-Stop $root; $oldHash = (Get-FileHash $old.FullName).Hash
-        [void](Use-Element (ById 'CardClose-saved' 5)); $clock = Ses-Record; Ses-At $clock 12; $drive = New-Object IO.DriveInfo $letter
-        & fsutil.exe file createnew "${letter}:\fill1.bin" ($drive.AvailableFreeSpace - 340MB) | Out-Null; $low = Card-Title 'disk' 8
+        [void](Use-Element (ById 'CardClose-saved' 5)); $clock = Ses-Record; Ses-At $clock 12
+        Ses-Fill $letter 340MB; $low = Card-Title 'disk' 8
         Check 'A14: предупреждение о малом месте' ($low -like '*На диске мало места') "$low $(Ses-Text 'CardText-disk')"; Shot 'A14-мало-места'
-        & fsutil.exe file createnew "${letter}:\fill2.bin" ($drive.AvailableFreeSpace - 1MB) | Out-Null; $title = Card-Title 'error' 30
+        Ses-Fill $letter 1MB; $title = Card-Title 'error' 30
         Check 'A14: кончилось место — честное сообщение' ($title -like '*Не удалось собрать ролик' -and (Ses-Text 'CardText-error') -like '*Фрагменты сохранены*места*') "$title / $(Ses-Text 'CardText-error')"
         Shot 'A14-не-собрано'
         Check 'A14: сообщения об успехе и нового файла нет' (-not (Ses-Wait 'CardTitle-saved' 1) -and (Ses-Videos $root).Count -eq 1) "файлов $((Ses-Videos $root).Count)"
@@ -353,11 +220,7 @@ Section 'A14 · Нехватка места и другая папка' { Ses-Gu
         Check 'A14: прежний ролик не тронут' ((Get-FileHash $old.FullName).Hash -eq $oldHash); Shot 'A14-другая-папка'
     }
     catch { Shot 'A14-до-уборки'; Tree 'A14-до-уборки'; throw }
-    finally {
-        if ($script:App -and -not $script:App.HasExited) { $script:App.Kill(); [void]$script:App.WaitForExit(5000); $script:App = $null }
-        [IO.File]::WriteAllLines($commands, [string[]]@("select vdisk file=`"$vhd`"", 'detach vdisk'), [Text.Encoding]::ASCII)
-        & diskpart.exe /s $commands | Out-Null; Remove-Item $vhd, $commands -Force -ErrorAction SilentlyContinue
-    }
+    finally { Ses-DiskOff }
 } }
 
 Section 'A15 · Сбой процесса и восстановление' { Ses-Guard 'A15' {

@@ -39,6 +39,21 @@ mux::Controls::StackPanel iconLabel(Icon icon, std::wstring_view title, double i
 mux::Controls::TextBlock text(std::wstring_view value, std::wstring_view style = L"SkText");
 
 mux::Style style(std::wstring_view key);
+// Зона нажатия из раздела 13: 36 × 36 задана стилями, в сенсорном режиме — 44 × 44. Подгоняет всё, что разметка
+// и код окна положили под root; вне сенсорного режима вид не меняется. Вызывать перед измерением по содержимому.
+void applyTouch(mux::FrameworkElement const& root);
+// То же само: при открытии окна, смене режима и появлении новых строк. Держать полем окна.
+class TouchLink {
+public:
+    explicit TouchLink(mux::FrameworkElement const& root);
+    ~TouchLink();
+    TouchLink(const TouchLink&) = delete;
+    TouchLink& operator=(const TouchLink&) = delete;
+
+private:
+    int token_ = 0;
+};
+
 // Кисть темы конкретного элемента: Application.Resources отдаёт кисть темы приложения, а не окна.
 mux::Media::Brush brush(mux::FrameworkElement const& element, std::wstring_view key);
 

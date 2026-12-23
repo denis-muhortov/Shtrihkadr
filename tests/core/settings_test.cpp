@@ -9,7 +9,7 @@ using namespace sk;
 static Settings changed() {
     Settings s;
     s.general = {false, false, false, ThemeChoice::Dark, true};
-    s.folders = {FolderMode::Separate, "D:\\Общее", "D:\\Видео", "E:\\Снимки", true};
+    s.folders = {FolderMode::Separate, "D:\\Общее", "D:\\Видео", "E:\\Снимки", true, false};
     s.video = {SizeProfile::Source, 60, Quality::High, 5, false};
     s.audio = {true, true, true, "out-{1}", "in-{2}", 0.3f, 1.7f, true};
     s.shots = {CameraAction::LastRegion, true, true, true};
@@ -161,4 +161,12 @@ TEST(settings_fallback_hotkey_does_not_duplicate_another_command) {
     const Settings s = settingsFromJson(json);
     CHECK(s.hotkeys[0] == defaultHotkeys()[1]);
     CHECK(s.hotkeys[1].empty());
+}
+
+TEST(settings_old_cloud_answer_covers_both_kinds) {
+    const auto old = Json::parse(R"({"folders":{"cloudNoticeShown":true}})");
+    REQUIRE(old.has_value());
+    CHECK(settingsFromJson(*old).folders.videosConfirmed);
+    CHECK(settingsFromJson(*old).folders.shotsConfirmed);
+    CHECK(!settingsFromJson(Json::object()).folders.shotsConfirmed);
 }

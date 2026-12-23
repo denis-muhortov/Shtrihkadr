@@ -94,6 +94,49 @@ std::filesystem::path resolveFolder(MediaKind kind, const FolderSettings& settin
     return standardFolder(kind, known);
 }
 
+void confirmFolder(FolderSettings& settings, MediaKind kind) {
+    const bool both = settings.mode == FolderMode::Shared;
+    if (both || kind == MediaKind::Video) settings.videosConfirmed = true;
+    if (both || kind == MediaKind::Shot) settings.shotsConfirmed = true;
+}
+
+bool folderConfirmed(const FolderSettings& settings, MediaKind kind) {
+    return kind == MediaKind::Video ? settings.videosConfirmed : settings.shotsConfirmed;
+}
+
+void chooseFolder(FolderSettings& settings, MediaKind kind, const std::filesystem::path& path) {
+    if (settings.mode == FolderMode::Standard) {
+        // Прежние раздельные пути не должны ожить: второй вид остаётся там, где был.
+        (kind == MediaKind::Video ? settings.shots : settings.videos).clear();
+        settings.mode = FolderMode::Separate;
+    }
+    if (settings.mode == FolderMode::Shared) settings.shared = pathToUtf8(path);
+    else (kind == MediaKind::Video ? settings.videos : settings.shots) = pathToUtf8(path);
+    confirmFolder(settings, kind);
+}
+
+// Стандартная папка тоже бывает перенаправлена, поэтому вопрос о ней задаётся заново.
+void resetFolder(FolderSettings& settings, MediaKind kind) {
+    const bool both = settings.mode == FolderMode::Shared;
+    if (both) settings.mode = FolderMode::Standard;
+    else (kind == MediaKind::Video ? settings.videos : settings.shots).clear();
+    if (both || kind == MediaKind::Video) settings.videosConfirmed = false;
+    if (both || kind == MediaKind::Shot) settings.shotsConfirmed = false;
+}
+
+// Вид, вернувшийся из своей папки в стандартную, о ней ещё не спрашивали. Своя папка выбрана осознанно.
+void setFolderMode(FolderSettings& settings, FolderMode mode) {
+    const auto own = [&settings](MediaKind kind) -> std::string {
+        if (settings.mode == FolderMode::Shared) return settings.shared;
+        if (settings.mode == FolderMode::Separate) return kind == MediaKind::Video ? settings.videos : settings.shots;
+        return {};
+    };
+    const std::string videos = own(MediaKind::Video), shots = own(MediaKind::Shot);
+    settings.mode = mode;
+    if (!videos.empty() && own(MediaKind::Video).empty()) settings.videosConfirmed = false;
+    if (!shots.empty() && own(MediaKind::Shot).empty()) settings.shotsConfirmed = false;
+}
+
 // Подключённый сетевой диск с буквой по строке не распознать: это проверяет вызывающий через Win32.
 FolderPlace classifyFolder(const std::filesystem::path& path, const std::vector<std::filesystem::path>& syncRoots) {
     const Parsed target = parse(path);

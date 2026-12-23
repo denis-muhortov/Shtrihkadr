@@ -89,6 +89,8 @@ public:
 
     // Есть ли причина, по которой «Продолжить» сейчас недоступно.
     RejectReason resumeBlocker() const;
+    // Окно свёрнуто, даже если пауза началась по другой причине: его можно развернуть с панели.
+    bool sourceMinimized() const { return has(PauseReason::SourceMinimized); }
 
 private:
     Transition move(SessionState to, SessionAction action);

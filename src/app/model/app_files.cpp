@@ -24,23 +24,11 @@ std::filesystem::path AppCore::folder(MediaKind kind) const {
 }
 
 void AppCore::setFolder(MediaKind kind, const std::filesystem::path& path) {
-    const std::string text = pathToUtf8(path);
-    updateSettings([&](Settings& s) {
-        s.folders.cloudNoticeShown = true;  // адрес выбран явно
-        if (s.folders.mode == FolderMode::Shared) {
-            s.folders.shared = text;
-            return;
-        }
-        s.folders.mode = FolderMode::Separate;
-        (kind == MediaKind::Video ? s.folders.videos : s.folders.shots) = text;
-    });
+    updateSettings([&](Settings& s) { sk::chooseFolder(s.folders, kind, path); });
 }
 
 void AppCore::useStandardFolder(MediaKind kind) {
-    updateSettings([kind](Settings& s) {
-        if (s.folders.mode == FolderMode::Shared) s.folders.mode = FolderMode::Standard;
-        else (kind == MediaKind::Video ? s.folders.videos : s.folders.shots).clear();
-    });
+    updateSettings([kind](Settings& s) { resetFolder(s.folders, kind); });
 }
 
 void AppCore::chooseFolder(MediaKind kind, const Action& then) {
@@ -61,7 +49,7 @@ CardAction AppCore::folderAction(const wchar_t* title, MediaKind kind, std::stri
 }
 
 std::optional<bool> AppCore::cloudFolder(MediaKind kind) const {
-    if (settings_.folders.cloudNoticeShown) return std::nullopt;
+    if (folderConfirmed(settings_.folders, kind)) return std::nullopt;
     const auto path = folder(kind);
     const FolderPlace place = classifyFolder(path, syncRoots());
     const bool network = place == FolderPlace::Network || onNetworkDrive(path);
@@ -77,17 +65,20 @@ bool AppCore::cloudNotice(const FolderAsk& ask) {
     card.title = *network ? L"Папка находится в сети" : L"Папку синхронизирует другая программа";
     card.text = folder(ask.kind).wstring() + L"\n\nШтрихкадр ничего не отправляет, но файлы может загрузить " +
                 (*network ? L"сетевое хранилище." : L"программа синхронизации.");
-    card.actions.push_back({L"Оставить", Icon::Check, [this, proceed = ask.proceed] {
-                                updateSettings([](Settings& s) { s.folders.cloudNoticeShown = true; });
+    // Меняется место только тех файлов, о которых вопрос. Если папка общая, об этом сказано прямо.
+    const auto local = knownFolders().profile / kAppFolder;
+    card.text += L"\n\nНа этом компьютере " +
+                 std::wstring(settings_.folders.mode == FolderMode::Shared ? L"видео и снимки"
+                              : ask.kind == MediaKind::Video               ? L"видео"
+                                                                           : L"снимки") +
+                 L" будут здесь: " + local.wstring();
+    card.actions.push_back({L"Оставить", Icon::Check, [this, kind = ask.kind, proceed = ask.proceed] {
+                                updateSettings([kind](Settings& s) { confirmFolder(s.folders, kind); });
                                 proceed();
                             }, true});
-    card.actions.push_back({L"Хранить на этом компьютере", Icon::Folder, [this, proceed = ask.proceed] {
-                                const auto local = knownFolders().profile / kAppFolder;
-                                updateSettings([&local](Settings& s) {
-                                    s.folders.mode = FolderMode::Shared;
-                                    s.folders.shared = pathToUtf8(local);
-                                    s.folders.cloudNoticeShown = true;
-                                });
+    card.actions.push_back({L"Хранить на этом компьютере", Icon::Folder,
+                            [this, local, kind = ask.kind, proceed = ask.proceed] {
+                                setFolder(kind, local);
                                 proceed();
                             }});
     showFolderCard(std::move(card), ask);
@@ -280,12 +271,10 @@ void AppCore::recover(std::vector<UnfinishedSession> sessions, std::filesystem::
             post([this, result] {
                 // Восстановление могло закончиться уже во время новой записи: её состояние не трогаем.
                 notify(AppChange::History);  // перечень незавершённых изменился, даже если история выключена
-                if (result->error) {
-                    showUnassembled(*result);
-                    return;
-                }
-                rememberVideo(*result);
-                showSaved(*result);
+                if (!result->error) rememberVideo(*result);
+                const bool leaving = exitWhenDone_;
+                if (!complete(*result)) exitWhenDone_ = false;  // выходить молча нельзя
+                showResult(*result, leaving);
             });
         }
         post([this] {

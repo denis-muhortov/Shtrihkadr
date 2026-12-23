@@ -44,6 +44,7 @@ private:
     winrt::com_ptr<winrt::Shtrihkadr::implementation::HistoryWindow> page_;
     std::unique_ptr<StandardWindow> window_;
     std::unique_ptr<ThemeLink> theme_;
+    std::unique_ptr<ui::TouchLink> touch_;
     std::shared_ptr<recent::Thumbnails> thumbnails_ = std::make_shared<recent::Thumbnails>();
     Rows rows_;
     HistoryFilter filter_ = HistoryFilter::All;
@@ -60,6 +61,7 @@ HistoryWindowView::HistoryWindowView() {
     options.minimum = {600, 420};
     window_ = std::make_unique<StandardWindow>(*page_, L"Штрихкадр · Последние файлы", options);
     theme_ = std::make_unique<ThemeLink>(page_->Root());
+    touch_ = std::make_unique<ui::TouchLink>(page_->Root());
     page_->init(life_.wrap([this](HistoryFilter filter) {
         filter_ = filter;
         rebuild();

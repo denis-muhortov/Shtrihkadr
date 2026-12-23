@@ -103,6 +103,23 @@ void AppCore::refreshSource() {
     if (state_.source) state_.source = describeSource(state_.source->target);
 }
 
+std::wstring AppCore::currentShotBlocker() {
+    refreshSource();
+    if (!state_.source) return L"источник не выбран";
+    if (state_.source->status == TargetStatus::Ready) return {};
+    const bool window = state_.source->target.kind == TargetKind::Window;
+    if (state_.source->status == TargetStatus::Minimized) return L"окно свёрнуто";
+    return window ? L"окно закрыто" : L"экран отключён";
+}
+
+void AppCore::restoreSource() {
+    if (!state_.source || state_.source->target.kind != TargetKind::Window) return;
+    const HWND window = state_.source->target.window;
+    // Зависшее окно не должно остановить панель, поэтому команда только ставится ему в очередь.
+    ShowWindowAsync(window, SW_RESTORE);
+    SetForegroundWindow(window);
+}
+
 void AppCore::resumeRecording() {
     if (!recorder_) return;
     const Transition t = recorder_->resume();
@@ -117,17 +134,28 @@ void AppCore::onNotice(Notice notice) {
     CardContent card;
     card.kind = CardKind::Attention;
     switch (notice.kind) {
-    case NoticeKind::MicrophoneLost:
-    case NoticeKind::MicrophoneDenied:
+    case NoticeKind::MicrophoneDenied:  // другой микрофон не поможет: запрет действует на все
         card.tag = "microphone";
-        card.title = notice.kind == NoticeKind::MicrophoneLost ? L"Микрофон отключён" : L"Микрофон закрыт для программ";
+        card.title = L"Микрофон закрыт для программ";
+        card.text = L"Видео продолжает записываться. Разрешите классическим приложениям доступ к микрофону "
+                    L"в параметрах Windows, затем включите его на панели.";
+        card.actions.push_back({L"Разрешить в Windows", Icon::ExternalLink, [this] {
+                                    setMicrophone(false);  // иначе первое нажатие на панели выключило бы его
+                                    openSettingsUri(L"ms-settings:privacy-microphone");
+                                }, true, true});
+        card.actions.push_back({L"Продолжить без микрофона", Icon::MicrophoneOff, [this] { setMicrophone(false); }});
+        break;
+    case NoticeKind::MicrophoneLost:
+    case NoticeKind::MicrophoneFailed:
+        card.tag = "microphone";
+        card.title = notice.kind == NoticeKind::MicrophoneLost ? L"Микрофон отключён" : L"Микрофон не отвечает";
         card.text = L"Видео продолжает записываться.";
         card.actions.push_back({L"Выбрать микрофон", Icon::Microphone,
                                 [this] { execute(Command::OpenAudioSettings); }, true});
         card.actions.push_back({L"Оставить без голоса", Icon::MicrophoneOff, [this] { setMicrophone(false); }});
         break;
     case NoticeKind::SpeakerLost:
-    case NoticeKind::AudioFailed:
+    case NoticeKind::SpeakerFailed:
         card.tag = "speaker";
         card.title = L"Звук компьютера пропал";
         card.text = L"Видео продолжает записываться.";
@@ -154,7 +182,7 @@ void AppCore::onNotice(Notice notice) {
         card.autoHideMs = kNoticeMs * 2;
         break;
     case NoticeKind::SoftwareEncoder:
-        return;  // виден в настройках, посреди записи отвлекать незачем
+        return;  // скорость проверена до старта, посреди записи отвлекать незачем
     }
     windows_->showCard(std::move(card));
 }
@@ -167,7 +195,7 @@ void AppCore::onAborted(Error error) {
         return;
     }
     if (std::exchange(restart_, false) && error.code == ErrorCode::Cancelled) {
-        startRecording();
+        startRecording(launched_);
         return;
     }
     if (error && error.code != ErrorCode::Cancelled) startFailed(error);
@@ -184,9 +212,23 @@ void AppCore::onFinished(RecordResult result) {
     refreshSource();
     if (!result.error) rememberVideo(result);
     notify(AppChange::Mode | AppChange::Audio | AppChange::Source | AppChange::Masks);
-    if (quitting_) leave();
-    else if (result.error) showUnassembled(result);
-    else showSaved(result);
+    if (quitting_ && complete(result)) leave();
+    else showResult(result, std::exchange(quitting_, false));
+}
+
+bool AppCore::complete(const RecordResult& result) {
+    return !result.error && !(result.partial && !result.fragments.empty());
+}
+
+void AppCore::showResult(const RecordResult& result, bool leaving) {
+    CardContent card = result.error ? unassembledCard(result) : savedCard(result);
+    if (leaving && !complete(result)) {
+        windows_->closeCard("exit");
+        execute(Command::ShowPanel);
+        if (card.actions.size() > 3) card.actions.erase(card.actions.begin() + 1);  // в карточке до четырёх действий
+        card.actions.push_back({L"Всё равно выйти", Icon::Exit, [this] { execute(Command::Exit); }});
+    }
+    windows_->showCard(std::move(card));
 }
 
 void AppCore::rememberVideo(const RecordResult& result) {
@@ -201,12 +243,34 @@ void AppCore::rememberVideo(const RecordResult& result) {
     remember(std::move(item));
 }
 
-void AppCore::showUnassembled(const RecordResult& result) {
+CardAction AppCore::openFragments(const std::filesystem::path& fragments) {
+    return {L"Открыть папку", Icon::FolderOpen, [this, fragments] {
+                fileWork_->post([this, fragments] {
+                    if (const Error error = openFolder(fragments)) post([this, error] { failFile(error); });
+                });
+            }, false, true};
+}
+
+CardContent AppCore::unassembledCard(const RecordResult& result) {
     CardContent card;
     card.kind = CardKind::Error;
     card.tag = "error";
+    // О нехватке места скажет сама ошибка.
+    std::wstring why = result.reason == StopReason::DiskLow ? std::wstring{} : stopReasonText(result.reason);
+    if (const auto end = why.find(L". "); end != std::wstring::npos) why.resize(end);  // дальше о том, что сохранено
+    if (!why.empty()) why += L". ";
+    why += errorText(result.error) + L".";
+    if (result.savedFragments == 0) {
+        // Собирать не из чего: «Повторить» закончилось бы тем же.
+        card.title = L"Не удалось сохранить запись";
+        card.text = why + L"\n\nГотовых фрагментов не осталось.";
+        card.actions.push_back(folderAction(L"Выбрать другую папку", MediaKind::Video, card.tag, [] {}));
+        card.actions.push_back({L"Закрыть", Icon::Close, {}});
+        return card;
+    }
     card.title = L"Не удалось собрать ролик";
-    card.text = L"Фрагменты сохранены. " + errorText(result.error) + L".";
+    card.text = L"Фрагменты сохранены: " + durationText(result.savedDuration) + L" записи. " + why + L"\n\n" +
+                result.fragments.wstring();
     const auto fragments = result.fragments;
     const auto target = folder(MediaKind::Video);
     card.actions.push_back({L"Повторить", Icon::Refresh,
@@ -214,10 +278,11 @@ void AppCore::showUnassembled(const RecordResult& result) {
     card.actions.push_back(folderAction(L"Выбрать другую папку", MediaKind::Video, card.tag, [this, fragments] {
         retryFragments(fragments, folder(MediaKind::Video));
     }));
-    windows_->showCard(std::move(card));
+    card.actions.push_back(openFragments(fragments));
+    return card;
 }
 
-void AppCore::showSaved(const RecordResult& result) {
+CardContent AppCore::savedCard(const RecordResult& result) {
     CardContent card;
     card.kind = CardKind::Success;
     card.tag = "saved";
@@ -242,7 +307,7 @@ void AppCore::showSaved(const RecordResult& result) {
                                     retryFragments(fragments, folder(MediaKind::Video));
                                 }});
     }
-    windows_->showCard(std::move(card));
+    return card;
 }
 
 }  // namespace sk

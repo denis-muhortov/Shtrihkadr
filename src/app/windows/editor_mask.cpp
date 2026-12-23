@@ -70,6 +70,7 @@ void MaskSession::build() {
     theme_ = std::make_unique<ThemeLink>(page_->Root(), [weak] {
         if (const auto self = weak.lock()) self->surface_->canvas().refreshTheme();
     });
+    touch_ = std::make_unique<ui::TouchLink>(page_->Root());
     page_->Root().Loaded([weak](auto&&, auto&&) {
         if (const auto self = weak.lock()) self->surface_->canvas().focus();
     });

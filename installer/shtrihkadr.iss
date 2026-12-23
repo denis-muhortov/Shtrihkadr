@@ -1,6 +1,13 @@
 ﻿; Установщик «Штрихкадра» для текущего пользователя: без сети, прав администратора и перезагрузки.
-; Сборка: scripts\build-installer.ps1 (передаёт AppVersion, SourceDir и CheckExe).
+; Сборка: scripts\build-installer.ps1 (передаёт AppVersion, SourceDir, CheckExe, RequiredMB и TempMB).
 #ifndef AppVersion
+  #error Запускайте scripts\build-installer.ps1
+#endif
+; Свободное место в МБ: на диске папки установки и на диске временной папки.
+#ifndef RequiredMB
+  #error Запускайте scripts\build-installer.ps1
+#endif
+#ifndef TempMB
   #error Запускайте scripts\build-installer.ps1
 #endif
 #define AppName "Штрихкадр"
@@ -67,15 +74,49 @@ const
   MinBuild = 19041;
 
 var
-  CheckPage: TWizardPage;
-  ProblemText: TNewStaticText;
+  CheckPage, SpacePage: TWizardPage;
+  ProblemText, SpaceText: TNewStaticText;
   FeaturesButton: TNewButton;
   Upgrade: Boolean;
   MediaProblem: Boolean;
+  Summary: String; { итог проверки компьютера одной строкой для шапки страницы }
 
 function IsFirstInstall: Boolean;
 begin
   Result := not Upgrade;
+end;
+
+{ Пустая строка — места хватает. Самой папки может ещё не быть: спрашиваем ближайшую существующую.
+  Если диск не отвечает, причину назовёт проверка доступа к папке. }
+function LowSpace(const Dir: String; NeedMB: Integer): String;
+var
+  Existing: String;
+  Free, Total: Int64;
+begin
+  Result := '';
+  Existing := Dir;
+  while not DirExists(Existing) and (ExtractFileDir(Existing) <> Existing) do
+    Existing := ExtractFileDir(Existing);
+  if GetSpaceOnDisk64(Existing, Free, Total) and (Free div 1048576 < NeedMB) then
+    Result := 'Мало места на диске ' + ExtractFileDrive(Dir) + '. Нужно ' + IntToStr(NeedMB) + ' МБ, свободно ' +
+      IntToStr(Free div 1048576) + ' МБ.';
+end;
+
+function SpaceProblem(const Dir: String): String;
+var
+  NeedMB: Integer;
+begin
+  NeedMB := {#RequiredMB};
+  { На одном диске с временной папкой место нужно под то и другое сразу. }
+  if CompareText(ExtractFileDrive(Dir), ExtractFileDrive(ExpandConstant('{tmp}'))) = 0 then
+    NeedMB := NeedMB + {#TempMB};
+  Result := LowSpace(Dir, NeedMB);
+  if Result = '' then exit;
+  if Upgrade then
+    Result := Result + #13#10#13#10 + 'Освободите место и нажмите «Проверить снова».'
+  else
+    Result := Result + #13#10#13#10 +
+      'Освободите место или вернитесь назад и выберите папку на другом диске, затем нажмите «Проверить снова».';
 end;
 
 { Пустая строка — компьютер подходит. }
@@ -87,19 +128,31 @@ var
 begin
   Result := '';
   MediaProblem := False;
+  Summary := 'Компьютер подходит.';
   GetWindowsVersionEx(Version);
   if (Version.Major < 10) or (Version.Build < MinBuild) then begin
+    Summary := 'Нужна более новая версия Windows.';
     Result := 'Нужна Windows 10 версии 2004 (сборка 19041) или новее. На этом компьютере сборка ' +
       IntToStr(Version.Build) + '.' + #13#10#13#10 +
       'Обновите Windows через «Параметры» → «Центр обновления» и нажмите «Проверить снова».';
     exit;
   end;
   if not IsX64OS then begin
+    Summary := 'Эта версия Windows не подходит.';
     Result := 'Нужна 64-разрядная Windows для процессоров Intel и AMD (x64). Эта версия Windows не поддерживается.';
+    exit;
+  end;
+  { До распаковки проверки: на полном диске она оборвалась бы ошибкой без объяснения. }
+  Result := LowSpace(ExpandConstant('{tmp}'), {#TempMB});
+  if Result <> '' then begin
+    Summary := 'Мало места на диске.';
+    Result := Result + ' Там временная папка установщика.' + #13#10#13#10 +
+      'Освободите место и нажмите «Проверить снова».';
     exit;
   end;
   ExtractTemporaryFile('media_check.exe');
   if not Exec(ExpandConstant('{tmp}\media_check.exe'), ExpandConstant('"{tmp}\media_check.txt"'), '', SW_HIDE, ewWaitUntilTerminated, Code) then begin
+    Summary := 'Не удалось проверить компьютер.';
     Result := 'Не удалось проверить мультимедийные компоненты Windows: ' + SysErrorMessage(Code) + #13#10#13#10 +
       'Разрешите запуск установщика в антивирусе и нажмите «Проверить снова».';
     exit;
@@ -108,6 +161,7 @@ begin
   Log(Format('media_check: %d (%s)', [Code, Trim(String(Details))]));
   if Code <> 0 then begin
     MediaProblem := True;
+    Summary := 'Не хватает компонентов Windows.';
     Result := 'Для записи видео нужны мультимедийные компоненты Windows, а их нет. Так бывает в редакциях Windows N.' + #13#10#13#10 +
       '1. Нажмите «Открыть компоненты Windows» и выберите «Добавить компонент» или «Просмотреть компоненты».' + #13#10 +
       '2. Найдите «Пакет компонентов мультимедиа» (Media Feature Pack) и установите его. Понадобится интернет.' + #13#10 +
@@ -154,22 +208,38 @@ begin
   if not Existed then RemoveDir(Dir);
 end;
 
-procedure RefreshCheckPage;
+procedure ShowResult(Page: TWizardPage; Body: TNewStaticText; const Description, Problem: String);
+begin
+  Page.Description := Description;
+  { Открытая страница шапку сама не перечитывает. }
+  WizardForm.PageDescriptionLabel.Caption := Description;
+  if Problem = '' then
+    Body.Caption := 'Всё готово. Нажмите «Далее».'
+  else
+    Body.Caption := Problem;
+  WizardForm.NextButton.Enabled := Problem = '';
+end;
+
+procedure RefreshPage(PageID: Integer);
 var
   Problem: String;
 begin
-  Problem := FindProblem;
-  if Problem = '' then
-    ProblemText.Caption := 'Всё готово. Нажмите «Далее».'
-  else
-    ProblemText.Caption := Problem;
-  FeaturesButton.Visible := MediaProblem;
-  WizardForm.NextButton.Enabled := Problem = '';
+  if PageID = CheckPage.ID then begin
+    Problem := FindProblem;
+    ShowResult(CheckPage, ProblemText, Summary, Problem);
+    FeaturesButton.Visible := MediaProblem;
+  end else if PageID = SpacePage.ID then begin
+    Problem := SpaceProblem(WizardDirValue);
+    if Problem = '' then
+      ShowResult(SpacePage, SpaceText, 'Места достаточно.', Problem)
+    else
+      ShowResult(SpacePage, SpaceText, 'Для установки не хватает места.', Problem);
+  end;
 end;
 
 procedure RetryClick(Sender: TObject);
 begin
-  RefreshCheckPage;
+  RefreshPage(WizardForm.CurPageID);
 end;
 
 procedure FeaturesClick(Sender: TObject);
@@ -179,25 +249,35 @@ begin
   ShellExec('open', 'ms-settings:optionalfeatures', '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
+{ Текст причины и под ним «Проверить снова». }
+function CreateRetryButton(Page: TWizardPage; var Body: TNewStaticText): TNewButton;
+begin
+  Body := TNewStaticText.Create(Page);
+  Body.Parent := Page.Surface;
+  Body.AutoSize := False;
+  Body.WordWrap := True;
+  Body.Width := Page.SurfaceWidth;
+  Body.Height := Page.SurfaceHeight - ScaleY(44);
+  Result := TNewButton.Create(Page);
+  Result.Parent := Page.Surface;
+  Result.Caption := 'Проверить снова';
+  Result.Top := Page.SurfaceHeight - ScaleY(32);
+  Result.Width := ScaleX(130);
+  Result.Height := ScaleY(28);
+  Result.OnClick := @RetryClick;
+end;
+
 procedure InitializeWizard;
 var
   RetryButton: TNewButton;
 begin
   Upgrade := RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppKey}_is1');
-  CheckPage := CreateCustomPage(wpWelcome, 'Проверка компьютера', 'Программе нужны компоненты Windows, которых пока нет.');
-  ProblemText := TNewStaticText.Create(CheckPage);
-  ProblemText.Parent := CheckPage.Surface;
-  ProblemText.AutoSize := False;
-  ProblemText.WordWrap := True;
-  ProblemText.Width := CheckPage.SurfaceWidth;
-  ProblemText.Height := CheckPage.SurfaceHeight - ScaleY(44);
-  RetryButton := TNewButton.Create(CheckPage);
-  RetryButton.Parent := CheckPage.Surface;
-  RetryButton.Caption := 'Проверить снова';
-  RetryButton.Top := CheckPage.SurfaceHeight - ScaleY(32);
-  RetryButton.Width := ScaleX(130);
-  RetryButton.Height := ScaleY(28);
-  RetryButton.OnClick := @RetryClick;
+  CheckPage := CreateCustomPage(wpWelcome, 'Проверка компьютера', '');
+  RetryButton := CreateRetryButton(CheckPage, ProblemText);
+  { Место под программу проверяется после выбора папки: можно вернуться и взять другой диск. При обновлении
+    страница папки пропускается, а эта остаётся. На самой странице папки предупреждает сам Inno Setup. }
+  SpacePage := CreateCustomPage(wpSelectDir, 'Место на диске', '');
+  CreateRetryButton(SpacePage, SpaceText);
   FeaturesButton := TNewButton.Create(CheckPage);
   FeaturesButton.Parent := CheckPage.Surface;
   FeaturesButton.Caption := 'Открыть компоненты Windows';
@@ -213,13 +293,14 @@ begin
   Result := False;
   { Тихую установку страница остановила бы без объяснения: причину сообщает PrepareToInstall. }
   if PageID = CheckPage.ID then Result := WizardSilent or (FindProblem = '');
+  if PageID = SpacePage.ID then Result := WizardSilent or (SpaceProblem(WizardDirValue) = '');
   { При обновлении остаются прежние настройки, спрашивать о них заново незачем. }
   if PageID = wpSelectTasks then Result := Upgrade;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if CurPageID = CheckPage.ID then RefreshCheckPage;
+  RefreshPage(CurPageID);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -240,6 +321,8 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := FindProblem;
+  if Result <> '' then exit;
+  Result := SpaceProblem(ExpandConstant('{app}'));
   if Result <> '' then exit;
   Result := FolderProblem(ExpandConstant('{app}'));
   if Result <> '' then exit;

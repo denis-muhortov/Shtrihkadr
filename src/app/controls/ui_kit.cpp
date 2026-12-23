@@ -5,6 +5,7 @@
 #include <winrt/Windows.Storage.Streams.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include "../model/app_controller.h"
@@ -15,6 +16,48 @@ namespace {
 using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Microsoft::UI::Xaml::Controls;
 using winrt::hstring;
+
+constexpr double kTouchTarget = 44;
+bool touched = false;  // увеличен хотя бы один элемент: только тогда есть что возвращать
+
+// Прежнее значение хранится у самого элемента; NaN — своего не было, действует стиль.
+void hitSize(FrameworkElement const& element, DependencyProperty const& property, const wchar_t* key, bool touch) {
+    const auto name = winrt::box_value(hstring{key});
+    if (touch) {
+        if (winrt::unbox_value_or<double>(element.GetValue(property), 0) >= kTouchTarget) return;
+        const double own = winrt::unbox_value_or<double>(element.ReadLocalValue(property), std::nan(""));
+        element.Resources().Insert(name, winrt::box_value(own));
+        element.SetValue(property, winrt::box_value(kTouchTarget));
+        touched = true;
+        return;
+    }
+    const auto saved = element.Resources().TryLookup(name);
+    if (!saved) return;
+    const double own = winrt::unbox_value<double>(saved);
+    if (std::isnan(own)) element.ClearValue(property);
+    else element.SetValue(property, saved);
+    element.Resources().Remove(name);
+}
+
+// Только то, что положили разметка и код: внутрь шаблонов (полосы прокрутки, части полей) не заходим.
+void fitTargets(winrt::Windows::Foundation::IInspectable const& node, bool touch) {
+    if (!node) return;
+    const auto element = node.try_as<FrameworkElement>();
+    if (!element) return;
+    const bool button = static_cast<bool>(element.try_as<Primitives::ButtonBase>());
+    // Списки, переключатели, ползунки и поля узкими бывают только по высоте.
+    if (button || element.try_as<ComboBox>() || element.try_as<ToggleSwitch>() || element.try_as<Slider>() ||
+        element.try_as<TextBox>() || element.try_as<NumberBox>()) {
+        hitSize(element, FrameworkElement::MinHeightProperty(), L"SkTouchHeight", touch);
+        if (button) hitSize(element, FrameworkElement::MinWidthProperty(), L"SkTouchWidth", touch);
+    } else if (const auto panel = element.try_as<Panel>()) {
+        for (const auto& child : panel.Children()) fitTargets(child, touch);
+    } else if (const auto border = element.try_as<Border>()) {
+        fitTargets(border.Child(), touch);
+    } else if (const auto holder = element.try_as<ContentControl>()) {
+        fitTargets(holder.Content(), touch);
+    }
+}
 
 }  // namespace
 
@@ -88,6 +131,24 @@ ToggleMenuFlyoutItem menuToggle(Icon icon, std::wstring_view title, bool on, std
 }
 
 MenuFlyoutSeparator menuSeparator() { return MenuFlyoutSeparator(); }
+
+void applyTouch(FrameworkElement const& root) {
+    const bool touch = app().state().touch;
+    if (touch || touched) fitTargets(root, touch);
+}
+
+TouchLink::TouchLink(FrameworkElement const& root) {
+    const auto apply = [weak = winrt::make_weak(root)] {
+        if (const auto target = weak.get()) applyTouch(target);
+    };
+    // Строки списков и карточки появляются после открытия окна.
+    root.LayoutUpdated([apply](auto&&, auto&&) { apply(); });
+    token_ = app().subscribe([apply](AppChange change) {
+        if (has(change, AppChange::Theme)) apply();
+    });
+}
+
+TouchLink::~TouchLink() { app().unsubscribe(token_); }
 
 Style style(std::wstring_view key) {
     return Application::Current().Resources().Lookup(winrt::box_value(hstring{key})).as<Style>();

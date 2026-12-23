@@ -2,8 +2,10 @@
 
 #include <memory>
 
-#include "../shell/standard_window.h"
 #include "HelpWindow.xaml.h"
+
+#include "../controls/ui_kit.h"
+#include "../shell/standard_window.h"
 #include "panel_lifetime.h"
 #include "views.h"
 
@@ -22,6 +24,7 @@ private:
     winrt::com_ptr<winrt::Shtrihkadr::implementation::HelpWindow> page_;
     std::unique_ptr<StandardWindow> window_;
     std::unique_ptr<ThemeLink> theme_;
+    std::unique_ptr<ui::TouchLink> touch_;
     int token_ = 0;
     Lifetime life_;
 };
@@ -33,6 +36,7 @@ HelpWindowView::HelpWindowView() {
     options.minimum = {480, 400};
     window_ = std::make_unique<StandardWindow>(*page_, L"Штрихкадр · Справка", options);
     theme_ = std::make_unique<ThemeLink>(page_->Root());
+    touch_ = std::make_unique<ui::TouchLink>(page_->Root());
     page_->init();
     // Цвет одноцветного логотипа зависит от темы элемента, а она известна после загрузки дерева.
     const auto repaint = life_.wrap([this](auto&&, auto&&) { page_->paintBrand(); });

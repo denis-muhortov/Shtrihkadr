@@ -47,6 +47,12 @@ void identify(DependencyObject const& element, std::wstring_view id) {
     Automation::AutomationProperties::SetAutomationId(element.as<UIElement>(), hstring{id});
 }
 
+// Главное действие в состоянии «Требует внимания».
+Command attentionCommand() {
+    if (sk::app().state().recorder.resumeBlocker == sk::RejectReason::MasksNotVerified) return Command::EditMasks;
+    return sk::app().canExecute(Command::RestoreSource) ? Command::RestoreSource : Command::TogglePause;
+}
+
 }  // namespace
 
 void PanelWindow::wire(HWND owner) {
@@ -68,10 +74,7 @@ void PanelWindow::wire(HWND owner) {
     bindCommand(ExpandButton(), Command::ToggleCompact, L"Expand");
     // Переключатель меняет отметку сам, а рисование может и не начаться: показываем фактическое состояние.
     PenButton().Click([this](auto&&, auto&&) { PenButton().IsChecked(sk::app().state().drawing); });
-    PrimaryButton().Click([](auto&&, auto&&) {
-        const bool masks = sk::app().state().recorder.resumeBlocker == sk::RejectReason::MasksNotVerified;
-        sk::app().execute(masks ? Command::EditMasks : Command::TogglePause);
-    });
+    PrimaryButton().Click([](auto&&, auto&&) { sk::app().execute(attentionCommand()); });
 
     identify(CameraMenuButton(), L"CameraModes");
     sk::ui::describeElement(CameraMenuButton(), L"Режимы снимка");
@@ -156,14 +159,26 @@ void PanelWindow::applyAttention() {
     const bool attention = state.mode == PanelMode::Attention;
     setText(AttentionText(), state.attention);
     explain(AttentionGroup(), state.attention);
-    if (attention) sk::ui::describeElement(StopButton(), L"Сохранить уже снятое", sk::ui::hotkeyOf(Command::StopRecording));
+    const Command command = attentionCommand();
+    // Пока запись ждёт проверки масок, продолжать нечего: её только завершают.
+    const std::wstring_view stop = command == Command::EditMasks ? L"Завершить запись" : L"Сохранить уже снятое";
+    setText(StopText(), stop);
+    if (attention) sk::ui::describeElement(StopButton(), stop, sk::ui::hotkeyOf(Command::StopRecording));
 
-    const bool masks = state.recorder.resumeBlocker == sk::RejectReason::MasksNotVerified;
-    const std::wstring_view title = masks ? L"Проверить маски" : L"Продолжить";
-    setGlyph(PrimaryIcon(), masks ? sk::Icon::Shield : sk::Icon::Resume);
+    std::wstring_view title = L"Продолжить";
+    sk::Icon icon = sk::Icon::Resume;
+    if (command == Command::EditMasks) {
+        title = L"Проверить маски";
+        icon = sk::Icon::Shield;
+    } else if (command == Command::RestoreSource) {
+        const auto info = sk::describe(command, state);
+        title = info.title;
+        icon = info.icon;
+    }
+    setGlyph(PrimaryIcon(), icon);
     setText(PrimaryText(), title);
     sk::ui::describeElement(PrimaryButton(), title);
-    PrimaryButton().IsEnabled(sk::app().canExecute(masks ? Command::EditMasks : Command::TogglePause));
+    PrimaryButton().IsEnabled(sk::app().canExecute(command));
 }
 
 void PanelWindow::applyAudio(sk::AudioFlow flow) {
@@ -201,9 +216,8 @@ void PanelWindow::applyLive() {
 void PanelWindow::applyMeter(sk::AudioFlow flow) {
     const bool input = flow == sk::AudioFlow::Input;
     const auto& state = sk::app().state();
-    const bool live = state.mode == PanelMode::Recording || state.mode == PanelMode::Paused ||
-                      state.mode == PanelMode::Attention;
-    const bool shown = live && (input ? state.microphone : state.speaker);
+    // На паузе уровень не измеряется: пустая шкала читалась бы как тишина.
+    const bool shown = state.mode == PanelMode::Recording && (input ? state.microphone : state.speaker);
     display(input ? MicMeter() : SpeakerMeter(), shown);
     // Шкала занимает низ кнопки. Без неё значок стоит вровень с остальными.
     (input ? MicIcon() : SpeakerIcon()).VerticalAlignment(shown ? VerticalAlignment::Top : VerticalAlignment::Center);
@@ -227,7 +241,7 @@ void PanelWindow::arrange(int overflow) {
     const bool recording = state.mode == PanelMode::Recording, paused = state.mode == PanelMode::Paused;
     const bool attention = state.mode == PanelMode::Attention, saving = state.mode == PanelMode::Saving;
     const bool session = recording || paused;
-    const bool masks = state.recorder.resumeBlocker == sk::RejectReason::MasksNotVerified;
+    const Command primary = attentionCommand();
     const sk::PauseReason pause = state.recorder.pause;
     const bool interrupted = paused && pause != sk::PauseReason::None && pause != sk::PauseReason::Manual &&
                              pause != sk::PauseReason::MaskEdit;
@@ -244,7 +258,8 @@ void PanelWindow::arrange(int overflow) {
     display(SkipButton(), count && full);
     display(RestartButton(), count && full);
     display(CancelButton(), count);
-    display(PrimaryButton(), attention && (masks || sk::app().canExecute(Command::TogglePause)));
+    // Маски проверяют и тогда, когда редактор пока открыть нельзя: кнопка на месте, но неактивна.
+    display(PrimaryButton(), attention && (primary == Command::EditMasks || sk::app().canExecute(primary)));
     display(PauseButton(), recording);
     display(ResumeButton(), paused);
     display(ResumeText(), full);

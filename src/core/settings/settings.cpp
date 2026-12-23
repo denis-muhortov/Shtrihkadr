@@ -137,7 +137,8 @@ Json settingsToJson(const Settings& s) {
                             {"rememberPosition", g.rememberPosition}, {"theme", enumName(g.theme, kThemes)},
                             {"firstRunDone", g.firstRunDone}})},
         {"folders", object({{"mode", enumName(f.mode, kFolderModes)}, {"shared", f.shared}, {"videos", f.videos},
-                            {"shots", f.shots}, {"cloudNoticeShown", f.cloudNoticeShown}})},
+                            {"shots", f.shots}, {"videosConfirmed", f.videosConfirmed},
+                            {"shotsConfirmed", f.shotsConfirmed}})},
         {"video", object({{"size", enumName(v.size, kSizes)}, {"fps", v.fps},
                           {"quality", enumName(v.quality, kQualities)}, {"countdown", v.countdown},
                           {"checkBeforeStart", v.checkBeforeStart}})},
@@ -178,7 +179,10 @@ Settings settingsFromJson(const Json& json) {
     read(f["shared"], s.folders.shared);
     read(f["videos"], s.folders.videos);
     read(f["shots"], s.folders.shots);
-    read(f["cloudNoticeShown"], s.folders.cloudNoticeShown);
+    read(f["cloudNoticeShown"], s.folders.videosConfirmed);  // прежний общий признак
+    read(f["cloudNoticeShown"], s.folders.shotsConfirmed);
+    read(f["videosConfirmed"], s.folders.videosConfirmed);
+    read(f["shotsConfirmed"], s.folders.shotsConfirmed);
 
     const Json& v = json["video"];
     read(v["size"], s.video.size, kSizes);

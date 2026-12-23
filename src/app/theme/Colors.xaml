@@ -23,6 +23,8 @@
             <SolidColorBrush x:Key="SkPauseForeBrush" Color="#8B5100"/>
             <SolidColorBrush x:Key="SkPauseHoverBrush" Color="#FFE7B0"/>
             <SolidColorBrush x:Key="SkControlBrush" Color="#F0F4F1"/>
+            <SolidColorBrush x:Key="SkControlStrokeBrush" Color="Transparent"/>
+            <Thickness x:Key="SkControlStroke">0</Thickness>
             <SolidColorBrush x:Key="SkControlHoverBrush" Color="#E4EEEA"/>
             <SolidColorBrush x:Key="SkTabTrackBrush" Color="#F0F4F1"/>
             <SolidColorBrush x:Key="SkTabSelectedBrush" Color="#D1F1E4"/>
@@ -59,6 +61,8 @@
             <SolidColorBrush x:Key="SkPauseForeBrush" Color="#FFDF88"/>
             <SolidColorBrush x:Key="SkPauseHoverBrush" Color="#263B39"/>
             <SolidColorBrush x:Key="SkControlBrush" Color="#304643"/>
+            <SolidColorBrush x:Key="SkControlStrokeBrush" Color="Transparent"/>
+            <Thickness x:Key="SkControlStroke">0</Thickness>
             <SolidColorBrush x:Key="SkControlHoverBrush" Color="#3B5350"/>
             <SolidColorBrush x:Key="SkTabTrackBrush" Color="#263B39"/>
             <SolidColorBrush x:Key="SkTabSelectedBrush" Color="#2F5A4F"/>
@@ -95,6 +99,9 @@
             <SolidColorBrush x:Key="SkPauseForeBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
             <SolidColorBrush x:Key="SkPauseHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
             <SolidColorBrush x:Key="SkControlBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
+            <!-- Поверхность кнопки в контрастной теме совпадает с фоном, поэтому её границу показывает контур. -->
+            <SolidColorBrush x:Key="SkControlStrokeBrush" Color="{ThemeResource SystemColorButtonTextColor}"/>
+            <Thickness x:Key="SkControlStroke">1</Thickness>
             <SolidColorBrush x:Key="SkControlHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
             <SolidColorBrush x:Key="SkTabTrackBrush" Color="{ThemeResource SystemColorWindowColor}"/>
             <SolidColorBrush x:Key="SkTabSelectedBrush" Color="{ThemeResource SystemColorHighlightColor}"/>

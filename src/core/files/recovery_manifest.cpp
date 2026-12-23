@@ -66,7 +66,12 @@ std::int64_t RecoveryManifest::totalFrames() const {
     return total;
 }
 
-Ticks RecoveryManifest::duration() const { return fps > 0 ? frameToTicks(totalFrames(), fps) : 0; }
+// По шкале, а не по числу кадров: пропущенные на слабом компьютере кадры ролик не укорачивают.
+Ticks RecoveryManifest::duration() const {
+    if (fps <= 0 || segments.empty()) return 0;
+    const SegmentInfo& last = segments.back();
+    return frameToTicks(last.firstFrame + last.frameCount - segments.front().firstFrame, fps);
+}
 
 Json RecoveryManifest::toJson() const {
     Json list = Json::array();

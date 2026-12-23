@@ -32,6 +32,9 @@ App::App(bool atLogin) : atLogin_(atLogin) {
 void App::OnLaunched(Microsoft::UI::Xaml::LaunchActivatedEventArgs const&) {
     // Программа живёт в трее: закрытие последнего окна не должно завершать процесс.
     DispatcherShutdownMode(Microsoft::UI::Xaml::DispatcherShutdownMode::OnExplicitShutdown);
+    // Цвета контрастной темы заданы в Colors.xaml. Без этого WinUI кладёт под каждую подпись свою подложку,
+    // и на выбранной кнопке появляется чёрный прямоугольник.
+    HighContrastAdjustment(Microsoft::UI::Xaml::ApplicationHighContrastAdjustment::None);
     try {
         sk::app().start(sk::createWindowHost(), atLogin_);
     } catch (const hresult_error& e) {

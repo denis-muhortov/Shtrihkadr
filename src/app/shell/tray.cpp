@@ -45,6 +45,14 @@ bool animationsDisabled() {
     return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0) && !on;
 }
 
+bool tabletMode() {
+    if (GetEnvironmentVariableW(L"SK_TOUCH", nullptr, 0) != 0) return true;  // проверка раскладки без планшета
+    // Без сенсорного экрана SM_CONVERTIBLESLATEMODE тоже бывает нулём, поэтому нужны оба признака.
+    const int digitizer = GetSystemMetrics(SM_DIGITIZER);
+    return (digitizer & NID_READY) != 0 && (digitizer & NID_INTEGRATED_TOUCH) != 0 &&
+           GetSystemMetrics(SM_CONVERTIBLESLATEMODE) == 0;
+}
+
 Tray::Tray(HWND host, UINT message) : host_(host), message_(message), darkTaskbar_(taskbarIsDark()) {
     loadIcon();
     send(NIM_ADD);

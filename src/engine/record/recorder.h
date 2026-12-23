@@ -29,7 +29,7 @@ struct RecordRequest {
 
 // Предупреждение без смены состояния. Интерфейс показывает текст и действия из раздела 13.
 enum class NoticeKind : std::uint8_t {
-    MicrophoneLost, MicrophoneDenied, SpeakerLost, AudioFailed,
+    MicrophoneLost, MicrophoneDenied, MicrophoneFailed, SpeakerLost, SpeakerFailed,
     DiskLow, FramesDropped, SoftwareEncoder,
 };
 struct Notice {
@@ -56,6 +56,7 @@ struct RecorderStatus {
     SessionState state = SessionState::Idle;
     PauseReason pause = PauseReason::None;
     RejectReason resumeBlocker = RejectReason::None;
+    bool sourceMinimized = false;
     int countdownLeft = 0;
     Ticks duration = 0;
     bool speaker = false;

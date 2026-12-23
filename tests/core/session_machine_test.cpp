@@ -159,8 +159,10 @@ TEST(session_interrupt_on_manual_pause_remembers_obstacle) {
     SessionMachine m = inState(S::Paused);
     m.interrupt(P::SourceMinimized);
     CHECK(m.pauseReason() == P::Manual);
+    CHECK(m.sourceMinimized());  // панель предлагает развернуть окно и на ручной паузе
     CHECK(m.resume().reject == R::SourceNotReady);
     m.clearObstacle(P::SourceMinimized);
+    CHECK(!m.sourceMinimized());
     CHECK(m.state() == S::Paused);
     CHECK(m.pauseReason() == P::Manual);
     CHECK(m.resume().accepted);

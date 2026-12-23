@@ -91,6 +91,12 @@ function Check([string]$name, [bool]$ok, [string]$detail = '') {
     $script:Report += $line
     if (-not $ok) { $script:Failed++ }
 }
+# То, чего машина показать не может: не сбой программы, но и не пройденная проверка.
+function Unchecked([string]$name, [string]$why) {
+    $line = "НЕ ПРОВЕРЕНО  $name  ($why)"
+    Write-Host $line
+    $script:Report += $line
+}
 # Блок видит переменные вызвавшей функции через область WaitFor, поэтому имена здесь свои.
 function WaitFor([scriptblock]$waitProbe, [double]$waitSeconds = 8) {
     $waitUntil = (Get-Date).AddSeconds($waitSeconds)

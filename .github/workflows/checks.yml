@@ -14,7 +14,7 @@ on:
     inputs:
       run: { type: string, required: true, description: 'Номер прогона windows с установщиком' }
       basic: { type: boolean, default: true, description: 'Интерфейс и установщик' }
-      topics: { type: string, default: 'capture,session,settings', description: 'Сценарии приёмки' }
+      topics: { type: string, default: 'capture,session,settings,review', description: 'Сценарии приёмки' }
       only: { type: string, default: '', description: 'Начала названий через точку с запятой' }
 permissions:
   contents: read

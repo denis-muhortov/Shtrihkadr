@@ -22,6 +22,7 @@ public:
     void setActive(bool active) override;
     bool active() const override { return active_; }
     void hideAll() override;
+    void restore() override;
 
     void setTool(InkTool tool) override;
     InkTool tool() const override { return tool_; }
@@ -87,7 +88,7 @@ private:
     InkTool tool_ = InkTool::Pen;
     InkTool lastDraw_ = InkTool::Pen;
     bool active_ = false;
-    bool hidden_ = false;    // hideAll: до следующего включения или источника
+    bool hidden_ = false;    // hideAll: до restore, включения рисования или нового источника
     bool space_ = false;     // пробел удерживается: мышь уходит в программу
     PointF hover_, down_;
     ULONGLONG downAt_ = 0;

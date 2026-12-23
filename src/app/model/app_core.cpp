@@ -147,7 +147,13 @@ void AppCore::showStartupCards() {
         card.actions.push_back({L"Выйти", Icon::Exit, [this] { execute(Command::Exit); }});
         windows_->showCard(std::move(card));
     }
-    if (!settings_.general.firstRunDone && state_.panelVisible) {
+    if (state_.panelVisible) showPanelCards();
+    offerRecovery();
+}
+
+void AppCore::showPanelCards() {
+    if (!std::exchange(panelCardsDue_, false)) return;
+    if (!settings_.general.firstRunDone) {
         CardContent card;
         card.tag = "welcome";
         card.title = L"Выберите, что записать";
@@ -168,7 +174,7 @@ void AppCore::showStartupCards() {
         if (!busy.empty()) busy += L"\n";
         busy += hotkeyText(settings_.hotkeys[i]) + L" — " + hotkeyTitle(command);
     }
-    if (!busy.empty() && state_.panelVisible) {
+    if (!busy.empty()) {
         CardContent card;
         card.kind = CardKind::Attention;
         card.tag = "hotkeys";
@@ -178,7 +184,6 @@ void AppCore::showStartupCards() {
         card.actions.push_back({L"Закрыть", Icon::Close, {}});
         windows_->showCard(std::move(card));
     }
-    offerRecovery();
 }
 
 int AppCore::subscribe(Listener listener) {
@@ -211,11 +216,13 @@ void AppCore::refreshMode() {
     case SessionState::Countdown:
     case SessionState::Starting: state_.mode = PanelMode::Countdown; break;
     case SessionState::Recording: state_.mode = PanelMode::Recording; break;
-    case SessionState::Paused:
-        state_.attention = pauseText(r.pause, r.resumeBlocker);
-        state_.mode = state_.attention.empty() || r.pause == PauseReason::MaskEdit ? PanelMode::Paused
-                                                                                   : PanelMode::Attention;
+    case SessionState::Paused: {
+        const bool minimized = r.sourceMinimized && r.resumeBlocker == RejectReason::SourceNotReady;
+        state_.attention = pauseText(minimized ? PauseReason::SourceMinimized : r.pause, r.resumeBlocker);
+        const bool editing = r.pause == PauseReason::MaskEdit && !minimized;
+        state_.mode = state_.attention.empty() || editing ? PanelMode::Paused : PanelMode::Attention;
         break;
+    }
     case SessionState::Saving: state_.mode = PanelMode::Saving; break;
     }
     if (active()) {
@@ -239,11 +246,15 @@ void AppCore::refreshAppearance() {
     const bool contrast = highContrastOn();
     const bool reduced = settings_.reducedMotion < 0 ? animationsDisabled() : settings_.reducedMotion == 1;
     if (tray_) tray_->themeChanged();
-    if (dark == state_.darkTheme && contrast == state_.highContrast && reduced == state_.reducedMotion) return;
+    const bool touch = tabletMode();
+    if (dark == state_.darkTheme && contrast == state_.highContrast && reduced == state_.reducedMotion &&
+        touch == state_.touch)
+        return;
     const bool motion = reduced != state_.reducedMotion;
     state_.darkTheme = dark;
     state_.highContrast = contrast;
     state_.reducedMotion = reduced;
+    state_.touch = touch;
     if (motion && recorder_) recorder_->setPointer(settings_.pointer, reduced);
     notify(AppChange::Theme);
 }
@@ -302,7 +313,9 @@ void AppCore::setAway(bool& reason, bool on) {
         setDrawing(false);
         ink_->hideAll();
     }
-    windows_->setAway(locked_ || asleep_);
+    const bool away = locked_ || asleep_;
+    if (!away) ink_->restore();  // рисунки остались в ролике: автор должен видеть то же, что зритель
+    windows_->setAway(away);
 }
 
 void AppCore::onDisplayChanged() {

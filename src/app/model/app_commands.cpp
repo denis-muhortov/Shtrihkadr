@@ -29,6 +29,7 @@ CommandInfo describe(Command command, const AppState& state) {
     case Command::TogglePause:
         return paused ? info(Icon::Resume, L"Продолжить запись", HotkeyCommand::TogglePause)
                       : info(Icon::Pause, L"Пауза", HotkeyCommand::TogglePause);
+    case Command::RestoreSource: return info(Icon::Expand, L"Развернуть окно");
     case Command::StopRecording: return info(Icon::Stop, L"Остановить и сохранить", HotkeyCommand::StopRecording);
     case Command::ToggleMicrophone:
         return state.microphone ? info(Icon::Microphone, L"Выключить микрофон", HotkeyCommand::ToggleMicrophone)
@@ -85,6 +86,10 @@ bool AppCore::canExecute(Command command) const {
     case Command::TogglePause:
         return s == SessionState::Recording ||
                (s == SessionState::Paused && state_.recorder.resumeBlocker == RejectReason::None);
+    case Command::RestoreSource:
+        // Пауза могла начаться раньше и по другой причине. За экраном блокировки разворачивать нечего.
+        return s == SessionState::Paused && state_.recorder.sourceMinimized &&
+               state_.recorder.resumeBlocker == RejectReason::SourceNotReady;
     case Command::StopRecording: return running;
     case Command::ToggleDrawing: return state_.source.has_value() && s != SessionState::Saving;
     case Command::EditMasks: return state_.source.has_value() && !state_.preparing && (idle || running);
@@ -115,6 +120,7 @@ void AppCore::execute(Command command) {
         state_.panelVisible = true;
         windows_->showPanel(true);
         notify(AppChange::Panel);
+        showPanelCards();
         return;
     case Command::HidePanel:
         state_.panelVisible = false;
@@ -150,6 +156,7 @@ void AppCore::execute(Command command) {
         if (state_.recorder.state == SessionState::Paused) resumeRecording();
         else if (recorder_) recorder_->pause();
         return;
+    case Command::RestoreSource: restoreSource(); return;
     case Command::StopRecording:
         if (recorder_ && canExecute(command)) recorder_->stop();
         return;

@@ -70,6 +70,7 @@ private:
     winrt::com_ptr<winrt::Shtrihkadr::implementation::ShotEditorWindow> page_;
     std::unique_ptr<StandardWindow> window_;
     std::unique_ptr<ThemeLink> theme_;
+    std::unique_ptr<ui::TouchLink> touch_;
     std::shared_ptr<EditorSurface> surface_;
     std::shared_ptr<TextEntry> entry_;
     std::shared_ptr<OptionsBar> options_;

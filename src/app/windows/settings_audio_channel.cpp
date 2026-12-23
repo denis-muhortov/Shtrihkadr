@@ -18,6 +18,23 @@ struct Started {
     Error error;
 };
 
+constexpr std::wstring_view kProbeHint = L"Шкала работает только во время проверки";
+
+// Пробу пускают до записи и на паузе: тогда уровень больше нигде не виден.
+bool probeAllowed() {
+    const AppState& state = app().state();
+    if (state.mode == PanelMode::Ready) return !state.preparing;
+    return state.mode == PanelMode::Paused || state.mode == PanelMode::Attention;
+}
+
+std::wstring_view blockedHint() {
+    switch (app().state().mode) {
+    case PanelMode::Recording: return L"Во время записи уровень включённого канала виден на панели";
+    case PanelMode::Saving: return L"Идёт сохранение: проверка недоступна";
+    default: return L"Запись начинается: проверка недоступна";
+    }
+}
+
 }  // namespace
 
 const std::string& AudioChannel::chosenDevice() const {
@@ -105,7 +122,7 @@ void AudioChannel::build(Form& form) {
         setVisible(access_, false);
         form.add(access_);
     }
-    showLevel(0, L"Шкала работает только во время проверки", false);
+    showLevel(0, kProbeHint, false);
 }
 
 void AudioChannel::setDevices(std::vector<AudioDevice> devices) {
@@ -153,14 +170,12 @@ void AudioChannel::showAccess(bool denied) {
 
 void AudioChannel::sync() {
     fillDevices();
-    const bool ready = app().state().mode == PanelMode::Ready && !app().state().preparing;
-    if (!ready) {
-        stopProbe();
-        showLevel(0, L"Во время записи уровень виден на панели", false);
-    } else if (!probeButton_.IsEnabled() && !starting_) {
-        showLevel(0, L"", false);
-    }
-    probeButton_.IsEnabled(ready && !starting_);
+    const bool allowed = probeAllowed();
+    // Проба с паузы не переживает паузу, даже если запись оборвалась сразу в готовность.
+    if (!allowed || (app().state().mode == PanelMode::Ready) != probeReady_) stopProbe();
+    if (!allowed) showLevel(0, blockedHint(), false);
+    else if (!probeButton_.IsEnabled() && !starting_) showLevel(0, kProbeHint, false);
+    probeButton_.IsEnabled(allowed && !starting_);
 }
 
 void AudioChannel::toggleProbe() {
@@ -172,8 +187,9 @@ void AudioChannel::toggleProbe() {
 }
 
 void AudioChannel::startProbe() {
-    if (app().state().mode != PanelMode::Ready || starting_) return;
+    if (!probeAllowed() || starting_) return;
     starting_ = true;
+    probeReady_ = app().state().mode == PanelMode::Ready;
     const int generation = ++generation_;
     probeButton_.IsEnabled(false);
     problem_.show(L"");
@@ -218,7 +234,7 @@ void AudioChannel::stopProbe() {
     probe_.reset();
     if (!was) return;
     showProbeButton(false);
-    probeButton_.IsEnabled(app().state().mode == PanelMode::Ready);
+    probeButton_.IsEnabled(probeAllowed());
     showLevel(0, L"", false);
 }
 

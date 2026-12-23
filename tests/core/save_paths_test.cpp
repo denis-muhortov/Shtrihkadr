@@ -65,3 +65,45 @@ TEST(save_paths_classify_sync_roots) {
     CHECK(place("D:\\Обмен", {"D:\\Обмен\\внутри"}) == FolderPlace::Local);
     CHECK(place("D:\\Обмен", {""}) == FolderPlace::Local);
 }
+
+TEST(save_paths_choose_moves_only_asked_kind) {
+    FolderSettings f;
+    f.shots = "/old";  // остался от раздельного режима
+    chooseFolder(f, MediaKind::Video, pathFromUtf8("/local"));
+    CHECK(resolveFolder(MediaKind::Video, f, known()) == pathFromUtf8("/local"));
+    CHECK(resolveFolder(MediaKind::Shot, f, known()) == standardFolder(MediaKind::Shot, known()));
+    CHECK(folderConfirmed(f, MediaKind::Video));
+    CHECK(!folderConfirmed(f, MediaKind::Shot));  // о папке снимков ещё не спрашивали
+    chooseFolder(f, MediaKind::Shot, pathFromUtf8("/img"));
+    CHECK(resolveFolder(MediaKind::Video, f, known()) == pathFromUtf8("/local"));
+    resetFolder(f, MediaKind::Video);
+    CHECK(resolveFolder(MediaKind::Video, f, known()) == standardFolder(MediaKind::Video, known()));
+    CHECK(!folderConfirmed(f, MediaKind::Video));
+    CHECK(folderConfirmed(f, MediaKind::Shot));
+}
+
+TEST(save_paths_mode_change_asks_about_standard_folder_again) {
+    FolderSettings f;
+    chooseFolder(f, MediaKind::Video, pathFromUtf8("/local"));  // «Хранить на этом компьютере»
+    confirmFolder(f, MediaKind::Shot);                          // «Оставить» для стандартной папки снимков
+    setFolderMode(f, FolderMode::Standard);
+    CHECK(!folderConfirmed(f, MediaKind::Video));
+    CHECK(folderConfirmed(f, MediaKind::Shot));  // она не изменилась: лишнего вопроса нет
+
+    FolderSettings g;
+    setFolderMode(g, FolderMode::Shared);
+    chooseFolder(g, MediaKind::Video, pathFromUtf8("/all"));
+    setFolderMode(g, FolderMode::Separate);  // свои пути пусты: обе папки снова стандартные
+    CHECK(!folderConfirmed(g, MediaKind::Video) && !folderConfirmed(g, MediaKind::Shot));
+}
+
+TEST(save_paths_shared_folder_is_one_for_both) {
+    FolderSettings f;
+    f.mode = FolderMode::Shared;
+    chooseFolder(f, MediaKind::Shot, pathFromUtf8("/all"));
+    CHECK(resolveFolder(MediaKind::Video, f, known()) == pathFromUtf8("/all"));
+    CHECK(folderConfirmed(f, MediaKind::Video) && folderConfirmed(f, MediaKind::Shot));
+    resetFolder(f, MediaKind::Shot);
+    CHECK(f.mode == FolderMode::Standard);
+    CHECK(!folderConfirmed(f, MediaKind::Video) && !folderConfirmed(f, MediaKind::Shot));
+}

@@ -55,6 +55,7 @@ private:
     winrt::com_ptr<winrt::Shtrihkadr::implementation::SourcePickerWindow> page_;
     std::unique_ptr<FloatingWindow> host_;
     std::unique_ptr<ThemeLink> theme_;
+    std::unique_ptr<ui::TouchLink> touch_;
     std::unique_ptr<picker::SourceList> list_;
     Mode mode_ = Mode::Tabs;
     Tab tab_ = Tab::Screen;
@@ -76,6 +77,7 @@ Picker::Picker() {
         page_->paintTabs();
         if (visible()) load();  // кисти строк взяты из кода
     }));
+    touch_ = std::make_unique<ui::TouchLink>(page_->Root());
     page_->setup();
     list_ = std::make_unique<picker::SourceList>(page_->List(), page_->Root());
     wire();
@@ -313,6 +315,8 @@ void Picker::changed(AppChange change) {
     if (has(change, AppChange::Display)) {
         if (tab_ == Tab::Screen) load();
         relayout();
+    } else if (has(change, AppChange::Theme)) {
+        relayout();  // в сенсорном режиме кнопки выше
     }
 }
 
@@ -330,6 +334,7 @@ void Picker::relayout() {
 
     const auto scroller = page_->Scroller();
     scroller.MaxHeight(kListHeight);
+    ui::applyTouch(page_->Card());  // строки списка могли появиться только что
     SizeI size = host_->measure(page_->Card());
     // На низком экране укорачивается список, а не подвал с выбранным источником.
     const int excess = size.h - static_cast<int>(toLogical(space, dpi));

@@ -32,7 +32,9 @@ struct FolderSettings {
     std::string shared;   // UTF-8, полный путь; пусто — не выбран
     std::string videos;   // для Separate; пусто — стандартная папка видео
     std::string shots;    // для Separate; пусто — стандартная папка снимков
-    bool cloudNoticeShown = false;  // показали фактический адрес перенаправленной папки
+    // Пользователь видел фактический адрес папки и согласился с ним либо выбрал её сам.
+    bool videosConfirmed = false;
+    bool shotsConfirmed = false;
     bool operator==(const FolderSettings&) const = default;
 };
 

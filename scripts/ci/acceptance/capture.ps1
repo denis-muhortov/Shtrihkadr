@@ -393,7 +393,7 @@ Section 'A11 · Курсор, ореол, клики и сочетания по 
             if (-not $typing) { $typing = Cap-Form 0xFFFFFF ($sc.X + 700) ($sc.Y + 470) 420 140 $true -Field }
             [void][Native]::SetCursorPos($sc.X + 1075, $sc.Y + 150)
             $flags = WaitFor { if ([CaptureCheckNative]::CursorFlags() -eq 1) { 1 } } 2
-            Check "A11 ${mode}: Windows показывает курсор" ($flags -eq 1) "флаги $([CaptureCheckNative]::CursorFlags()), мышь есть: $([System.Windows.Forms.SystemInformation]::MousePresent)"
+            if ($flags -ne 1) { Unchecked "A11 ${mode}: курсор на экране" "Windows без мыши прячет курсор, флаги $([CaptureCheckNative]::CursorFlags())" }
             Cap-Record; $clock = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Milliseconds 1500
             # Щелчок и ввод в чужом окне: в ролике окна их быть не должно.
             [void][Native]::SetCursorPos($sc.X + 900, $sc.Y + 540); Start-Sleep -Milliseconds 200
@@ -417,7 +417,9 @@ Section 'A11 · Курсор, ореол, клики и сочетания по 
             $tapAt = $r.duration - ($stopped - $tap); $sentAt = $r.duration - ($stopped - $sent)
             $at = switch ($mode) { 'клики' { $v[6].firstMatch } 'сочетания' { $v[7].firstMatch + 0.4 } default { 0.8 } }
             [void](Probe $file @('--frame', "$([Math]::Round($at, 2)),$($out.FullName)\A11-$mode.png"))
-            if ($mode -eq 'курсор') {
+            if ($flags -ne 1 -and ($mode -eq 'курсор' -or $mode -eq 'ореол')) {
+                Unchecked "A11 ${mode}: вид в ролике" 'нужен компьютер с мышью'
+            } elseif ($mode -eq 'курсор') {
                 Check 'Курсор виден там, где стоит, и уходит вместе с мышью' ($v[0].miss -ge 20 -and $v[0].match -ge 10) "под курсором $($v[0].miss) кадров, без него $($v[0].match)"
             } elseif ($mode -eq 'ореол') {
                 Check 'Ореол виден вокруг указателя без стрелки' ($v[4].match -ge 20 -and $v[5].match -ge 20) "в центре $($v[4].match), сбоку $($v[5].match) кадров"

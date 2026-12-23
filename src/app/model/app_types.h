@@ -17,7 +17,7 @@ enum class Command : std::uint8_t {
     TogglePanel, ShowPanel, HidePanel, ToggleCompact, TogglePin,
     // Запись
     ChooseSource, StartRecording, SkipCountdown, RestartCountdown, CancelCountdown,
-    TogglePause, StopRecording, ToggleMicrophone, ToggleSpeaker,
+    TogglePause, RestoreSource, StopRecording, ToggleMicrophone, ToggleSpeaker,
     // Демонстрация
     ToggleDrawing, EditMasks, RemoveMasks, CheckFrame, ToggleCursor, ToggleHalo, ToggleClicks, ToggleShortcuts,
     // Снимки
@@ -90,6 +90,7 @@ struct AppState {
     bool darkTheme = false;
     bool highContrast = false;
     bool reducedMotion = false;
+    bool touch = false;           // планшетный режим: кнопки 44 × 44 вместо 36 × 36
 };
 
 enum class AppChange : std::uint32_t {

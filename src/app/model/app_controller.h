@@ -90,6 +90,9 @@ public:
     virtual void suspendHotkeys(bool suspended) = 0;    // пока пользователь вводит новое сочетание
 
     virtual void selectSource(const CaptureTarget& target) = 0;
+    // Почему «Снять текущий кадр» сейчас невозможен: «окно свёрнуто»; пусто — можно. Источник проверяется заново,
+    // поэтому вызывать перед открытием меню, а не на каждом обновлении.
+    virtual std::wstring currentShotBlocker() = 0;
     virtual SourceView describeSource(const CaptureTarget& target) const = 0;
     virtual void selectInputDevice(const std::string& id) = 0;
     virtual void selectOutputDevice(const std::string& id) = 0;

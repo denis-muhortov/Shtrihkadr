@@ -37,6 +37,7 @@ private:
     winrt::com_ptr<winrt::Shtrihkadr::implementation::SettingsWindow> page_;
     std::unique_ptr<StandardWindow> window_;
     std::unique_ptr<ThemeLink> theme_;
+    std::unique_ptr<ui::TouchLink> touch_;
     std::array<std::shared_ptr<prefs::Section>, kFactories.size()> sections_;
     std::array<Controls::StackPanel, kFactories.size()> hosts_{
         Controls::StackPanel{nullptr}, Controls::StackPanel{nullptr}, Controls::StackPanel{nullptr},
@@ -57,6 +58,7 @@ SettingsWindowView::SettingsWindowView() {
     options.minimum = {600, 460};
     window_ = std::make_unique<StandardWindow>(*page_, L"Штрихкадр · Настройки", options);
     theme_ = std::make_unique<ThemeLink>(page_->Root());
+    touch_ = std::make_unique<ui::TouchLink>(page_->Root());
     page_->init(life_.wrap([this](SettingsSection section) { open(section); }),
                 life_.wrap([this](bool shown) {
                     content_ = shown;

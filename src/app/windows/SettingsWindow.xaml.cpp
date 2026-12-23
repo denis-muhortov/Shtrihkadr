@@ -14,7 +14,6 @@ using namespace Microsoft::UI::Xaml;
 using namespace Microsoft::UI::Xaml::Controls;
 
 constexpr double kNarrow = 700;
-constexpr double kNavWidth = 232;
 
 struct Entry {
     const wchar_t* title;
@@ -127,8 +126,9 @@ void SettingsWindow::arrange() {
     const bool list = narrow_ && listOpen_;
     display(NavPane(), !narrow_ || list);
     display(ContentPane(), !list);
+    // Обычная ширина списка задана в разметке, а крупный текст Windows её увеличивает.
     NavColumn().Width(narrow_ ? GridLength{list ? 1.0 : 0.0, list ? GridUnitType::Star : GridUnitType::Pixel}
-                              : GridLength{kNavWidth, GridUnitType::Pixel});
+                              : GridLength{1.0, GridUnitType::Auto});
     ContentColumn().Width(list ? GridLength{0.0, GridUnitType::Pixel} : GridLength{1.0, GridUnitType::Star});
     display(BackButton(), narrow_ && !list);
     for (const Item& item : items_) display(item.chevron, narrow_);

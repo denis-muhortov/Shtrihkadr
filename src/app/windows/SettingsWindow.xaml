@@ -6,11 +6,11 @@
     Title="Настройки">
     <Grid x:Name="Root" Background="{ThemeResource SkWindowBaseBrush}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="NavColumn" Width="232"/>
+            <ColumnDefinition x:Name="NavColumn" Width="Auto"/>
             <ColumnDefinition x:Name="ContentColumn" Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <Border x:Name="NavPane" Background="{ThemeResource SkSurfaceBrush}" BorderBrush="{ThemeResource SkDividerBrush}"
+        <Border x:Name="NavPane" MinWidth="232" Background="{ThemeResource SkSurfaceBrush}" BorderBrush="{ThemeResource SkDividerBrush}"
                 BorderThickness="0,0,1,0">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Padding="12" Spacing="4">

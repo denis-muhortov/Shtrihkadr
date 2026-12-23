@@ -75,6 +75,7 @@ void ShotSession::build() {
     theme_ = std::make_unique<ThemeLink>(page_->Root(), [weak = weak_from_this()] {
         if (const auto self = weak.lock()) self->surface_->canvas().refreshTheme();
     });
+    touch_ = std::make_unique<ui::TouchLink>(page_->Root());
     // Без фокуса внутри страницы сочетания не работают.
     page_->Root().Loaded([weak = weak_from_this()](auto&&, auto&&) {
         if (const auto self = weak.lock()) self->surface_->canvas().focus();

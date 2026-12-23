@@ -28,10 +28,15 @@ TEST(manifest_round_trip_and_totals) {
     CHECK(*back == m);
     CHECK_EQ(m.totalFrames(), 420);
     CHECK_EQ(m.duration(), 7 * kTicksPerSecond);
+    RecoveryManifest gap = sample();  // часть кадров пропущена, время между ними осталось
+    gap.segments.back().firstFrame += 120;
+    CHECK_EQ(gap.totalFrames(), 420);
+    CHECK_EQ(gap.duration(), 9 * kTicksPerSecond);
     RecoveryManifest empty = sample();
     empty.segments.clear();
     CHECK(loads(empty));
     CHECK_EQ(empty.totalFrames(), 0);
+    CHECK_EQ(empty.duration(), 0);
     for (const auto state : {ManifestState::Recording, ManifestState::Assembling, ManifestState::Done}) {
         empty.state = state;
         const auto again = RecoveryManifest::fromJson(empty.toJson());

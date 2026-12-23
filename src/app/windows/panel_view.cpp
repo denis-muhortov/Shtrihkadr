@@ -40,6 +40,7 @@ private:
     std::unique_ptr<FloatingWindow> host_;
     std::unique_ptr<PanelPlacer> placer_;
     std::unique_ptr<ThemeLink> theme_;
+    std::unique_ptr<ui::TouchLink> touch_;
     PanelMode mode_ = PanelMode::Ready;
     bool placed_ = false;
     int token_ = 0;
@@ -58,6 +59,8 @@ Panel::Panel() {
     theme_ = std::make_unique<ThemeLink>(page_->Root(), life_.wrap([this] {
         page_->apply(AppChange::All);
     }));
+    // Подписка раньше своей: размеры кнопок меняются до того, как панель измерит себя.
+    touch_ = std::make_unique<ui::TouchLink>(page_->Root());
     page_->wire(host_->hwnd());
     wireGrip();
     // Высота шрифта и первое применение шаблонов известны только после загрузки дерева.

@@ -303,6 +303,7 @@ RecorderStatus RecorderImpl::status() const {
     s.state = machine_.state();
     s.pause = machine_.pauseReason();
     s.resumeBlocker = machine_.resumeBlocker();
+    s.sourceMinimized = machine_.sourceMinimized();
     s.countdownLeft = countdownLeft_;
     s.duration = timeline_.duration(now());
     s.speaker = channels_[kSpeaker].on;

@@ -27,7 +27,13 @@ if (-not $iscc) {
         Where-Object { Test-Path $_ } | Select-Object -First 1
 }
 if (-not $iscc) { throw 'Не найден Inno Setup 6. Установите его с https://jrsoftware.org/isdl.php' }
-& $iscc /Qp "/DAppVersion=$Version" "/DSourceDir=$source" "/DCheckExe=$check" "$root\installer\shtrihkadr.iss"
+# Свободное место, которого потребует установщик: те же файлы, что в разделе [Files], с запасом на деинсталлятор
+# и на замену файлов при обновлении; во временной папке — проверка компонентов и служебные файлы Inno Setup.
+$bytes = (Get-ChildItem $source -Recurse -File | Where-Object { $_.Extension -notin '.pdb', '.lib', '.exp', '.ilk' } |
+    Measure-Object Length -Sum).Sum
+$requiredMB = [int][math]::Ceiling($bytes * 1.1 / 1MB) + 20
+$tempMB = [int][math]::Ceiling((Get-Item $check).Length / 1MB) + 10
+& $iscc /Qp "/DAppVersion=$Version" "/DSourceDir=$source" "/DCheckExe=$check" "/DRequiredMB=$requiredMB" "/DTempMB=$tempMB" "$root\installer\shtrihkadr.iss"
 if ($LASTEXITCODE) { throw "Inno Setup завершился с кодом $LASTEXITCODE" }
 $setup = Get-Item "$root\build\installer\Shtrihkadr-Setup-$Version-x64.exe"
 Write-Host ("Установщик: {0} ({1:n1} МБ), SHA-256 {2}" -f $setup.FullName, ($setup.Length / 1MB), (Get-FileHash $setup).Hash)

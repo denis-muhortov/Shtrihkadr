@@ -175,6 +175,8 @@ function Finish-Checks {
     if (-not $scene.HasExited) { $scene.Kill() }
     if ($script:Data -and (Test-Path "$($script:Data)\logs")) { Copy-Item "$($script:Data)\logs" "$out\журнал" -Recurse -Force }
     [IO.File]::WriteAllLines("$out\отчёт.txt", [string[]]$script:Report)
-    Write-Host "Проверок интерфейса: $(@($script:Report | Where-Object { $_ -notlike '==*' }).Count), со сбоями: $script:Failed"
+    $skipped = @($script:Report | Where-Object { $_ -like 'НЕ ПРОВЕРЕНО*' }).Count
+    $total = @($script:Report | Where-Object { $_ -notlike '==*' }).Count - $skipped
+    Write-Host "Проверок интерфейса: $total, со сбоями: $script:Failed, не проверено: $skipped"
     exit $script:Failed
 }

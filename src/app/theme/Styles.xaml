@@ -94,6 +94,8 @@
     <Style x:Key="SkTextButton" TargetType="Button" BasedOn="{StaticResource SkIconButton}">
         <Setter Property="Padding" Value="12,8"/>
         <Setter Property="Background" Value="{ThemeResource SkControlBrush}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource SkControlStrokeBrush}"/>
+        <Setter Property="BorderThickness" Value="{ThemeResource SkControlStroke}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">

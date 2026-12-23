@@ -22,7 +22,8 @@ public:
     virtual void setTarget(const CaptureTarget& target) = 0;  // смена источника очищает рисунки
     virtual void setActive(bool active) = 0;   // false: холст пропускает ввод, рисунки остаются
     virtual bool active() const = 0;
-    virtual void hideAll() = 0;                // источник свёрнут, закрыт или сеанс заблокирован
+    virtual void hideAll() = 0;                // сеанс заблокирован или компьютер спит
+    virtual void restore() = 0;                // вернуть скрытое; рисование само не включается
 
     virtual void setTool(InkTool tool) = 0;
     virtual InkTool tool() const = 0;

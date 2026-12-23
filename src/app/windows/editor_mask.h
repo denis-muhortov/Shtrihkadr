@@ -50,6 +50,7 @@ private:
     winrt::com_ptr<winrt::Shtrihkadr::implementation::MaskEditorWindow> page_;
     std::unique_ptr<StandardWindow> window_;
     std::unique_ptr<ThemeLink> theme_;
+    std::unique_ptr<ui::TouchLink> touch_;
     std::shared_ptr<EditorSurface> surface_;
     std::shared_ptr<MaskList> list_;
     winrt::Microsoft::UI::Xaml::Controls::ContentDialog dialog_{nullptr};

@@ -37,6 +37,7 @@ private:
     winrt::com_ptr<winrt::Shtrihkadr::implementation::PaletteWindow> page_;
     std::unique_ptr<FloatingWindow> host_;
     std::unique_ptr<ThemeLink> theme_;
+    std::unique_ptr<ui::TouchLink> touch_;
     winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer follow_{nullptr};
     RectI panel_;
     bool visible_ = false;
@@ -53,6 +54,7 @@ Palette::Palette() {
     page_->Card().Translation({0, 0, 16});
     page_->wire(host_->hwnd());
     theme_ = std::make_unique<ThemeLink>(page_->Root(), life_.wrap([this] { page_->apply(); }));
+    touch_ = std::make_unique<ui::TouchLink>(page_->Root());
     page_->Card().Loaded(life_.wrap([this](auto&&, auto&&) { relayout(); }));
     page_->Root().KeyDown(life_.wrap([this](auto&&, Input::KeyRoutedEventArgs const& args) { key(args); }));
     host_->closeRequested = [] { app().ink().setTool(InkTool::Cursor); };

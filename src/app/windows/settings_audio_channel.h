@@ -48,6 +48,7 @@ private:
     std::unique_ptr<AudioProbe> probe_;
     bool listed_ = false;
     bool starting_ = false;
+    bool probeReady_ = true;            // проба запущена в готовности, а не на паузе
     bool peak_ = false;
     int generation_ = 0;                // ответ старой пробы отбрасывается
 };

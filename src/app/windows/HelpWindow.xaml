@@ -92,7 +92,7 @@
                                Text="Защищённые окна, экран блокировки и запросы контроля учётных записей (UAC) не записываются."/>
                     <local:SkIcon Grid.Row="3" Glyph="folder" VerticalAlignment="Top"/>
                     <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource SkText}"
-                               Text="Всё хранится только на этом компьютере. Нет аккаунта и телеметрии."/>
+                               Text="Штрихкадр ничего не отправляет. Файлы лежат в выбранных вами папках, их могут синхронизировать другие программы. Нет аккаунта и телеметрии."/>
                 </Grid>
 
                 <TextBlock Style="{StaticResource HelpHeading}" Text="О программе" AutomationProperties.HeadingLevel="Level2"/>

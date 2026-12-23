@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "../../engine/render/compositor.h"
+#include "../controls/ui_kit.h"
 #include "../model/app_controller.h"
 #include "../shell/standard_window.h"
 #include "panel_lifetime.h"
@@ -40,6 +41,7 @@ private:
     winrt::com_ptr<winrt::Shtrihkadr::implementation::FrameCheckWindow> page_;
     std::unique_ptr<StandardWindow> window_;
     std::unique_ptr<ThemeLink> theme_;
+    std::unique_ptr<ui::TouchLink> touch_;
     winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer timer_{nullptr};
     std::shared_ptr<const Image> source_;  // полный кадр: для пересчёта при смене размера окна
     double scale_ = 0;
@@ -59,6 +61,7 @@ FrameCheckWindowView::FrameCheckWindowView() {
     options.minimum = {480, 360};
     window_ = std::make_unique<StandardWindow>(*page_, L"Проверка кадра", options);
     theme_ = std::make_unique<ThemeLink>(page_->Root());
+    touch_ = std::make_unique<ui::TouchLink>(page_->Root());
     page_->init(life_.wrap([this] { close(); }));
     timer_ = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread().CreateTimer();
     timer_.Interval(std::chrono::milliseconds(kRefreshMs));
