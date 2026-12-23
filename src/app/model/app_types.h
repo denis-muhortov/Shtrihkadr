@@ -71,6 +71,7 @@ enum class PanelMode : std::uint8_t { Ready, Countdown, Recording, Paused, Atten
 // Единый снимок состояния для интерфейса. Меняет только AppController в потоке интерфейса.
 struct AppState {
     PanelMode mode = PanelMode::Ready;
+    bool preparing = false;       // идёт проверка перед стартом, «Запись» временно недоступна
     RecorderStatus recorder;
     std::optional<SourceView> source;
     bool microphone = false;      // выбор пользователя; во время записи совпадает с recorder
@@ -81,7 +82,8 @@ struct AppState {
     bool panelVisible = true;
     bool compact = false;
     bool pinned = true;
-    std::wstring attention;       // причина для PanelMode::Attention
+    // Причина для PanelMode::Attention. На обычной паузе пусто; в Paused может быть «Пауза для проверки».
+    std::wstring attention;
     bool darkTheme = false;
     bool highContrast = false;
     bool reducedMotion = false;
@@ -90,6 +92,7 @@ struct AppState {
 enum class AppChange : std::uint32_t {
     Mode = 1, Source = 2, Audio = 4, Drawing = 8, Masks = 16, Panel = 32,
     Settings = 64, History = 128, Theme = 256, Tick = 512,  // Tick — таймер и уровни, ~10 раз в секунду
+    Display = 1024,  // изменился набор мониторов или их масштаб
     All = 0xFFFFFFFF,
 };
 constexpr AppChange operator|(AppChange a, AppChange b) {

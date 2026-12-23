@@ -25,6 +25,9 @@ jobs:
         with:
           msbuild-architecture: x64
 
+      - name: Покрытие графики
+        run: python tools/check-assets.py
+
       - name: Сборка ядра и движка
         shell: pwsh
         run: scripts/build.ps1 -Configuration Release -Target core_tests,engine_tests
@@ -74,18 +77,36 @@ jobs:
         with:
           msbuild-architecture: x64
 
-      - name: Сборка приложения
+      - name: Сборка приложения и установщика
         shell: pwsh
-        run: scripts/build.ps1 -Configuration Release -Target Shtrihkadr
+        run: scripts/build-installer.ps1
+
+      # До установки мультимедийных компонентов сервер ведёт себя как Windows N.
+      - name: Установщик без Media Foundation
+        shell: powershell
+        run: scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName -MediaMissing
+
+      - name: Компоненты мультимедиа
+        shell: powershell
+        run: Install-WindowsFeature Server-Media-Foundation | Format-Table -AutoSize
+
+      - name: Виртуальное звуковое устройство
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
 
       - name: Рабочий стол для проверок
         shell: powershell
         run: scripts/ci/prepare-desktop.ps1
 
-      - name: Запуск приложения и снимок
+      - name: Проверка интерфейса
         shell: powershell
-        timeout-minutes: 3
-        run: scripts/ci/launch-app.ps1
+        timeout-minutes: 10
+        run: scripts/ci/ui-tests.ps1
+
+      - name: Установка, обновление, удаление
+        if: ${{ !cancelled() }}
+        shell: powershell
+        timeout-minutes: 8
+        run: scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName
 
       - name: Заголовки проекции для проверки типов
         if: always()
@@ -102,3 +123,9 @@ jobs:
             artifacts/
             generated.tgz
             build/logs/*.binlog
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          retention-days: 14
+          path: build/installer/*.exe

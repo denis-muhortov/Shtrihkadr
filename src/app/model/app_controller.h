@@ -38,13 +38,15 @@ public:
     virtual void pickWindow(std::function<void(HWND)> done) = 0;   // nullptr — отмена
     virtual void identifyMonitors() = 0;
 
-    // Редактор снимка. Подтверждение вызывает save или copy контроллера; закрытие освобождает кадр.
-    virtual void editShot(PendingShot shot) = 0;
+    // Редактор снимка. Подтверждение вызывает saveShot или copyShot контроллера; закрытие освобождает
+    // кадр и ровно один раз вызывает closed.
+    virtual void editShot(PendingShot shot, std::function<void()> closed) = 0;
     // Окно «Скрыть участок»: маски ролика на живом или свежем кадре источника.
     virtual void editVideoMasks(Image frame, GeometryKey geometry, MaskSet current,
                                 std::function<void(std::optional<MaskSet>)> done) = 0;
     virtual void closeTransient() = 0;   // блокировка сеанса: убрать предпросмотры и стоп-кадры
     virtual HWND panelHandle() const = 0;
+    virtual RectI panelRect() const = 0;  // видимая карточка панели в физических пикселях; пусто, если скрыта
 };
 
 enum class SettingsSection : int { General, Storage, Recording, Audio, Shots, Look, Keys, Data };
@@ -71,8 +73,10 @@ public:
     virtual void resetHotkeys() = 0;
     // Состояние регистрации: true — сочетание занято другой программой.
     virtual bool hotkeyBusy(HotkeyCommand command) const = 0;
+    virtual void suspendHotkeys(bool suspended) = 0;    // пока пользователь вводит новое сочетание
 
     virtual void selectSource(const CaptureTarget& target) = 0;
+    virtual SourceView describeSource(const CaptureTarget& target) const = 0;
     virtual void selectInputDevice(const std::string& id) = 0;
     virtual void selectOutputDevice(const std::string& id) = 0;
     virtual void setGain(AudioFlow flow, float gain) = 0;
@@ -89,6 +93,7 @@ public:
     virtual void locateFile(const std::string& path, const std::filesystem::path& found) = 0;
     virtual void clearHistory() = 0;
     virtual void editCopy(const std::string& path) = 0;        // «Разметить копию» снимка
+    virtual void discardRecovery(const UnfinishedSession& session) = 0;  // в корзину, после подтверждения
     virtual void retryRecovery(const UnfinishedSession& session, const std::filesystem::path& folder) = 0;
     virtual void unfinished(std::function<void(std::vector<UnfinishedSession>)> done) = 0;
 
@@ -96,11 +101,12 @@ public:
     virtual void saveShot(Image image, std::function<void(bool)> done) = 0;
     virtual void copyShot(const Image& image, std::function<void(bool)> done) = 0;
 
+    virtual AppWindows& windows() = 0;
     virtual InkController& ink() = 0;
     virtual ShotService* shots() = 0;
     virtual void applyMasks(const MaskSet& masks) = 0;
 
-    // Асинхронная работа: work в фоне, done в потоке интерфейса.
+    // Асинхронная работа: work в фоновом потоке (MTA), done в потоке интерфейса.
     virtual void background(std::function<void()> work, std::function<void()> done) = 0;
     virtual void post(std::function<void()> action) = 0;
 

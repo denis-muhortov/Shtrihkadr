@@ -1,0 +1,158 @@
+﻿# Помощники проверки интерфейса через UI Automation. Подключается из ui-tests.ps1.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -ReferencedAssemblies System.Drawing @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class Native {
+    delegate bool EnumProc(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr data);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder text, int size);
+    public static void Press() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); }
+    public static void Release() { mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
+    // Видимые окна процесса и признак исключения из захвата (0x11).
+    public static List<string> Affinity(int process) {
+        var result = new List<string>();
+        EnumWindows((w, d) => {
+            uint owner; GetWindowThreadProcessId(w, out owner);
+            if (owner != process || !IsWindowVisible(w)) return true;
+            uint affinity; GetWindowDisplayAffinity(w, out affinity);
+            var name = new System.Text.StringBuilder(128); GetClassName(w, name, 128);
+            result.Add(name + "=" + affinity.ToString("X"));
+            return true;
+        }, IntPtr.Zero);
+        return result;
+    }
+}
+'@
+[void][Native]::SetProcessDPIAware()
+$script:Failed = 0
+$script:Report = @()
+$UIA = [System.Windows.Automation.AutomationElement]
+$Descendants = [System.Windows.Automation.TreeScope]::Descendants
+$out = New-Item -ItemType Directory -Force artifacts\ui
+
+function Check([string]$name, [bool]$ok, [string]$detail = '') {
+    $line = '{0}  {1}{2}' -f $(if ($ok) { 'ОК  ' } else { 'СБОЙ' }), $name, $(if ($detail) { "  ($detail)" } else { '' })
+    Write-Host $line
+    $script:Report += $line
+    if (-not $ok) { $script:Failed++ }
+}
+function WaitFor([scriptblock]$condition, [double]$seconds = 8) {
+    $until = (Get-Date).AddSeconds($seconds)
+    do { $value = & $condition; if ($value) { return $value }; Start-Sleep -Milliseconds 100 } while ((Get-Date) -lt $until)
+    return $null
+}
+# Окна программы, включая меню и подсказки в отдельных окнах.
+function Roots {
+    $mine = New-Object System.Windows.Automation.PropertyCondition $UIA::ProcessIdProperty, $script:App.Id
+    $UIA::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)
+}
+function Search([System.Windows.Automation.Condition]$condition) {
+    foreach ($root in Roots) {
+        try { $found = $root.FindFirst($Descendants, $condition) } catch { $found = $null }
+        if ($found -and -not $found.Current.IsOffscreen) { return $found }
+    }
+}
+function ById([string]$id, [double]$seconds = 6) {
+    $condition = New-Object System.Windows.Automation.PropertyCondition $UIA::AutomationIdProperty, $id
+    WaitFor { Search $condition } $seconds
+}
+function ByName([string]$name, [double]$seconds = 6) {
+    $condition = New-Object System.Windows.Automation.PropertyCondition $UIA::NameProperty, $name
+    WaitFor { Search $condition } $seconds
+}
+function Use-Element($element) {
+    if (-not $element) { return $false }
+    $pattern = $null
+    foreach ($kind in [System.Windows.Automation.InvokePattern]::Pattern, [System.Windows.Automation.TogglePattern]::Pattern,
+                      [System.Windows.Automation.SelectionItemPattern]::Pattern, [System.Windows.Automation.ExpandCollapsePattern]::Pattern) {
+        if ($element.TryGetCurrentPattern($kind, [ref]$pattern)) {
+            if ($pattern -is [System.Windows.Automation.InvokePattern]) { $pattern.Invoke() }
+            elseif ($pattern -is [System.Windows.Automation.TogglePattern]) { $pattern.Toggle() }
+            elseif ($pattern -is [System.Windows.Automation.SelectionItemPattern]) { $pattern.Select() }
+            else { $pattern.Expand() }
+            return $true
+        }
+    }
+    return $false
+}
+function Press-Id([string]$id) {
+    $ok = Use-Element (ById $id)
+    if (-not $ok) { Check "Кнопка $id нажимается" $false }
+    Start-Sleep -Milliseconds 350
+}
+function Press-Name([string]$name) {
+    $ok = Use-Element (ByName $name)
+    if (-not $ok) { Check "Пункт «$name» нажимается" $false }
+    Start-Sleep -Milliseconds 350
+}
+function Shot([string]$name) {
+    Start-Sleep -Milliseconds 400
+    $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $bitmap = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $graphics.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $bitmap.Save("$out\$name.png")
+    $graphics.Dispose(); $bitmap.Dispose()
+}
+function Drag([int]$x1, [int]$y1, [int]$x2, [int]$y2) {
+    [void][Native]::SetCursorPos($x1, $y1); Start-Sleep -Milliseconds 80
+    [Native]::Press(); Start-Sleep -Milliseconds 60
+    for ($i = 1; $i -le 12; $i++) {
+        [void][Native]::SetCursorPos($x1 + ($x2 - $x1) * $i / 12, $y1 + ($y2 - $y1) * $i / 12); Start-Sleep -Milliseconds 20
+    }
+    [Native]::Release(); Start-Sleep -Milliseconds 200
+}
+function Keys([string]$keys) { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Milliseconds 300 }
+# Дерево доступности: имена и идентификаторы всего, что можно нажать.
+function Tree([string]$name) {
+    $lines = @()
+    foreach ($root in Roots) {
+        $lines += "== $($root.Current.ClassName) «$($root.Current.Name)» $($root.Current.BoundingRectangle)"
+        foreach ($e in $root.FindAll($Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+            $c = $e.Current
+            if ($c.IsKeyboardFocusable -or $c.AutomationId) {
+                $lines += '{0,-14} id={1,-24} «{2}» {3}{4}' -f ($c.ControlType.ProgrammaticName -replace 'ControlType\.'), $c.AutomationId, $c.Name,
+                    $c.BoundingRectangle, $(if ($c.IsEnabled) { '' } else { ' выкл.' })
+            }
+        }
+    }
+    [IO.File]::WriteAllLines("$pwd\artifacts\ui\$name.txt", [string[]]$lines)
+}
+# Элементы, до которых можно дойти клавиатурой, обязаны иметь имя.
+function Unnamed {
+    foreach ($root in Roots) {
+        foreach ($e in $root.FindAll($Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+            $c = $e.Current
+            if ($c.IsKeyboardFocusable -and -not $c.IsOffscreen -and -not $c.Name) {
+                '{0} id={1}' -f ($c.ControlType.ProgrammaticName -replace 'ControlType\.'), $c.AutomationId
+            }
+        }
+    }
+}
+function Start-App([string]$theme, [bool]$visibleInShots, [string]$arguments = '') {
+    $script:Data = Join-Path $env:TEMP "sk-ui-$theme-$visibleInShots"
+    $script:Files = Join-Path $script:Data 'files'
+    New-Item -ItemType Directory -Force $script:Files | Out-Null
+    $env:SK_DATA_DIR = $script:Data
+    $env:SK_UI_SCREENSHOTS = $(if ($visibleInShots) { '1' } else { $null })
+    $settings = @{ general = @{ theme = $theme; firstRunDone = $true }; folders = @{ mode = 'shared'; shared = $script:Files }; video = @{ countdown = 0 } }
+    [IO.File]::WriteAllText("$($script:Data)\settings.json", ($settings | ConvertTo-Json -Depth 5))
+    $start = @{ FilePath = 'build\bin\Release\Shtrihkadr\Shtrihkadr.exe'; PassThru = $true }
+    if ($arguments) { $start.ArgumentList = $arguments }
+    $script:App = Start-Process @start
+    [void]$script:App.Handle
+}
+function Stop-App {
+    if ($script:App.HasExited) { return }
+    & build\bin\Release\Shtrihkadr\Shtrihkadr.exe --quit
+    if (-not $script:App.WaitForExit(10000)) { $script:App.Kill() }
+}

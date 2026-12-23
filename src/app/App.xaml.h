@@ -4,11 +4,11 @@
 namespace winrt::Shtrihkadr::implementation {
 
 struct App : AppT<App> {
-    App();
+    explicit App(bool atLogin);
     void OnLaunched(Microsoft::UI::Xaml::LaunchActivatedEventArgs const&);
 
 private:
-    Microsoft::UI::Xaml::Window panel_{nullptr};
+    bool atLogin_ = false;
 };
 
 }  // namespace winrt::Shtrihkadr::implementation
