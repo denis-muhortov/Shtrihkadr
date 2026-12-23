@@ -6,7 +6,12 @@ function St-Shell { @((New-Object -ComObject Shell.Application).Windows()) | Whe
 function St-CloseExplorer { St-Shell | ForEach-Object { $_.Quit() } }
 function St-Explorer([string]$path) {
     Start-Process explorer.exe "/select,`"$path`""
-    [bool](WaitFor { St-Shell | Where-Object { try { @($_.Document.SelectedItems() | Where-Object { $_.Path -eq $path }).Count } catch { $false } } } 15)
+    $seen = [bool](WaitFor { St-Shell | Where-Object { try { @($_.Document.SelectedItems() | Where-Object { $_.Path -eq $path }).Count } catch { $false } } } 15)
+    if (-not $seen) {
+        Shot "A19-проводник-$([IO.Path]::GetExtension($path).Trim('.'))"
+        Write-Host "Окна Проводника: $(@(St-Shell | ForEach-Object { try { "$($_.LocationURL) [$(@($_.Document.SelectedItems() | ForEach-Object Path) -join ';')]" } catch { "$_" } }) -join ' | ')"
+    }
+    $seen
 }
 function St-PickFolder([string]$id, [string]$dir) {
     $button = ById $id 8; if (-not $button) { Check "Кнопка $id есть" $false; return }
@@ -22,7 +27,7 @@ function St-PickFolder([string]$id, [string]$dir) {
 # Отключить и вернуть том из small-disk.ps1, как выдернутый и подключённый диск.
 function St-Disk([string]$verb) {
     [IO.File]::WriteAllLines($diskScript, [string[]]@("select vdisk file=`"$diskFile`"", "$verb vdisk"), [Text.Encoding]::ASCII)
-    & diskpart.exe /s $diskScript | Out-Null; Start-Sleep 2
+    $said = & diskpart.exe /s $diskScript; Write-Host "diskpart ${verb}: $(($said | Where-Object { $_ }) -join ' ')"; Start-Sleep 2
 }
 
 # Сеть закрывается только для самой программы: без неё машина CI потеряла бы связь с GitHub.

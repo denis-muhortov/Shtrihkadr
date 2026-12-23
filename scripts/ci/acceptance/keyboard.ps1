@@ -4,7 +4,11 @@
 function St-Focused { [System.Windows.Automation.AutomationElement]::FocusedElement.Current.AutomationId }
 function St-Focus([string]$id) { for ($i = 0; $i -lt 12 -and (St-Focused) -ne $id; $i++) { Keys '{TAB}' } }
 function St-Now { [System.Windows.Automation.AutomationElement]::FocusedElement.Current }
-function St-Reach([string]$like) { for ($i = 0; $i -lt 40; $i++) { if ((St-Now).AutomationId -like $like) { return $true }; Keys '{TAB}' }; $false }
+function St-Reach([string]$like) {
+    $trail = @()
+    for ($i = 0; $i -lt 40; $i++) { $id = (St-Now).AutomationId; if ($id -like $like) { return $true }; $trail += $id; Keys '{TAB}' }
+    Write-Host "Не дошли до ${like}: $($trail -join ' > ')"; $false
+}
 function St-Recall([string]$id) { Keys '^% '; [void](WaitFor { -not (ById $id 0.2) } 5); Keys '^% '; [void](ById $id 5) }
 function St-Key([string]$tag, [string]$id) {
     if (-not (St-Reach $id)) { Check "A16 $tag`: $id достижим клавиатурой" $false; return }
@@ -77,8 +81,9 @@ Section 'A16 · Основные действия клавиатурой в об
             St-Key $theme 'Source'; [void](ById 'SourceTabWindow' 6); [void](St-Reach 'SourceTabScreen'); Keys '{RIGHT}'
             Check "A16 $theme`: вкладка «Окно» выбрана стрелкой" ((St-Now).AutomationId -eq 'SourceTabWindow') (St-Now).AutomationId
             [void](WaitFor { Search-Like 'SourceWindow' '*Тестовая сцена*' } 10); $row = St-Reach 'SourceWindow*'; Keys '{HOME}'
-            for ($i = 0; $i -lt 12 -and (St-Now).Name -notlike '*Тестовая сцена*'; $i++) { Keys '{DOWN}' }
-            Keys '{ENTER}'; $chosen = WaitFor { (St-Now).Name -like '*Тестовая сцена*выбрано' } 3
+            $trail = @((St-Now).Name)
+            for ($i = 0; $i -lt 12 -and (St-Now).Name -notlike '*Тестовая сцена*'; $i++) { Keys '{DOWN}'; $trail += (St-Now).Name }
+            Shot "A16-$theme-выбор-окна"; Write-Host "Строки списка: $($trail -join ' > ')"; Keys '{ENTER}'; $chosen = WaitFor { (St-Now).Name -like '*Тестовая сцена*выбрано' } 3
             Check "A16 $theme`: окно выбрано клавиатурой" ($row -and $chosen) (St-Now).Name; Keys '{ESC}'
             St-Key $theme 'Record'; Check "A16 $theme`: запись началась" ([bool](ById 'Stop' 10))
             St-Key $theme 'Pause'; Check "A16 $theme`: пауза" ([bool](ById 'Resume' 5))
@@ -88,7 +93,7 @@ Section 'A16 · Основные действия клавиатурой в об
             Check "A16 $theme`: Esc закрывает палитру" ([bool](WaitFor { -not (ById 'InkPen' 0.2) } 5))
             St-Recall 'Pause'  # ввод остался вне панели: она вызывается сочетанием
             $known = St-Known $script:Files '*.mp4'; St-Key $theme 'Stop'
-            Check "A16 $theme`: «Стоп» сохраняет запись" ([bool](St-New $script:Files '*.mp4' $known 30)); Stop-App; $done = $true
+            Check "A16 $theme`: «Стоп» сохраняет запись" ([bool](St-New $script:Files '*.mp4' $known 30)); [void](ById 'Record' 30); Stop-App; $done = $true
         } finally { St-Clean $done "A16-$theme" }
     }
 }
@@ -115,6 +120,7 @@ Section 'A16 · Занятое сочетание' {
         Keys '^%d'; Check 'Под конфликтом Ctrl+Alt+D закрывает рисование' ([bool](WaitFor { -not (ById 'InkPen' 0.2) } 5))
         Keys '^%a'; Check 'Под конфликтом Ctrl+Alt+A открывает выделение' ([bool](WaitFor { St-Region } 5)); Keys '{ESC}'; [void](WaitFor { -not (St-Region) } 5)
         $known = St-Known $script:Files '*.mp4'; Keys '^%s'; Check 'Под конфликтом Ctrl+Alt+S сохраняет' ([bool](St-New $script:Files '*.mp4' $known 30))
+        [void](ById 'Record' 30)  # файл появляется раньше, чем запись закрыта, а --quit во время записи не действует
         Stop-App; $done = $true
     } finally { St-Clean $done 'A16-занято'; [void][SkAcceptSettings]::UnregisterHotKey([IntPtr]::Zero, 0x5151) }
 }

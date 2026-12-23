@@ -83,12 +83,20 @@ gh workflow run windows.yml -f engine=true -f filter=handles
 # Интерфейс, установщик и все сценарии приёмки
 gh workflow run checks.yml -f run=<номер прогона windows>
 
-# Только сценарии: темы capture, session, settings, review
+# Только сценарии: темы capture, session, settings, keyboard, folders, review, long
 gh workflow run checks.yml -f run=<номер> -f basic=false -f topics=session
 
 # Отдельные сценарии по началу названия
 gh workflow run checks.yml -f run=<номер> -f basic=false -f only="A11;История"
+
+# A04 при масштабе экрана 150 %
+gh workflow run checks.yml -f run=<номер> -f basic=false -f topics=capture -f only=A04 -f scale=150
+
+# Длинная запись: 120 минут вместо трёх, 10 пауз и 30 снимков
+gh workflow run checks.yml -f run=<номер> -f basic=false -f topics=long -f minutes=120
 ```
+
+Темы удобно запускать отдельными прогонами одновременно: каждый получает свою машину. Обновление проверяется установщиком следующей версии, он лежит в артефакте `installer-next` и нужен только для этой проверки.
 
 Отчёт `acceptance\отчёт.txt` и снимки экрана лежат в артефакте `checks`. Пункты, которые на виртуальной машине не наблюдаются, отчёт считает отдельно как «не проверено».
 

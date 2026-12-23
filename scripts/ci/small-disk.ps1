@@ -12,5 +12,6 @@ function Disk-Create([int]$mb = 600) {
 }
 function Disk-Remove {
     [IO.File]::WriteAllLines($diskScript, [string[]]@("select vdisk file=`"$diskFile`"", 'detach vdisk'), [Text.Encoding]::ASCII)
-    & diskpart.exe /s $diskScript | Out-Null; Remove-Item $diskFile, $diskScript -Force -ErrorAction SilentlyContinue
+    $text = & diskpart.exe /s $diskScript; Remove-Item $diskFile, $diskScript -Force -ErrorAction SilentlyContinue
+    if (Test-Path $diskFile) { Write-Host "Том не убран: $(($text | Where-Object { $_ }) -join ' ')" }
 }

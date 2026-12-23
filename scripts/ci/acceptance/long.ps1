@@ -26,6 +26,8 @@ Section "Долгая запись: $longMinutes мин, пауз $longPauses, �
             $flash = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass',
                 '-File', "$PSScriptRoot\..\test-window.ps1", '-Title', 'Вспышка', '-Flash'
             try {
+                $load = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass',
+                    '-File', "$PSScriptRoot\..\cpu-log.ps1", '-Path', "`"$($out.FullName)\долгая-нагрузка.txt`""
                 Start-Sleep 3; Front-Window (Ses-Window $flash 'Вспышка'); Start-Tone 440
                 $pictures = (Pictures).Count; $total = 60 * $longMinutes; $clock = Ses-Record; Ses-At $clock 1.5
                 $mic = Ses-Meter 'Microphone'; $speaker = Ses-Meter 'Speaker'
@@ -46,7 +48,7 @@ Section "Долгая запись: $longMinutes мин, пауз $longPauses, �
                 }
                 Ses-At $clock ($mark + $total - $live); $live += $clock.Elapsed.TotalSeconds - $mark
                 $known = @(Ses-Videos | ForEach-Object FullName); Press-Id 'Stop'; $file = Ses-NewVideo $known $folder 900
-            } finally { if (-not $flash.HasExited) { $flash.Kill() } }
+            } finally { foreach ($p in $flash, $load) { if ($p -and -not $p.HasExited) { $p.Kill() } } }
             Stop-Tone
             Check "${tag}: пауз $longPauses и снимков $longShots без аварии и зависания" (
                 $paused -eq $longPauses -and $shots -eq $longShots -and [bool](ById 'Record' 30) -and -not $script:App.HasExited) "пауз $paused, снимков $shots"
