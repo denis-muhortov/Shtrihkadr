@@ -12,8 +12,11 @@
 #include "../model/app_controller.h"
 
 #ifndef SK_VERSION
-#define SK_VERSION "1.0.0"  // задаётся msbuild/Toolchain.props из Versions.props
+#define SK_VERSION 0.0.0
 #endif
+// Номер приходит из msbuild/Common.props без кавычек: экранирование в ключах компилятора ненадёжно.
+#define SK_TEXT_OF(value) #value
+#define SK_TEXT(value) SK_TEXT_OF(value)
 
 namespace sk::help {
 namespace {
@@ -73,7 +76,7 @@ streams::InMemoryRandomAccessStream recolored(const std::filesystem::path& file,
 
 }  // namespace
 
-std::wstring versionText() { return toWide(SK_VERSION); }
+std::wstring versionText() { return toWide(SK_TEXT(SK_VERSION)); }
 
 std::wstring_view themedBrand(std::wstring_view light, std::wstring_view dark, std::wstring_view mono) {
     const AppState& state = app().state();
