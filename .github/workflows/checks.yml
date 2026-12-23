@@ -1,7 +1,7 @@
 # Проверка готового установщика на чистой машине. Вызывается после сборки, а вручную берёт установщик
 # прежнего прогона: правку сценария проверки не нужно ждать вместе со сборкой.
 # Пример: gh workflow run checks.yml -f run=<номер прогона windows>
-# Только сценарии приёмки: -f basic=false -f topics=session
+# Только сценарии приёмки: -f basic=false -f topics=session. Часть из них: -f only="A06;A12"
 name: checks
 on:
   workflow_call:
@@ -9,11 +9,13 @@ on:
       run: { type: string, required: true }
       basic: { type: boolean, default: true }
       topics: { type: string, default: '' }
+      only: { type: string, default: '' }
   workflow_dispatch:
     inputs:
       run: { type: string, required: true, description: 'Номер прогона windows с установщиком' }
       basic: { type: boolean, default: true, description: 'Интерфейс и установщик' }
       topics: { type: string, default: 'capture,session,settings', description: 'Сценарии приёмки' }
+      only: { type: string, default: '', description: 'Начала названий через точку с запятой' }
 permissions:
   contents: read
   actions: read
@@ -80,8 +82,8 @@ jobs:
         if: ${{ !cancelled() && inputs.topics != '' && steps.start.outcome == 'success' }}
         shell: powershell
         timeout-minutes: 35
-        env: { TOPICS: '${{ inputs.topics }}' }
-        run: scripts/ci/ui-acceptance.ps1 -Topic ($env:TOPICS -split ',')
+        env: { TOPICS: '${{ inputs.topics }}', ONLY: '${{ inputs.only }}' }
+        run: scripts/ci/ui-acceptance.ps1 -Topic ($env:TOPICS -split ',') -Only @($env:ONLY -split ';' | Where-Object { $_ })
 
       - name: Установка, обновление, удаление
         if: ${{ !cancelled() && inputs.basic }}

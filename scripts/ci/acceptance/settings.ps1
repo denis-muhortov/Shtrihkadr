@@ -6,6 +6,9 @@ public static class SkAcceptSettings {
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr window, int id, uint mods, uint key);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr window, int id);
+    [DllImport("user32.dll")] static extern int GetSysColor(int index);
+    // Фон окна в действующей теме Windows, RRGGBB.
+    public static int WindowColor() { int c = GetSysColor(5); return (c & 255) << 16 | (c & 0xFF00) | (c >> 16) & 255; }
     [StructLayout(LayoutKind.Sequential)] struct Contrast { public uint size; public uint flags; public IntPtr scheme; }
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool Spi(uint action, uint size, ref Contrast data, uint ini);
     static Contrast Blank() { var c = new Contrast(); c.size = (uint)Marshal.SizeOf(typeof(Contrast)); return c; }
@@ -253,8 +256,8 @@ Section 'A16 · Контрастная тема' {
         [void][SkAcceptSettings]::SetContrast($prior -bor 1); Start-Sleep 4
         Check 'Контрастная тема включена в Windows' (([SkAcceptSettings]::ContrastFlags() -band 1) -eq 1); St-Start 'a16c'
         $b = @(St-Root 'Record')[0].Current.BoundingRectangle; $pixels = [SkAcceptSettings]::Screen($b.X, $b.Y, $b.Width, $b.Height)
-        $share = [SkAcceptSettings]::Like($pixels, 0, 12) / [Math]::Max(1, $pixels.Length)
-        Check 'Панель перешла на системные цвета' ($share -gt 0.4) ('чёрного {0:p0}' -f $share); St-Tour 'контраст'; Stop-App
+        $base = [SkAcceptSettings]::WindowColor(); $share = [SkAcceptSettings]::Like($pixels, $base, 6) / [Math]::Max(1, $pixels.Length)
+        Check 'Панель перешла на системные цвета' ($base -ne 0xFFFFFF -and $share -gt 0.4) ('цвета окна {0:X6} на панели {1:p0}' -f $base, $share); St-Tour 'контраст'; Stop-App
     } finally {
         [void][SkAcceptSettings]::SetContrast($prior); Start-Sleep 3
     }
@@ -339,10 +342,12 @@ Section 'Компактный режим' {
 Section 'История и копирование файла' {
     St-Start 'history'; Pick-Scene; [System.Windows.Forms.Clipboard]::Clear(); $video = St-Record $script:Files
     if (-not $video) { throw 'Нет ролика для истории' }; Press-Id 'CardAction-saved-1'; $path = $video.FullName
-    $copied = { @([System.Windows.Forms.Clipboard]::GetFileDropList()) -contains $path }
-    Check '«Скопировать файл» на карточке кладёт файл в буфер' ([bool](WaitFor $copied 5)); [System.Windows.Forms.Clipboard]::Clear()
+    # Папка временных файлов на CI записана коротким именем: сравнивается сам файл, а не строка пути.
+    $copied = { foreach ($f in [System.Windows.Forms.Clipboard]::GetFileDropList()) { if ((Test-Path $f) -and (Get-Item $f).FullName -eq (Get-Item $path).FullName) { return $true } } }
+    $held = { "в буфере: $(@([System.Windows.Forms.Clipboard]::GetFileDropList()) -join ', '); ждали: $path" }
+    Check '«Скопировать файл» на карточке кладёт файл в буфер' ([bool](WaitFor $copied 5)) (& $held); [System.Windows.Forms.Clipboard]::Clear()
     Press-Id 'More'; Press-Id 'MoreHistory'; $copy = WaitFor { Search-Like 'HistoryCopy' "*$($video.Name)*" } 8; Check 'Ролик есть в истории' ([bool]$copy)
-    [void](Use-Element $copy); Check 'Копирование из истории кладёт файл в буфер' ([bool](WaitFor $copied 5))
+    [void](Use-Element $copy); Check 'Копирование из истории кладёт файл в буфер' ([bool](WaitFor $copied 5)) (& $held)
     [void](Use-Element (Search-Like 'HistoryMore' "*$($video.Name)*")); Start-Sleep -Milliseconds 400; Press-Id 'HistoryRename'
     (ById 'HistoryRenameInput').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('renamed-clip'); Press-Id 'HistoryRenameSave'
     $renamed = Join-Path $script:Files 'renamed-clip.mp4'

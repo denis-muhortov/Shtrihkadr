@@ -1,5 +1,5 @@
 ﻿# Искусственная сцена и общие действия сценариев. Подключается после ui-lib.ps1: ui-tests.ps1, ui-acceptance.ps1.
-# Section учитывает $Only вызвавшего сценария.
+# Section учитывает $Only вызвавшего сценария: начала названий.
 # Консоль прячет сам powershell: скрытый запуск через Start-Process спрятал бы и окно сцены.
 $scene = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "$PSScriptRoot\test-window.ps1"
 $sceneOwner = New-Object System.Windows.Automation.PropertyCondition $UIA::ProcessIdProperty, $scene.Id
@@ -12,7 +12,7 @@ function SceneTitle { $sceneWindow.Current.Name }
 function SceneClicks { [int]('0' + ((SceneTitle) -replace '\D')) }
 
 function Section([string]$name, [scriptblock]$body) {
-    if ($Only -and $name -notin $Only) { return }
+    if ($Only -and -not ($Only | Where-Object { $name -like "$_*" })) { return }
     Write-Host "== $name"
     $script:Report += "== $name"
     try { & $body } catch {
