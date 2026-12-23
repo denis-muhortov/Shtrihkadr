@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" role="img">
+  <title>Штрихкадр · малый знак</title>
+  <defs>
+    <linearGradient id="tile" x2=".7" y2="1">
+      <stop stop-color="#196457"/>
+      <stop offset="1" stop-color="#0a3738"/>
+    </linearGradient>
+  </defs>
+  <rect width="16" height="16" rx="4.25" fill="url(#tile)"/>
+  <g stroke-linecap="round" fill="none">
+    <path d="M8 3.5H5Q3.5 3.5 3.5 5V11Q3.5 12.5 5 12.5H11Q12.5 12.5 12.5 11V8" stroke="#f4fff5" stroke-width="1.6"/>
+    <path d="M6 8.9Q7.6 5.6 8 8Q8.4 10.4 10 7.2" stroke="#87edd1" stroke-width="1.35"/>
+  </g>
+  <circle cx="12" cy="4" r="2.15" fill="#ff8974"/>
+</svg>

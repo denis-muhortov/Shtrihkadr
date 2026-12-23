@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img">
+  <title>Штрихкадр · знак</title>
+  <g stroke-linecap="round" fill="none">
+    <path d="M33 15H20Q13 15 13 22V42Q13 49 20 49H44Q51 49 51 42V31" stroke="currentColor" stroke-width="5"/>
+    <path d="M23 36C27 26 31 25 31 32S35 39 41 30" stroke="currentColor" stroke-width="4.5"/>
+    <circle cx="48" cy="16" r="7.5" fill="currentColor"/>
+  </g>
+</svg>

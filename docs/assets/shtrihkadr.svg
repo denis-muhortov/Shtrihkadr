@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1080" height="800" viewBox="0 0 1080 800" role="img" aria-labelledby="title desc">
+  <title id="title">Штрихкадр — логотип и плавающая панель</title>
+  <desc id="desc">Вверху три состояния значка в трее. Светлая панель позволяет выбрать один из двух экранов.
+    Тёмная панель показывает время записи и открытые инструменты рисования. Жёлтая стрелка — пример разметки.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0.9" y2="1">
+      <stop stop-color="#94d5cc"/><stop offset=".58" stop-color="#d6ebcb"/><stop offset="1" stop-color="#ffe1ac"/>
+    </linearGradient>
+    <linearGradient id="dusk" x2=".85" y2="1">
+      <stop stop-color="#456b76"/><stop offset="1" stop-color="#92aca8"/>
+    </linearGradient>
+    <linearGradient id="app" x2=".7" y2="1">
+      <stop stop-color="#196457"/><stop offset="1" stop-color="#0a3738"/>
+    </linearGradient>
+    <filter id="lift" x="-.25" y="-.5" width="1.5" height="2.25" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#102f2e" flood-opacity=".18"/>
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#102f2e" flood-opacity=".09"/>
+    </filter>
+    <clipPath id="day"><rect x="32" y="148" width="1016" height="360" rx="32"/></clipPath>
+    <clipPath id="night"><rect x="32" y="528" width="1016" height="240" rx="32"/></clipPath>
+    <!-- Знак в сетке 64 × 64. Скруглённая рамка заканчивается живым штрихом. -->
+    <g id="logo">
+      <rect width="64" height="64" rx="17" fill="url(#app)"/>
+      <path d="M33 15H20Q13 15 13 22V42Q13 49 20 49H44Q51 49 51 42V31"
+            stroke="#f4fff5" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path d="M23 36C27 26 31 25 31 32S35 39 41 30"
+            stroke="#87edd1" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <circle cx="48" cy="16" r="7.5" fill="#ff8974"/>
+    </g>
+    <g id="tray">
+      <path d="M14 4H7Q3 4 3 8V20Q3 24 7 24H21Q25 24 25 20V15" fill="none"
+            stroke="#163e39" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+    <g id="display"><rect x="2" y="3" width="20" height="14" rx="2.5"/><path d="M12 17V21M8 21H16"/></g>
+    <g id="window"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="M2 9H22M6 6H6.1M9 6H9.1"/></g>
+    <g id="region"><path d="M3 8V4Q3 3 4 3H8M16 3H20Q21 3 21 4V8M21 16V20Q21 21 20 21H16M8 21H4Q3 21 3 20V16"/>
+      <path d="M12 8V16M8 12H16"/></g>
+    <path id="down" d="M1 3L6 8L11 3"/>
+    <g id="mute"><path d="M8 8V6A4 4 0 0 1 16 6V11M9 13A4 4 0 0 0 14 15M5 10V11A7 7 0 0 0 17 16M19 12V10M12 18V22M9 22H15M2 2L22 22"/></g>
+    <g id="mic"><rect x="8" y="2" width="8" height="13" rx="4"/><path d="M5 10V11A7 7 0 0 0 19 11V10M12 18V22M9 22H15"/></g>
+    <path id="sound" d="M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 5Q25 12 19 19"/>
+    <g id="camera"><path d="M2 9Q2 7 4 7H7L9 4H15L17 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18Z"/>
+      <circle cx="12" cy="13" r="4"/></g>
+    <g id="pen"><path d="M4 15L16 3Q17 2 18 3L21 6Q22 7 21 8L9 20L3 21ZM14 5L19 10M4 15L9 20"/></g>
+    <g id="shield"><path d="M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6Z"/><path d="M8 12L11 15L16 9"/></g>
+    <g id="dots"><path d="M4 12H4.1M12 12H12.1M20 12H20.1" stroke-width="3.6"/></g>
+    <g id="grip"><path d="M1 5H1.1M1 12H1.1M1 19H1.1M8 5H8.1M8 12H8.1M8 19H8.1" stroke-width="3.2"/></g>
+    <g id="scene" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 240C110 222 177 111 278 180S457 230 590 194S712 94 812 149S910 188 1016 123V360H0Z" fill="#87b8a2"/>
+      <path d="M0 158C97 174 152 249 262 232S461 143 610 189S827 311 1016 191V360H0Z" fill="#579989"/>
+      <path d="M0 292Q118 220 257 277T555 274C693 202 774 313 904 231Q974 189 1016 191V360H0Z" fill="#2d746b"/>
+      <path d="M0 239C121 260 152 348 314 322S566 265 738 321S945 280 1016 297V360H0Z" fill="#155552"/>
+    </g>
+  </defs>
+  <rect width="1080" height="800" fill="#f7f8f4" rx="36"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#18332f">
+    <use xlink:href="#logo" transform="translate(46 34) scale(1.25)"/>
+    <text x="147" y="72" font-size="40" font-weight="700" letter-spacing="-1.4">Штрихкадр</text>
+    <text x="149" y="103" font-size="19" fill="#4b645f">Запишите экран. Выделите главное.</text>
+    <g transform="translate(766 45)" text-anchor="middle" font-size="16" fill="#4b645f">
+      <use xlink:href="#tray"/><circle cx="23" cy="5.5" r="5" fill="#147362"/>
+      <text x="14" y="56">Готово</text>
+      <use xlink:href="#tray" x="104"/><circle cx="127" cy="5.5" r="6" fill="#c43836"/>
+      <text x="118" y="56">Запись</text>
+      <use xlink:href="#tray" x="208"/><path d="M228 1V10M235 1V10" stroke="#a25a09" stroke-width="4" stroke-linecap="round"/>
+      <text x="222" y="56">Пауза</text>
+    </g>
+    <g clip-path="url(#day)">
+      <rect x="32" y="148" width="1016" height="360" fill="url(#sky)"/>
+      <circle cx="879" cy="258" r="72" fill="#fff4c8"/>
+      <use xlink:href="#scene" x="32" y="148"/>
+      <path d="M114 234Q124 232 131 240Q134 231 146 229M158 265Q164 262 171 267Q173 259 181 257"
+            stroke="#37665e" stroke-width="3" stroke-linecap="round" fill="none"/>
+    </g>
+    <!-- Выбор монитора. -->
+    <g transform="translate(243 177)">
+      <rect width="468" height="202" rx="24" fill="#fff" filter="url(#lift)"/>
+      <rect x="14" y="14" width="440" height="48" rx="15" fill="#f0f4f1"/>
+      <rect x="18" y="18" width="141" height="40" rx="12" fill="#d1f1e4"/>
+      <g stroke="#4b645f" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <use xlink:href="#display" x="43" y="26" stroke="#10594d"/>
+        <use xlink:href="#window" x="194" y="26"/><use xlink:href="#region" x="329" y="26"/>
+      </g>
+      <g font-size="18" font-weight="600">
+        <text x="77" y="44" fill="#10594d">Экран</text><text x="226" y="44">Окно</text><text x="362" y="44">Область</text>
+      </g>
+      <rect x="14" y="74" width="440" height="55" rx="14" fill="#ebf8f2"/>
+      <g font-size="17">
+        <rect x="29" y="86" width="48" height="31" rx="6" fill="#157362"/>
+        <text x="53" y="108" fill="white" text-anchor="middle" font-weight="600">1</text>
+        <text x="94" y="108" font-weight="600">Экран 1</text><text x="182" y="108" fill="#4b645f">2560 × 1440  ·  Основной</text>
+        <path d="M410 101L416 107L428 94" stroke="#157362" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <rect x="29" y="145" width="48" height="31" rx="6" fill="#e4eeea"/>
+        <text x="53" y="167" text-anchor="middle" font-weight="600">2</text>
+        <text x="94" y="167" font-weight="600">Экран 2</text><text x="182" y="167" fill="#4b645f">1920 × 1080</text>
+      </g>
+    </g>
+    <g transform="translate(243 391)">
+      <rect width="594" height="82" rx="25" fill="#fff" filter="url(#lift)"/>
+      <rect x="40" y="15" width="156" height="52" rx="16" fill="#e4f5ed"/>
+      <rect x="321" y="15" width="142" height="52" rx="16" fill="#bf383c"/>
+      <path d="M209 22V60M477 22V60" stroke="#d7e3df" stroke-width="1.5"/>
+      <g stroke="#18332f" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <use xlink:href="#grip" x="17" y="29" stroke="#728783"/>
+        <use xlink:href="#display" x="55" y="29" stroke="#10594d"/><use xlink:href="#down" x="167" y="36"/>
+        <use xlink:href="#mute" x="227" y="29" stroke="#596963"/><use xlink:href="#sound" x="278" y="29" stroke="#125f51"/>
+        <use xlink:href="#camera" x="496" y="29"/><use xlink:href="#down" x="527" y="36"/>
+        <use xlink:href="#dots" x="554" y="29"/>
+      </g>
+      <circle cx="349" cy="41" r="9" fill="#fff"/>
+      <g font-weight="600" font-size="19"><text x="88" y="48" fill="#10594d">Экран 1</text><text x="371" y="48" fill="white">Запись</text></g>
+    </g>
+    <g clip-path="url(#night)">
+      <rect x="32" y="528" width="1016" height="240" fill="url(#dusk)"/>
+      <use xlink:href="#scene" transform="translate(1048 464) scale(-1 1)" opacity=".6"/>
+      <rect x="32" y="528" width="1016" height="240" fill="#0b2938" opacity=".32"/>
+      <path d="M110 601C201 671 176 545 125 578C77 608 202 664 271 601M226 599Q250 604 276 596L260 638"
+            stroke="#ffdf88" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </g>
+    <!-- Инструменты и управление активной записью. -->
+    <g transform="translate(306 558)">
+      <rect width="510" height="68" rx="22" fill="#203432" stroke="#536a65" filter="url(#lift)"/>
+      <rect x="12" y="10" width="48" height="48" rx="14" fill="#92e2c5"/>
+      <path d="M255 18V50M392 18V50" stroke="#536a65" stroke-width="1.5"/>
+      <g stroke="#eff9f4" fill="none" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <use xlink:href="#pen" x="24" y="22" stroke="#153b34"/>
+        <path d="M78 43L96 25M83 25H96V38"/><rect x="120" y="25" width="22" height="18" rx="3"/>
+        <circle cx="177" cy="34" r="10"/><path d="M215 29V25H235V29M225 25V43M220 43H230"/>
+        <circle cx="290" cy="34" r="16"/><circle cx="290" cy="34" r="11" stroke="none" fill="#ffdf88"/>
+        <path d="M329 34H357" stroke-width="5"/><use xlink:href="#down" x="367" y="29"/>
+        <path d="M426 28H417L424 21M417 28H429C444 28 444 45 429 45H424"/>
+        <path d="M469 25H489M474 25V35L467 44H491L484 35V25M474 35H484M480 44V40"/>
+      </g>
+    </g>
+    <g transform="translate(208 641)">
+      <rect width="664" height="84" rx="25" fill="#192b2a" stroke="#536a65" filter="url(#lift)"/>
+      <circle cx="58" cy="42" r="8" fill="#ff8974"/>
+      <text x="79" y="50" font-size="25" font-weight="600" fill="#eff9f4" style="font-variant-numeric:tabular-nums">02:18</text>
+      <rect x="164" y="16" width="52" height="52" rx="16" fill="#304643"/>
+      <rect x="226" y="16" width="52" height="52" rx="16" fill="#ff8974"/>
+      <rect x="242" y="32" width="20" height="20" rx="4" fill="#4a1616"/>
+      <rect x="420" y="16" width="52" height="52" rx="16" fill="#92e2c5"/>
+      <path d="M296 23V61M403 23V61M539 23V61" stroke="#455d58" stroke-width="1.5"/>
+      <g stroke="#eff9f4" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <use xlink:href="#grip" x="18" y="30" stroke="#adbfba"/>
+        <path d="M184 33V51M196 33V51" stroke-width="5"/>
+        <use xlink:href="#mic" x="313" y="30"/><use xlink:href="#sound" x="363" y="30"/>
+        <use xlink:href="#pen" x="434" y="30" stroke="#153b34"/><use xlink:href="#shield" x="490" y="30"/>
+        <use xlink:href="#camera" x="560" y="30"/><use xlink:href="#down" x="593" y="37"/>
+        <use xlink:href="#dots" x="620" y="30"/>
+      </g>
+    </g>
+  </g>
+</svg>

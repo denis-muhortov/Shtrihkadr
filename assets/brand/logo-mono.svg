@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="296" height="64" viewBox="0 0 296 64" role="img">
+  <title>Штрихкадр</title>
+  <g stroke-linecap="round" fill="none">
+    <path d="M33 15H20Q13 15 13 22V42Q13 49 20 49H44Q51 49 51 42V31" stroke="currentColor" stroke-width="5"/>
+    <path d="M23 36C27 26 31 25 31 32S35 39 41 30" stroke="currentColor" stroke-width="4.5"/>
+    <circle cx="48" cy="16" r="7.5" fill="currentColor"/>
+  </g>
+  <g fill="currentColor" fill-rule="evenodd" transform="translate(81 16)">
+    <path transform="translate(0 0)" d="M0 1Q0 0 1 0H5Q6 0 6 1V22.5H12.4V1Q12.4 0 13.4 0H17.4Q18.4 0 18.4 1V22.5H24.8V1Q24.8 0 25.8 0H29.8Q30.8 0 30.8 1V27Q30.8 28 29.8 28H1Q0 28 0 27Z"/>
+    <path transform="translate(33.1 0)" d="M0 7H18.6V11.8H12.3V28H6.3V11.8H0Z"/>
+    <path transform="translate(54 0)" d="M0 7H5.9V9.8C7.5 7.6 9.4 6.5 12.5 6.5C18 6.5 21 10.8 21 17.1C21 24.1 17.4 28.5 11.9 28.5Q8.1 28.5 6 25.8V36H0ZM5.8 17.5C5.8 21.8 7.8 23.8 10.2 23.8Q14.8 23.8 14.8 17.3Q14.8 11.2 10.5 11.2C7.7 11.2 5.8 13.6 5.8 17.5Z"/>
+    <path transform="translate(78 0)" d="M0 7H5.7V20.6L13.8 7H20V28H14.3V14.6L6.2 28H0Z"/>
+    <path transform="translate(100.3 0)" d="M.1 7H7.1L10.7 13.7L14.5 7H21.1L14.2 17.1L21.4 28H14.3L10.4 20.9L6.4 28H-.4L6.9 17.4Z"/>
+    <path transform="translate(123.8 0)" d="M0 7H6V16.3L13.3 7H20.5L12 16.8L20.7 28H13.1L6 18V28H0Z"/>
+    <path transform="translate(144.8 0)" d="M1.8 8.5C4 7.3 7.1 6.5 10.2 6.5C16.5 6.5 19 9.3 19 15.1V28H13.3V25.2C11.8 27.5 9.7 28.5 6.7 28.5C2.4 28.5 0 26.1 0 22.3Q0 16.1 7.7 15.2L13.2 14.5C13.2 12.1 11.8 10.9 9.2 10.9Q5.4 10.9 1.8 13.4ZM13.2 18.1L9 18.7Q5.8 19.1 5.8 21.5Q5.8 24.2 9 24.2C11.5 24.2 13.2 22.3 13.2 19.9Z"/>
+    <path transform="translate(165.8 0)" d="M0 23.4H2Q5.8 17.8 5.8 7H21.9V23.4H24.5V33.6H19.3V28H5.2V33.6H0ZM8 23.4H16V11.5H11Q10.4 19 8 23.4Z"/>
+    <path transform="translate(192.5 0)" d="M0 7H5.9V9.8C7.5 7.6 9.4 6.5 12.5 6.5C18 6.5 21 10.8 21 17.1C21 24.1 17.4 28.5 11.9 28.5Q8.1 28.5 6 25.8V36H0ZM5.8 17.5C5.8 21.8 7.8 23.8 10.2 23.8Q14.8 23.8 14.8 17.3Q14.8 11.2 10.5 11.2C7.7 11.2 5.8 13.6 5.8 17.5Z"/>
+  </g>
+</svg>
