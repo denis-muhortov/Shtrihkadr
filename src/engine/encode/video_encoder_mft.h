@@ -1,18 +1,18 @@
 #pragma once
 // Внутренний класс H.264-кодировщика поверх IMFTransform.
-#include <strmif.h>
-
 #include <deque>
 #include <memory>
 
 #include "encoders.h"
 #include "mf_util.h"
 
+#include <strmif.h>  // ICodecAPI
+
 namespace sk {
 
 class H264Encoder final : public VideoEncoder {
 public:
-    H264Encoder(const EncodeProfile& profile, EncoderKind kind);
+    H264Encoder(const EncodeProfile& profile, EncoderKind which);
     ~H264Encoder() override;
     Error open();
 

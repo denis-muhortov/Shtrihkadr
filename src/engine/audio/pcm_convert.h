@@ -1,13 +1,13 @@
 #pragma once
 // Внутреннее: собственное преобразование mix format устройства в float 48 кГц стерео. Нужно,
 // когда устройство отвергает AUTOCONVERTPCM.
+#include "../platform/win.h"  // раньше mmreg.h: нужны типы windows.h и NOMINMAX
+
 #include <mmreg.h>
 
 #include <array>
 #include <optional>
 #include <vector>
-
-#include "../platform/win.h"
 
 namespace sk {
 

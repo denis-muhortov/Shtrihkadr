@@ -1,4 +1,7 @@
 #pragma once
+// win.h первым: NOMINMAX должен действовать до заголовков Direct3D, которые тянут windows.h.
+#include "../platform/win.h"
+
 #include <d2d1_3.h>
 #include <d3d11_4.h>
 #include <dwrite_3.h>
@@ -7,8 +10,6 @@
 #include <memory>
 
 #include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
-
-#include "../platform/win.h"
 
 namespace sk {
 

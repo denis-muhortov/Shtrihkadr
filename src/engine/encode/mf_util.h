@@ -1,10 +1,13 @@
 #pragma once
 // Внутренние помощники модуля encode. Наружу не подключается.
+#include "media_types.h"  // первым: настройки windows.h из platform/win.h
+
 #include <combaseapi.h>
 #include <mfapi.h>
 #include <mferror.h>
 #include <mfidl.h>
 #include <mfobjects.h>
+#include <mfreadwrite.h>  // только после mfidl.h
 #include <mftransform.h>
 
 #include <cstdint>
@@ -12,7 +15,6 @@
 #include <vector>
 
 #include "../../core/base/time.h"
-#include "media_types.h"
 
 namespace sk {
 

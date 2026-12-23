@@ -1,9 +1,9 @@
 #pragma once
 // Внутреннее для moveToRecycleBin. Если корзина для файла недоступна (сетевой диск, выключена,
 // файл слишком велик), оболочка при FOF_NOCONFIRMATION удалила бы его навсегда — это запрещаем.
-#include <shobjidl.h>
+#include "win.h"  // раньше shobjidl.h: NOMINMAX и unknwn.h
 
-#include "win.h"
+#include <shobjidl.h>
 
 namespace sk {
 

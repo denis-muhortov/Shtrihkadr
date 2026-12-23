@@ -1,5 +1,7 @@
 #pragma once
 // Внутреннее: общее для перечисления устройств и потоков захвата.
+#include "../platform/win.h"  // раньше системных заголовков: NOMINMAX
+
 #include <mmdeviceapi.h>
 
 #include <string>

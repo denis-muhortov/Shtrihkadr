@@ -1,6 +1,8 @@
 #pragma once
 // Внутреннее: интерфейсы WASAPI одного устройства. Создаются, используются и освобождаются
 // в одном потоке.
+#include "../platform/win.h"  // раньше системных заголовков: NOMINMAX
+
 #include <audioclient.h>
 
 #include <optional>
