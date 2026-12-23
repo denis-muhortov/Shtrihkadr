@@ -5,15 +5,12 @@
 #include "../../core/base/text.h"
 #include "../../engine/platform/journal.h"
 #include "../../engine/platform/shell.h"
-#include "../shell/capture_guard.h"
 #include "messages.h"
 
 namespace sk {
 namespace {
 
 constexpr int kNoticeMs = 6000;
-
-std::filesystem::path sessionsFolder() { return appDataFolder() / L"sessions"; }
 
 }  // namespace
 
@@ -56,6 +53,10 @@ SourceView AppCore::describeSource(const CaptureTarget& target) const {
 
 void AppCore::selectSource(const CaptureTarget& target) {
     if (active() || state_.preparing) return;  // источник ролика фиксирован до остановки
+    if (maskEditing_) {
+        finishMasksFirst();
+        return;
+    }
     const SourceView view = describeSource(target);
     if (view.status == TargetStatus::Gone) {
         state_.source.reset();
@@ -74,6 +75,7 @@ void AppCore::selectSource(const CaptureTarget& target) {
     state_.source = view;
     if (changed) {
         setDrawing(false);
+        const bool uncovered = masks_.active();
         masks_ = {};  // маски закреплены за местом в прежнем кадре
         ink_->setTarget(target);
         inkShapes_.reset();
@@ -81,211 +83,24 @@ void AppCore::selectSource(const CaptureTarget& target) {
         syncShotContext();
         refreshMode();
         windows_->closeCard("source");
+        windows_->closeCard("masks");
+        if (uncovered) {
+            CardContent card;
+            card.kind = CardKind::Attention;
+            card.tag = "masks";
+            card.title = L"Маски сняты";
+            card.text = L"Они относились к прежнему источнику. В новом ничего не скрыто.";
+            card.actions.push_back({L"Скрыть участок", Icon::Shield, [this] { editMasks(); }, true});
+            card.actions.push_back({L"Понятно", Icon::Check, {}});
+            windows_->showCard(std::move(card));
+        }
+        noticeWindowAudio();
     }
     notify(AppChange::Source | AppChange::Masks | AppChange::Drawing);
 }
 
 void AppCore::refreshSource() {
     if (state_.source) state_.source = describeSource(state_.source->target);
-}
-
-bool AppCore::sourceReady(const Action& retry) {
-    refreshSource();
-    notify(AppChange::Source);
-    if (!state_.source) {
-        windows_->showSourcePicker();
-        return false;
-    }
-    if (state_.source->status == TargetStatus::Ready) return true;
-    CardContent card;
-    card.kind = CardKind::Attention;
-    card.tag = "source";
-    if (state_.source->status == TargetStatus::Minimized) {
-        const HWND window = state_.source->target.window;
-        card.title = L"Окно свёрнуто";
-        card.text = L"Разверните его, чтобы запись увидела содержимое.";
-        card.actions.push_back({L"Развернуть", Icon::Expand, [this, window, retry] {
-                                    ShowWindow(window, SW_RESTORE);
-                                    // Окну нужно время на анимацию и первую отрисовку.
-                                    const auto timer = queue_.CreateTimer();
-                                    timer.Interval(std::chrono::milliseconds(500));
-                                    timer.IsRepeating(false);
-                                    timer.Tick([retry, timer](auto&&, auto&&) { retry(); });
-                                    timer.Start();
-                                }, true});
-    } else {
-        // Прежний объект исчез. Другой вместо него выбирает только пользователь.
-        card.title = L"Источник недоступен";
-        card.text = L"Окно закрыто или экран отключён. Выберите, что записать.";
-    }
-    card.actions.push_back({L"Выбрать другой", Icon::Monitor, [this] { execute(Command::ChooseSource); }});
-    windows_->showCard(std::move(card));
-    return false;
-}
-
-RecordRequest AppCore::makeRequest() const {
-    RecordRequest request;
-    request.target = state_.source->target;
-    request.folder = folder(MediaKind::Video);
-    request.sessions = sessionsFolder();
-    request.video = settings_.video;
-    request.audio = settings_.audio;
-    request.audio.microphone = state_.microphone;
-    request.audio.speaker = state_.speaker;
-    request.pointer = settings_.pointer;
-    request.reducedMotion = state_.reducedMotion;
-    request.masks = masks_;
-    return request;
-}
-
-void AppCore::startRecording() {
-    if (!canExecute(Command::StartRecording)) return;
-    const Action retry = [this] { startRecording(); };
-    if (!sourceReady(retry)) return;
-    if (!masksMatchSource()) {
-        CardContent card;
-        card.kind = CardKind::Attention;
-        card.tag = "masks";
-        card.title = L"Проверьте скрытые участки";
-        card.text = L"Источник изменил размер после настройки масок.";
-        card.actions.push_back({L"Проверить маски", Icon::Shield, [this] { editMasks(); }, true});
-        card.actions.push_back({L"Отмена", Icon::Close, {}});
-        windows_->showCard(std::move(card));
-        return;
-    }
-    if (cloudNotice(MediaKind::Video, retry)) return;
-    if (!CaptureGuard::verify() && state_.panelVisible) {
-        CardContent card;
-        card.kind = CardKind::Attention;
-        card.tag = "guard";
-        card.title = L"Панель может попасть в ролик";
-        card.text = L"Windows не исключила её из захвата. Скройте панель и управляйте записью клавишами или из трея.";
-        card.actions.push_back({L"Скрыть и начать", Icon::EyeOff, [this] {
-                                    execute(Command::HidePanel);
-                                    startRecording();
-                                }, true});
-        card.actions.push_back({L"Отмена", Icon::Close, {}});
-        windows_->showCard(std::move(card));
-        return;
-    }
-    RecordRequest request = makeRequest();
-    if (!settings_.video.checkBeforeStart) {
-        launch(std::move(request));
-        return;
-    }
-    state_.preparing = true;
-    notify(AppChange::Mode);
-    longWork_->post([this, request = std::move(request)]() mutable {
-        const auto ready = recorder_->check(request);
-        auto shared = std::make_shared<RecordRequest>(std::move(request));
-        post([this, shared, ready] { onChecked(std::move(*shared), ready); });
-    });
-}
-
-void AppCore::onChecked(RecordRequest request, Recorder::Readiness ready) {
-    state_.preparing = false;
-    notify(AppChange::Mode);
-    if (ready.error) {
-        startFailed(ready.error);
-        return;
-    }
-    auto shared = std::make_shared<RecordRequest>(std::move(request));
-    if (ready.microphone && shared->audio.microphone) {
-        const bool denied = ready.microphone.code == ErrorCode::AudioAccessDenied;
-        CardContent card;
-        card.kind = CardKind::Attention;
-        card.tag = "microphone";
-        card.title = denied ? L"Микрофон закрыт для программ" : L"Микрофон не отвечает";
-        card.text = denied ? L"Разрешите классическим приложениям доступ к микрофону в параметрах Windows."
-                           : errorText(ready.microphone);
-        if (denied)
-            card.actions.push_back({L"Разрешить в Windows", Icon::ExternalLink,
-                                    [] { openSettingsUri(L"ms-settings:privacy-microphone"); }, true, true});
-        else
-            card.actions.push_back({L"Выбрать микрофон", Icon::Microphone,
-                                    [this] { execute(Command::OpenAudioSettings); }, true});
-        card.actions.push_back({L"Продолжить без микрофона", Icon::MicrophoneOff, [this, shared] {
-                                    setMicrophone(false);
-                                    shared->audio.microphone = false;
-                                    launch(*shared);
-                                }});
-        windows_->showCard(std::move(card));
-        return;
-    }
-    if (ready.speaker && shared->audio.speaker) {
-        CardContent card;
-        card.kind = CardKind::Attention;
-        card.tag = "speaker";
-        card.title = L"Звук компьютера недоступен";
-        card.text = errorText(ready.speaker);
-        card.actions.push_back({L"Выбрать устройство", Icon::Speaker,
-                                [this] { execute(Command::OpenAudioSettings); }, true});
-        card.actions.push_back({L"Продолжить без звука", Icon::SpeakerOff, [this, shared] {
-                                    setSpeaker(false);
-                                    shared->audio.speaker = false;
-                                    launch(*shared);
-                                }});
-        windows_->showCard(std::move(card));
-        return;
-    }
-    if (ready.disk.state == DiskState::Low) {
-        CardContent card;
-        card.kind = CardKind::Attention;
-        card.tag = "disk";
-        card.title = L"На диске мало места";
-        card.text = L"Хватит на " + minutesText(ready.disk.secondsLeft) + L" записи.";
-        card.actions.push_back({L"Всё равно начать", Icon::Record, [this, shared] { launch(*shared); }, true});
-        card.actions.push_back({L"Выбрать папку", Icon::Folder, [this] {
-                                    chooseFolder(MediaKind::Video, [this] { startRecording(); });
-                                }});
-        windows_->showCard(std::move(card));
-        return;
-    }
-    launch(std::move(*shared));
-}
-
-void AppCore::launch(RecordRequest request) {
-    if (!recorder_ || active()) return;
-    lowDiskShown_ = false;
-    syncShotContext();
-    for (const char* tag : {"source", "saved", "error", "disk", "microphone", "speaker"}) windows_->closeCard(tag);
-    const Transition started = recorder_->start(std::move(request));
-    if (!started.accepted) return;
-    recorder_->setInk(inkShapes_);
-    recorder_->setPointerSuppressed(state_.drawing || serviceDepth_ > 0);
-    refreshMode();
-    notify(AppChange::Mode | AppChange::Audio);
-}
-
-void AppCore::startFailed(const Error& error) {
-    const Action retry = [this] { startRecording(); };
-    if (error.code == ErrorCode::FolderUnavailable || error.code == ErrorCode::AccessDenied ||
-        error.code == ErrorCode::FileFailed) {
-        folderProblem(MediaKind::Video, error, retry);
-        return;
-    }
-    CardContent card;
-    card.kind = CardKind::Error;
-    card.tag = "error";
-    card.title = L"Запись не началась";
-    card.text = errorText(error);
-    if (error.code == ErrorCode::DiskFull)
-        card.actions.push_back({L"Выбрать папку", Icon::Folder,
-                                [this, retry] { chooseFolder(MediaKind::Video, retry); }, true});
-    else if (error.code == ErrorCode::MediaMissing)
-        card.actions.push_back({L"Открыть компоненты", Icon::ExternalLink,
-                                [] { openSettingsUri(L"ms-settings:optionalfeatures"); }, true, true});
-    else if (error.code == ErrorCode::EncoderUnavailable || error.code == ErrorCode::EncoderFailed)
-        card.actions.push_back({L"Параметры видео", Icon::Sliders, [this] {
-                                    windows_->showSettings(static_cast<int>(SettingsSection::Recording));
-                                }, true});
-    else
-        card.actions.push_back({L"Повторить", Icon::Refresh, retry, true});
-    if (error.code == ErrorCode::SourceUnavailable || error.code == ErrorCode::CaptureDenied ||
-        error.code == ErrorCode::CaptureFailed)
-        card.actions.push_back({L"Выбрать другой источник", Icon::Monitor,
-                                [this] { execute(Command::ChooseSource); }});
-    windows_->showCard(std::move(card));
 }
 
 void AppCore::resumeRecording() {
@@ -348,7 +163,7 @@ void AppCore::onAborted(Error error) {
     refreshMode();
     notify(AppChange::Mode | AppChange::Audio);
     if (quitting_) {
-        quit();
+        leave();
         return;
     }
     if (std::exchange(restart_, false) && error.code == ErrorCode::Cancelled) {
@@ -362,14 +177,15 @@ void AppCore::onFinished(RecordResult result) {
     refreshMode();
     setDrawing(false);
     ink_->clear();  // пояснения относились к законченному ролику
-    windows_->closeTransient();
+    windows_->settleMaskEditor();
+    windows_->closeFrameCheck();
     for (const char* tag : {"disk", "microphone", "speaker", "pause", "exit", "frames"}) windows_->closeCard(tag);
     if (!settings_.audio.rememberMicrophone) state_.microphone = false;
     refreshSource();
     if (!result.error) rememberVideo(result);
     notify(AppChange::Mode | AppChange::Audio | AppChange::Source | AppChange::Masks);
-    if (quitting_) quit();
-    else if (result.error) showUnsaved(result);
+    if (quitting_) leave();
+    else if (result.error) showUnassembled(result);
     else showSaved(result);
 }
 
@@ -385,7 +201,7 @@ void AppCore::rememberVideo(const RecordResult& result) {
     remember(std::move(item));
 }
 
-void AppCore::showUnsaved(const RecordResult& result) {
+void AppCore::showUnassembled(const RecordResult& result) {
     CardContent card;
     card.kind = CardKind::Error;
     card.tag = "error";

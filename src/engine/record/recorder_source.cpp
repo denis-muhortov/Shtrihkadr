@@ -147,12 +147,13 @@ void RecorderImpl::applyMasks(const MaskSet& masks) {
         const std::lock_guard lock(mutex_);
         const SessionState state = machine_.state();
         if (state == SessionState::Idle || state == SessionState::Saving) return {};
+        masks_ = next;
         if (geometry && !framePermitted(*next, *geometry)) {
+            // Набор запоминается и здесь: пока его не проверят заново, кадр не выдаётся ни ролику, ни снимку.
             geometryFlagged_ = true;
             applyLocked(machine_.interrupt(PauseReason::GeometryChanged), {ErrorCode::MaskGeometryChanged});
             return Error{ErrorCode::MaskGeometryChanged};
         }
-        masks_ = next;
         geometryFlagged_ = false;
         machine_.endMaskEdit();
         machine_.clearObstacle(PauseReason::GeometryChanged);

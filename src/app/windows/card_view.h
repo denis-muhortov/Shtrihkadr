@@ -10,7 +10,7 @@ namespace sk::card {
 struct CardElement {
     winrt::Microsoft::UI::Xaml::Controls::Border root{nullptr};
     winrt::Microsoft::UI::Xaml::Controls::TextBlock title{nullptr};
-    winrt::Microsoft::UI::Xaml::Controls::Button first{nullptr};  // куда встаёт фокус: первое действие или крестик
+    winrt::Microsoft::UI::Xaml::Controls::Button first{nullptr};  // действие или крестик; пусто у holds без действий
 };
 
 struct CardEvents {

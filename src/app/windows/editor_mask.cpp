@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "editor_mask.h"
 
+#include "editor_controls.h"
 #include "views.h"
 
 namespace sk {
@@ -12,16 +13,27 @@ class MaskWindow final : public MaskEditorView {
 public:
     void open(Image frame, GeometryKey geometry, MaskSet current,
               std::function<void(std::optional<MaskSet>)> done) override {
-        if (!session_) session_ = MaskSession::create();
+        if (!session_) {
+            session_ = MaskSession::create();
+            session_->suspend(locked_);
+        }
         session_->open(std::move(frame), geometry, std::move(current), std::move(done));
     }
 
-    void close() override {
-        if (session_) session_->cancel();
+    void raise() override {
+        if (session_) session_->raise();
+    }
+    void settle() override {
+        if (session_) session_->settle();
+    }
+    void suspend(bool hidden) override {
+        locked_ = hidden;
+        if (session_) session_->suspend(hidden);
     }
 
 private:
     std::shared_ptr<MaskSession> session_;
+    bool locked_ = false;
 };
 
 }  // namespace
@@ -62,15 +74,20 @@ void MaskSession::build() {
         if (const auto self = weak.lock()) self->surface_->canvas().focus();
     });
     window_->closing = [weak] {
-        if (const auto self = weak.lock()) self->cancel();
+        if (const auto self = weak.lock()) self->requestClose();
         return false;  // окно прячет finish()
     };
     // Запись могла начаться или закончиться, пока окно открыто.
     token_ = app().subscribe([weak](AppChange change) {
         const auto self = weak.lock();
-        if (self && has(change, AppChange::Mode))
-            self->page_->Recorded().Visibility(app().state().mode == PanelMode::Ready ? mux::Visibility::Collapsed
-                                                                                       : mux::Visibility::Visible);
+        if (!self || !has(change, AppChange::Mode)) return;
+        const PanelMode mode = app().state().mode;
+        self->page_->Recorded().Visibility(mode == PanelMode::Ready ? mux::Visibility::Collapsed
+                                                                    : mux::Visibility::Visible);
+        // Новая запись: сообщение о прежней больше не нужно.
+        if (std::exchange(self->mode_, mode) == PanelMode::Ready && mode != PanelMode::Ready &&
+            std::exchange(self->ended_, false))
+            self->refresh();
     });
 }
 
@@ -85,14 +102,74 @@ void MaskSession::open(Image frame, GeometryKey geometry, MaskSet current, Done 
     page_->ShowSource().IsChecked(false);
     const auto source = std::make_shared<const Image>(std::move(frame));
     surface_->load(source, std::move(current), geometry, EditorTool::Plate);
+    if (cover_.admit()) present();
+}
+
+void MaskSession::present() {
     window_->show();
     surface_->canvas().focus();
+}
+
+void MaskSession::raise() {
+    if (!done_ || cover_.locked()) return;
+    window_->show();
+    if (!dialog_) surface_->canvas().focus();
+}
+
+void MaskSession::suspend(bool hidden) {
+    if (hidden) {
+        dismissQuestion();
+        cover_.lock(window_->hwnd());
+    } else if (cover_.unlock(window_->hwnd())) {
+        present();
+    }
+}
+
+bool MaskSession::changed() const {
+    return surface_->loaded() && (surface_->gesture().active() || surface_->model().masks() != before_);
+}
+
+void MaskSession::settle() {
+    if (!done_) return;
+    if (!changed()) {
+        cancel();
+        return;
+    }
+    ended_ = true;
+    refresh();
+    ui::announce(page_->Status(), kRecordingEnded);
+}
+
+void MaskSession::requestClose() {
+    if (!done_ || cover_.locked()) return;
+    surface_->gesture().cancel();
+    surface_->update();
+    if (!changed()) {
+        cancel();
+        return;
+    }
+    window_->show();  // закрытие с панели задач приходит и к свёрнутому окну: вопрос должен быть виден
+    if (dialog_) return;
+    dialog_ = confirmDialog(page_->Root(), L"Закрыть без изменений?", L"Новые участки не будут скрыты.", L"Закрыть",
+                            [weak = weak_from_this(), question = ++question_](bool yes) {
+                                const auto self = weak.lock();
+                                if (!self || self->question_ != question) return;
+                                self->dialog_ = nullptr;
+                                if (yes) self->cancel();
+                            });
+}
+
+void MaskSession::dismissQuestion() {
+    ++question_;
+    if (const auto dialog = std::exchange(dialog_, nullptr)) dialog.Hide();
 }
 
 void MaskSession::finish(std::optional<MaskSet> result) {
     if (!done_) return;
     const auto done = std::exchange(done_, nullptr);
-    if (const auto dialog = std::exchange(dialog_, nullptr)) dialog.Hide();
+    cover_.forget();
+    dismissQuestion();
+    ended_ = false;
     list_->clear();
     surface_->unload();  // кадр источника освобождается
     window_->hide();

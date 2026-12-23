@@ -23,6 +23,7 @@ public:
         std::function<void(bool)> suspended;
         std::function<void(RemoteCommand)> remote;
         std::function<bool()> busy;                  // true — идёт сеанс, выключение нужно придержать
+        std::function<bool()> unsaved;               // есть снимки только в памяти: спросить пользователя
         std::function<void()> endSession;            // сохранить всё, пока Windows ждёт
     };
     static constexpr UINT kTrayMessage = WM_APP + 1;

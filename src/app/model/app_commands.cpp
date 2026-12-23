@@ -41,6 +41,7 @@ CommandInfo describe(Command command, const AppState& state) {
                              : info(Icon::Pen, L"Рисовать", HotkeyCommand::ToggleDrawing);
     case Command::EditMasks: return info(Icon::Shield, L"Скрыть участок");
     case Command::RemoveMasks: return info(Icon::Trash, L"Снять все маски");
+    case Command::CheckFrame: return info(Icon::Eye, L"Проверить кадр");
     case Command::ToggleCursor:
         return pointer.showCursor ? info(Icon::Cursor, L"Не показывать курсор") : info(Icon::Cursor, L"Показывать курсор");
     case Command::ToggleHalo:
@@ -86,8 +87,9 @@ bool AppCore::canExecute(Command command) const {
                (s == SessionState::Paused && state_.recorder.resumeBlocker == RejectReason::None);
     case Command::StopRecording: return running;
     case Command::ToggleDrawing: return state_.source.has_value() && s != SessionState::Saving;
-    case Command::EditMasks: return state_.source.has_value() && (idle || running);
-    case Command::RemoveMasks: return state_.maskCount > 0 && (idle || running);
+    case Command::EditMasks: return state_.source.has_value() && !state_.preparing && (idle || running);
+    case Command::RemoveMasks: return state_.maskCount > 0 && !state_.preparing && (idle || running);
+    case Command::CheckFrame: return running;
     case Command::ShotCurrent: return running || (idle && state_.source.has_value());
     case Command::ShotLastRegion: return lastShotRegion_.has_value();
     default: return true;
@@ -129,6 +131,10 @@ void AppCore::execute(Command command) {
         return;
     case Command::ChooseSource:
         if (!canExecute(command)) return;
+        if (maskEditing_) {
+            finishMasksFirst();
+            return;
+        }
         refreshSource();
         windows_->showSourcePicker();
         return;
@@ -152,12 +158,29 @@ void AppCore::execute(Command command) {
     case Command::ToggleDrawing: setDrawing(!state_.drawing); return;
     case Command::EditMasks: editMasks(); return;
     case Command::RemoveMasks: confirmRemoveMasks(); return;
+    case Command::CheckFrame: checkFrame(true, true); return;
     case Command::ToggleCursor: pointer(&PointerSettings::showCursor); return;
     case Command::ToggleHalo: pointer(&PointerSettings::halo); return;
     case Command::ToggleClicks: pointer(&PointerSettings::clicks); return;
-    case Command::ToggleShortcuts: pointer(&PointerSettings::shortcuts); return;
+    case Command::ToggleShortcuts:
+        pointer(&PointerSettings::shortcuts);
+        if (settings_.pointer.shortcuts && settings_.pointer.allowedShortcuts.empty()) {
+            CardContent card;
+            card.kind = CardKind::Attention;
+            card.tag = "shortcuts";
+            card.title = L"Отметьте сочетания";
+            card.text = L"В ролик попадут только выбранные. Пока не выбрано ни одного.";
+            card.actions.push_back({L"Выбрать сочетания", Icon::Keyboard, [this] {
+                                        windows_->showSettings(static_cast<int>(SettingsSection::Look));
+                                    }, true});
+            windows_->showCard(std::move(card));
+        }
+        return;
     case Command::ShotDefault: {
-        if (active() && state_.mode != PanelMode::Countdown) { shotCurrent(); return; }
+        if (active() && state_.mode != PanelMode::Countdown) {
+            execute(Command::ShotCurrent);
+            return;
+        }
         static constexpr Command kActions[] = {Command::ShotRegion, Command::ShotCurrent, Command::ShotMonitor,
                                                Command::ShotWindow, Command::ShotLastRegion};
         const Command action = kActions[static_cast<std::size_t>(settings_.shots.idleAction)];
@@ -165,11 +188,11 @@ void AppCore::execute(Command command) {
         execute(canExecute(action) ? action : Command::ShotRegion);
         return;
     }
-    case Command::ShotCurrent: shotCurrent(); return;
-    case Command::ShotMonitor: shotMonitor(); return;
-    case Command::ShotWindow: shotWindow(); return;
-    case Command::ShotLastRegion: shotLastRegion(); return;
-    case Command::ShotRegion: shotRegion(); return;
+    case Command::ShotCurrent: if (roomForShot()) shotCurrent(); return;
+    case Command::ShotMonitor: if (roomForShot()) shotMonitor(); return;
+    case Command::ShotWindow: if (roomForShot()) shotWindow(); return;
+    case Command::ShotLastRegion: if (roomForShot()) shotLastRegion(); return;
+    case Command::ShotRegion: if (roomForShot()) shotRegion(); return;
     case Command::OpenHistory: windows_->showHistory(); return;
     case Command::OpenSettings: windows_->showSettings(static_cast<int>(SettingsSection::General)); return;
     case Command::OpenAudioSettings: windows_->showSettings(static_cast<int>(SettingsSection::Audio)); return;

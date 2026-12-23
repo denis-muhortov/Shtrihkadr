@@ -21,16 +21,26 @@ public:
         if (it == sessions_.end()) {
             sessions_.push_back(ShotSession::create(static_cast<int>(sessions_.size())));
             it = std::prev(sessions_.end());
+            (*it)->suspend(locked_);
         }
         (*it)->open(std::move(shot), std::move(closed));
     }
 
-    void closeAll() override {
-        for (const auto& session : sessions_) session->discard();
+    std::size_t unsaved() const override {
+        return static_cast<std::size_t>(
+            std::count_if(sessions_.begin(), sessions_.end(), [](const auto& s) { return s->lost(); }));
+    }
+    void raise() override {
+        for (const auto& session : sessions_) session->raise();
+    }
+    void suspend(bool hidden) override {
+        locked_ = hidden;
+        for (const auto& session : sessions_) session->suspend(hidden);
     }
 
 private:
     std::vector<std::shared_ptr<ShotSession>> sessions_;
+    bool locked_ = false;
 };
 
 }  // namespace
@@ -100,7 +110,10 @@ void ShotSession::open(PendingShot shot, std::function<void()> closed) {
                                                                         : EditorTool::Pen;
     open_ = true;
     surface_->load(source, std::move(masks), geometry, tool);
+    if (cover_.admit()) present();
+}
 
+void ShotSession::present() {
     window_->show();
     if (!std::exchange(placed_, true) && cascade_ > 0) {
         RECT rect{};
@@ -114,15 +127,30 @@ void ShotSession::open(PendingShot shot, std::function<void()> closed) {
         ui::announce(page_->ReviewTitle(), std::wstring_view{page_->ReviewTitle().Text()}, true);
 }
 
-void ShotSession::discard() {
-    if (open_) finish();
+void ShotSession::raise() {
+    if (open_ && !cover_.locked()) window_->show();
+}
+
+void ShotSession::suspend(bool hidden) {
+    if (hidden) {
+        dismissQuestion();
+        cover_.lock(window_->hwnd());
+    } else if (cover_.unlock(window_->hwnd())) {
+        present();
+    }
+}
+
+void ShotSession::dismissQuestion() {
+    ++question_;
+    if (const auto dialog = std::exchange(dialog_, nullptr)) dialog.Hide();
 }
 
 void ShotSession::finish() {
     if (!open_) return;
     open_ = false;
     ++generation_;
-    if (const auto dialog = std::exchange(dialog_, nullptr)) dialog.Hide();
+    cover_.forget();
+    dismissQuestion();
     entry_->cancel();
     surface_->unload();  // кадр освобождается
     window_->hide();

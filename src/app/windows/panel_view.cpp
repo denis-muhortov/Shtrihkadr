@@ -63,9 +63,14 @@ Panel::Panel() {
     // Высота шрифта и первое применение шаблонов известны только после загрузки дерева.
     page_->Card().Loaded(life_.wrap([this](auto&&, auto&&) { relayout(false); }));
     page_->Root().KeyDown(life_.wrap([](auto&&, Input::KeyRoutedEventArgs const& args) {
-        if (args.Key() != VirtualKey::F6) return;
-        args.Handled(true);
-        focusCards();
+        if (args.Key() == VirtualKey::F6) {
+            args.Handled(true);
+            focusCards();
+        } else if (args.Key() == VirtualKey::Escape && app().state().mode == PanelMode::Countdown) {
+            // Esc отменяет только отсчёт: запись и маски он не трогает.
+            args.Handled(true);
+            app().execute(Command::CancelCountdown);
+        }
     }));
     host_->closeRequested = [] { app().execute(Command::HidePanel); };
     // Отложенно: сообщение о новом DPI приходит изнутри перемещения окна.

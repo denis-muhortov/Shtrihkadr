@@ -192,7 +192,7 @@ void HistoryWindowView::checkFiles() {
     const auto lost = std::make_shared<std::vector<std::string>>();
     const auto found = std::make_shared<std::vector<std::string>>();
     // Сетевой диск может отвечать долго, поэтому не в потоке интерфейса.
-    app().background(
+    app().backgroundFiles(
         [paths, lost, found] {
             for (const auto& path : *paths) {
                 std::error_code ignored;

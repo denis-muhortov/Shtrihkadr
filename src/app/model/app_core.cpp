@@ -50,12 +50,16 @@ void AppCore::connectSystem() {
     on.displayChanged = [this] { post([this] { onDisplayChanged(); }); };
     on.appearanceChanged = [this] { refreshAppearance(); };
     on.sessionLocked = [this](bool locked) { onSessionLocked(locked); };
-    on.suspended = [this](bool suspended) { if (recorder_) recorder_->onSuspend(suspended); };
+    on.suspended = [this](bool suspended) {
+        if (suspended) ++startEpoch_;
+        if (recorder_) recorder_->onSuspend(suspended);
+    };
     on.remote = [this](RemoteCommand command) {
         if (command == RemoteCommand::Show) execute(Command::ShowPanel);
-        else if (command == RemoteCommand::Quit && !active()) quit();
+        else if (command == RemoteCommand::Quit && !active()) leave();
     };
     on.busy = [this] { return active(); };
+    on.unsaved = [this] { return heldShots() > 0 || saving_ > 0; };
     on.endSession = [this] { endSession(); };
     events_ = std::make_unique<SystemEvents>(std::move(on));
     tray_ = std::make_unique<Tray>(events_->hwnd(), SystemEvents::kTrayMessage);
@@ -68,6 +72,8 @@ void AppCore::createServices() {
     longWork_ = std::make_unique<WorkQueue>(WorkQueue::Apartment::Multi);
     fileWork_ = std::make_unique<WorkQueue>(WorkQueue::Apartment::Single);
     viewWork_ = std::make_unique<WorkQueue>(WorkQueue::Apartment::Multi);
+    diskWork_ = std::make_unique<WorkQueue>(WorkQueue::Apartment::Multi);
+    recoverWork_ = std::make_unique<WorkQueue>(WorkQueue::Apartment::Multi);
 
     // События приходят из потоков рекордера.
     RecorderEvents events;
@@ -75,12 +81,23 @@ void AppCore::createServices() {
         post([this] {
             refreshMode();
             notify(AppChange::Mode | AppChange::Audio | AppChange::Masks);
+            offerFrameCheck();
         });
     };
     events.notice = [this](Notice notice) { post([this, notice] { onNotice(notice); }); };
     events.finished = [this](RecordResult result) {
         auto shared = std::make_shared<RecordResult>(std::move(result));
-        post([this, shared] { onFinished(std::move(*shared)); });
+        {
+            const std::lock_guard lock(finishedMutex_);
+            finished_ = shared;
+        }
+        post([this, shared] {
+            {
+                const std::lock_guard lock(finishedMutex_);
+                finished_.reset();
+            }
+            onFinished(std::move(*shared));
+        });
     };
     events.aborted = [this](Error error) { post([this, error] { onAborted(error); }); };
     recorder_ = Recorder::create(std::move(events));
@@ -119,7 +136,12 @@ void AppCore::showStartupCards() {
         card.kind = CardKind::Error;
         card.tag = "engine";
         card.title = L"Запись недоступна";
-        card.text = L"Не удалось подготовить видеокарту или компоненты Windows. Снимки и настройки работают.";
+        card.text = L"Не удалось подготовить видеокарту или компоненты Windows. Перезапустите программу. "
+                    L"Если не поможет, обновите драйвер видеокарты. Снимки и настройки работают.";
+        card.actions.push_back({L"Диагностика", Icon::Info, [this] {
+                                    windows_->showSettings(static_cast<int>(SettingsSection::Data));
+                                }, true, true});
+        card.actions.push_back({L"Выйти", Icon::Exit, [this] { execute(Command::Exit); }});
         windows_->showCard(std::move(card));
     }
     if (!settings_.general.firstRunDone && state_.panelVisible) {
@@ -270,10 +292,11 @@ void AppCore::onHotkey(int index) {
 
 void AppCore::onSessionLocked(bool locked) {
     if (locked) {
+        ++startEpoch_;
         setDrawing(false);
         ink_->hideAll();
-        windows_->closeTransient();
     }
+    windows_->sessionLocked(locked);
     if (recorder_) recorder_->onSessionLocked(locked);
 }
 
@@ -338,72 +361,17 @@ void AppCore::background(std::function<void()> work, std::function<void()> done)
     });
 }
 
-void AppCore::post(std::function<void()> action) {
-    queue_.TryEnqueue([this, action = std::move(action)] {
-        if (!stopped_) action();
+void AppCore::backgroundFiles(std::function<void()> work, std::function<void()> done) {
+    if (!diskWork_) return;
+    diskWork_->post([this, work = std::move(work), done = std::move(done)] {
+        work();
+        if (done) post(done);
     });
 }
 
-void AppCore::requestExit() {
-    if (!active()) {
-        quit();
-        return;
-    }
-    if (state_.mode == PanelMode::Countdown) {
-        quitting_ = true;
-        recorder_->cancel();
-        return;
-    }
-    if (state_.mode == PanelMode::Saving) {
-        quitting_ = true;  // выйти сразу после сохранения
-        return;
-    }
-    execute(Command::ShowPanel);
-    CardContent card;
-    card.kind = CardKind::Attention;
-    card.tag = "exit";
-    card.title = L"Идёт запись";
-    card.text = L"Сначала сохраним ролик, затем программа закроется.";
-    card.actions.push_back({L"Остановить и сохранить", Icon::Stop, [this] {
-                                quitting_ = true;
-                                recorder_->stop(StopReason::AppExit);
-                            }, true});
-    card.actions.push_back({L"Отмена", Icon::Close, {}});
-    windows_->showCard(std::move(card));
-}
-
-void AppCore::endSession() {
-    if (active()) {
-        recorder_->stop(StopReason::AppExit);
-        recorder_->waitFinished();
-    }
-    flush();
-}
-
-void AppCore::quit() {
-    // Команда могла прийти из обработчика объекта, который сейчас будет уничтожен.
-    post([this] {
-        journal("app.exit");
-        flush();
-        stopped_ = true;
-        tick_.Stop();
-        saveTimer_.Stop();
-        listeners_.clear();
-        hotkeys_.reset();
-        tray_.reset();
-        // Потоки завершаются первыми: их задачи обращаются к рекордеру и сервису снимков.
-        viewWork_.reset();
-        fileWork_.reset();
-        longWork_.reset();
-        shotWork_.reset();
-        shotsReady_ = nullptr;
-        shots_.reset();
-        ink_.reset();
-        windows_.reset();
-        recorder_.reset();
-        recordingFlag_.set(false);
-        events_.reset();
-        winrt::Microsoft::UI::Xaml::Application::Current().Exit();
+void AppCore::post(std::function<void()> action) {
+    queue_.TryEnqueue([this, action = std::move(action)] {
+        if (!stopped_) action();
     });
 }
 

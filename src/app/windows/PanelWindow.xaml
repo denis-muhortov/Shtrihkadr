@@ -46,7 +46,8 @@
                     </StackPanel>
                 </Border>
 
-                <StackPanel x:Name="AttentionGroup" Orientation="Horizontal" Spacing="8" Margin="4,4,8,4" Visibility="Collapsed">
+                <StackPanel x:Name="AttentionGroup" Orientation="Horizontal" Spacing="8" Margin="4,4,8,4" Background="Transparent"
+                            Visibility="Collapsed">
                     <local:SkIcon Glyph="warning" Foreground="{ThemeResource SkPauseForeBrush}" VerticalAlignment="Center"/>
                     <TextBlock x:Name="AttentionText" AutomationProperties.AutomationId="Attention" Style="{StaticResource SkTextStrong}"
                                MaxWidth="200" MaxLines="3" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -83,6 +84,8 @@
                         <TextBlock x:Name="ResumeText" Text="Продолжить" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
+                <Button x:Name="CheckButton" Style="{StaticResource SkIconButton}" Background="{ThemeResource SkControlBrush}"
+                        MinWidth="40" Margin="0,0,4,0" Visibility="Collapsed"/>
                 <Button x:Name="StopButton" Style="{StaticResource SkRecordButton}" Padding="10,8" MinWidth="40" Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <local:SkIcon Glyph="stop"/>
@@ -115,12 +118,15 @@
                     </Grid>
                 </Button>
 
-                <Button x:Name="RecordButton" Style="{StaticResource SkRecordButton}" Margin="4,0,0,0">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <local:SkIcon Glyph="record"/>
-                        <TextBlock x:Name="RecordText" Text="Запись" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
+                <!-- Неактивная кнопка подсказку не показывает: причину держит обёртка. -->
+                <Border x:Name="RecordHost" Margin="4,0,0,0" VerticalAlignment="Center" Background="Transparent">
+                    <Button x:Name="RecordButton" Style="{StaticResource SkRecordButton}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <local:SkIcon Glyph="record"/>
+                            <TextBlock x:Name="RecordText" Text="Запись" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </Border>
 
                 <Border x:Name="DividerB" Style="{StaticResource SkDivider}"/>
 

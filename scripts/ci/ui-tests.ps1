@@ -25,7 +25,7 @@ function Section([string]$name, [scriptblock]$body) {
         Shot "сбой-$($script:Failed)"
         Tree "сбой-$($script:Failed)"
     }
-    if ($script:App -and $script:App.HasExited) { Check "$name без аварийного завершения" $false "код $($script:App.ExitCode)" }
+    if ($script:App -and $script:App.HasExited -and $script:App.ExitCode -ne 0) { Check "$name без аварийного завершения" $false "код $($script:App.ExitCode)" }
 }
 # Длительность ролика по данным Проводника, секунды.
 function Duration([string]$path) {
@@ -48,12 +48,18 @@ function Click-Button {
     [Native]::Press(); Start-Sleep -Milliseconds 50; [Native]::Release(); Start-Sleep -Milliseconds 300
 }
 
-# Строка списка по идентификатору и части имени.
+# Строка списка по началу идентификатора и части имени: к идентификатору строки добавлен её номер.
 function Search-Like([string]$id, [string]$name) {
-    $condition = New-Object System.Windows.Automation.PropertyCondition $UIA::AutomationIdProperty, $id
     foreach ($root in Roots) {
-        foreach ($e in $root.FindAll($Descendants, $condition)) { if ($e.Current.Name -like $name) { return $e } }
+        foreach ($e in $root.FindAll($Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+            if ($e.Current.AutomationId -like "$id*" -and $e.Current.Name -like $name) { return $e }
+        }
     }
+}
+# Заголовок сообщения с этим тегом. Диктор слышит перед ним «Внимание:» или «Ошибка:».
+function Card-Title([string]$tag, [double]$seconds = 5) {
+    $title = ById "CardTitle-$tag" $seconds
+    if ($title) { $title.Current.Name } else { '' }
 }
 $SettingsPages = 'General', 'Storage', 'Recording', 'Audio', 'Shots', 'Look', 'Keys', 'Data' | ForEach-Object { "SettingsNav$_" }
 
@@ -119,7 +125,7 @@ function Safety-Scenario {
     Check 'Щит показывает маску до старта' ([bool](ById 'Masks' 3))
     Press-Id 'Source'; Press-Id 'SourceTabScreen'
     [void](Use-Element (ById 'SourceMonitor1' 5)); Start-Sleep -Milliseconds 500; Keys '{ESC}'
-    Check 'О снятых масках сказано' ([bool](ByName 'Маски сняты' 3))
+    Check 'О снятых масках сказано' ((Card-Title 'masks') -like '*Маски сняты')
     Shot '51-маски-сняты'
     Pick-Scene
 
@@ -128,7 +134,7 @@ function Safety-Scenario {
     [void](ById 'Stop' 10)
     Start-Sleep 1
     Press-Id 'Camera'; Start-Sleep 1; Press-Id 'Camera'; Start-Sleep 1
-    Check 'Оба снимка ждут проверки' ([bool](ByName 'Проверьте 2 снимка' 3))
+    Check 'Оба снимка ждут проверки' ((Card-Title 'review') -like '*Проверьте 2 снимка')
     Check 'До проверки файлов нет' ((Pictures).Count -eq $before)
     Press-Name 'Проверить'
     Check 'Редактор снимка открылся' ([bool](ById 'ShotCanvas' 8))
@@ -151,7 +157,7 @@ function Safety-Scenario {
     Check 'Проверенный снимок сохранён' ([bool](WaitFor { (Pictures).Count -eq $before + 1 } 8))
 
     Press-Id 'More'; Press-Id 'MoreExit'
-    Check 'Выход спрашивает о несохранённом снимке' ([bool](ByName 'Есть несохранённые снимки' 5))
+    Check 'Выход спрашивает о несохранённом снимке' ((Card-Title 'exit') -like '*Есть несохранённые снимки')
     Check 'Программа ждёт ответа' (-not $script:App.HasExited)
     Shot '54-выход'
     Press-Name 'Выйти без сохранения'

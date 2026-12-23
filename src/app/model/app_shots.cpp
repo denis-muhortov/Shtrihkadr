@@ -14,22 +14,32 @@ constexpr int kSavedMs = 7000;
 
 }  // namespace
 
-void AppCore::withShots(std::function<void(ShotService&)> work) {
-    shotWork_->post([this, work = std::move(work)] {
-        if (!shots_) {
-            auto created = ShotService::create(recorder_.get());
-            if (!created) {
-                const Error error = created.error();
-                journalError("shot.create", error);
-                post([this, error] { shotFailed(error, {}); });
-                return;
+void AppCore::withShots(std::function<void(ShotService&)> work, Action failed) {
+    shotWork_->post([this, work = std::move(work), failed = std::move(failed)] {
+        // Отказ возвращается всегда: вызвавший мог приостановить рисование или ждать окно.
+        const auto refuse = [this, &failed](const Error& error) {
+            journalError("shot.service", error);
+            post([this, failed, error] {
+                if (failed) failed();
+                shotFailed(error, {});
+            });
+        };
+        try {
+            if (!shots_) {
+                auto created = ShotService::create(recorder_.get());
+                if (!created) {
+                    refuse(created.error());
+                    return;
+                }
+                shots_ = std::move(*created);
+                const std::lock_guard lock(contextMutex_);
+                setShotContext(*shots_, context_);
+                shotsReady_ = shots_.get();
             }
-            shots_ = std::move(*created);
-            const std::lock_guard lock(contextMutex_);
-            setShotContext(*shots_, context_);
-            shotsReady_ = shots_.get();
+            work(*shots_);
+        } catch (const std::exception&) {
+            refuse(Error{ErrorCode::CaptureFailed});
         }
-        work(*shots_);
     });
 }
 
@@ -111,8 +121,12 @@ void AppCore::shotWindow() {
 }
 
 void AppCore::shotRegion() {
-    if (serviceDepth_ > 0) return;  // выделение уже открыто
+    if (std::exchange(regionPicking_, true)) return;  // выделение уже открыто
     beginService();
+    const Action finished = [this] {
+        regionPicking_ = false;
+        endService();
+    };
     const Action retry = [this] { shotRegion(); };
     // Стоп-кадр берётся в момент команды: сначала экран, на который смотрит пользователь.
     auto monitors = enumerateMonitors();
@@ -120,7 +134,7 @@ void AppCore::shotRegion() {
     GetCursorPos(&cursor);
     std::stable_partition(monitors.begin(), monitors.end(),
                           [&](const MonitorInfo& m) { return m.bounds.contains(PointI{cursor.x, cursor.y}); });
-    withShots([this, monitors, retry](ShotService& shots) {
+    withShots([this, monitors, retry, finished](ShotService& shots) {
         auto frozen = std::make_shared<std::vector<FrozenMonitor>>();
         Error error;
         for (const auto& monitor : monitors) {
@@ -128,9 +142,9 @@ void AppCore::shotRegion() {
             if (one) frozen->push_back(std::move(*one));
             else error = one.error();
         }
-        post([this, frozen, error, retry] {
+        post([this, frozen, error, retry, finished] {
             if (frozen->empty()) {
-                endService();
+                finished();
                 shotFailed(error, retry);
                 return;
             }
@@ -141,8 +155,8 @@ void AppCore::shotRegion() {
                     last = AppWindows::RegionChoice{lastShotRegion_->device, lastShotRegion_->region};
                 }
             }
-            windows_->pickRegion(*frozen, last, [this, frozen](std::optional<AppWindows::RegionChoice> choice) {
-                endService();
+            windows_->pickRegion(*frozen, last, [this, frozen, finished](std::optional<AppWindows::RegionChoice> choice) {
+                finished();
                 if (!choice) return;
                 const auto it = std::find_if(frozen->begin(), frozen->end(), [&](const FrozenMonitor& f) {
                     return f.monitor.device == choice->monitorDevice;
@@ -159,7 +173,7 @@ void AppCore::shotRegion() {
                 });
             });
         });
-    });
+    }, finished);
 }
 
 void AppCore::shotLastRegion() {
@@ -187,72 +201,21 @@ void AppCore::finishShot(PendingShot shot) {
         return;
     }
     // Во время записи окно проверки не открывается само: фокус остаётся у демонстрируемой программы.
-    auto held = std::make_shared<PendingShot>(std::move(shot));
-    CardContent card;
-    card.kind = CardKind::Attention;
-    card.tag = "shot";
-    card.title = held->rule == ShotRule::ReviewFromScratch ? L"Маски нужно проверить заново" : L"Проверьте снимок";
-    card.text = L"До подтверждения снимок хранится только в памяти.";
-    card.actions.push_back({L"Проверить", Icon::Shield, [this, held] { openShotEditor(std::move(*held)); }, true});
-    card.actions.push_back({L"Удалить снимок", Icon::Trash, {}});
-    windows_->showCard(std::move(card));
+    reviews_.push_back(std::make_shared<PendingShot>(std::move(shot)));
+    showReviews();
 }
 
 void AppCore::openShotEditor(PendingShot shot) {
-    beginService();
-    windows_->editShot(std::move(shot), [this] { endService(); });
-}
-
-void AppCore::saveShot(Image image, std::function<void(bool)> done) {
-    const auto shared = std::make_shared<const Image>(std::move(image));
-    const Action again = [this, shared, done] { saveShot(*shared, done); };
-    if (cloudNotice(MediaKind::Shot, again)) {
-        if (done) done(false);  // сохранение продолжится из сообщения и тогда вызовет done(true)
-        return;
-    }
-    const auto target = folder(MediaKind::Shot);
-    const bool copy = settings_.shots.copyToClipboard;
-    const HWND window = owner();
-    shotWork_->post([this, shared, done, again, target, copy, window] {
-        Error error = probeFolder(target);
-        std::filesystem::path file;
-        if (!error) {
-            // Имя могли занять между проверкой и переносом: savePng не перезаписывает, берём следующее.
-            for (int attempt = 0; attempt < 3; ++attempt) {
-                file = uniquePath(target, defaultFileName(MediaKind::Shot, localNow()), [](const auto& p) {
-                    std::error_code ec;
-                    return std::filesystem::exists(p, ec);
-                });
-                if (file.empty()) { error = Error{ErrorCode::FileFailed}; break; }
-                error = savePng(*shared, file);
-                if (error.code != ErrorCode::FileExists) break;
-            }
-        }
-        std::uint64_t bytes = 0;
-        if (!error) {
-            std::error_code ec;
-            bytes = std::filesystem::file_size(file, ec);
-        }
-        const Error clipboard = !error && copy ? copyImageToClipboard(window, *shared) : Error{};
-        post([this, shared, done, again, error, clipboard, file, bytes] {
-            if (error) {
-                journalError("shot.save", error);
-                if (done) done(false);
-                folderProblem(MediaKind::Shot, error, again);
-                return;
-            }
-            HistoryItem item;
-            item.kind = MediaKind::Shot;
-            item.path = pathToUtf8(file);
-            item.createdUnix = unixNow();
-            item.width = shared->size.w;
-            item.height = shared->size.h;
-            item.bytes = bytes;
-            remember(std::move(item));
-            if (done) done(true);
-            showShotSaved(file, shared);
-            if (clipboard) copyShot(*shared, {});
-        });
+    // Холст рисования перехватил бы мышь у редактора. Когда закроется последний, рисование вернётся.
+    const bool drawing = state_.drawing || drawingBeforeShot_;
+    setDrawing(false);
+    drawingBeforeShot_ = drawing;
+    ++shotEditors_;
+    windows_->editShot(std::move(shot), [this] {
+        if (--shotEditors_ > 0 || !drawingBeforeShot_) return;
+        refreshSource();
+        if (state_.source && state_.source->status == TargetStatus::Ready && canExecute(Command::ToggleDrawing))
+            setDrawing(true);
     });
 }
 

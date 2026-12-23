@@ -83,6 +83,7 @@ function FindProblem: String;
 var
   Version: TWindowsVersion;
   Code: Integer;
+  Details: AnsiString;
 begin
   Result := '';
   MediaProblem := False;
@@ -98,12 +99,13 @@ begin
     exit;
   end;
   ExtractTemporaryFile('media_check.exe');
-  if not Exec(ExpandConstant('{tmp}\media_check.exe'), '', '', SW_HIDE, ewWaitUntilTerminated, Code) then begin
+  if not Exec(ExpandConstant('{tmp}\media_check.exe'), ExpandConstant('"{tmp}\media_check.txt"'), '', SW_HIDE, ewWaitUntilTerminated, Code) then begin
     Result := 'Не удалось проверить мультимедийные компоненты Windows: ' + SysErrorMessage(Code) + #13#10#13#10 +
       'Разрешите запуск установщика в антивирусе и нажмите «Проверить снова».';
     exit;
   end;
-  Log(Format('media_check: %d', [Code]));
+  if not LoadStringFromFile(ExpandConstant('{tmp}\media_check.txt'), Details) then Details := '';
+  Log(Format('media_check: %d (%s)', [Code, Trim(String(Details))]));
   if Code <> 0 then begin
     MediaProblem := True;
     Result := 'Для записи видео нужны мультимедийные компоненты Windows, а их нет. Так бывает в редакциях Windows N.' + #13#10#13#10 +

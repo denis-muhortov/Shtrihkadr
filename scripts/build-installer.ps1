@@ -15,6 +15,11 @@ if (-not $SkipBuild) {
 $source = "$root\build\bin\Release\Shtrihkadr"
 $check = "$root\build\bin\Release\media_check\media_check.exe"
 foreach ($file in "$source\Shtrihkadr.exe", $check) { if (-not (Test-Path $file)) { throw "Нет файла $file" } }
+# С признаком AppContainer обычная программа не запускается, а сборка об этом не предупреждает.
+$image = [IO.File]::ReadAllBytes("$source\Shtrihkadr.exe")
+if ([BitConverter]::ToUInt16($image, [BitConverter]::ToInt32($image, 0x3C) + 0x5E) -band 0x1000) {
+    throw 'Shtrihkadr.exe собран для AppContainer: проверьте <AppContainer> в Shtrihkadr.vcxproj.'
+}
 
 $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
 if (-not $iscc) {

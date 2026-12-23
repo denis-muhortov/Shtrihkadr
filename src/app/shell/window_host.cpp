@@ -54,11 +54,31 @@ public:
                         std::function<void(std::optional<MaskSet>)> done) override {
         (*masks_).open(std::move(frame), geometry, std::move(current), std::move(done));
     }
-    void closeTransient() override {
-        if (picker_.existing()) (*picker_).close();
-        if (region_.existing()) (*region_).cancel();
-        if (shots_.existing()) (*shots_).closeAll();
-        if (masks_.existing()) (*masks_).close();
+    void raiseMaskEditor() override {
+        if (masks_.existing()) (*masks_).raise();
+    }
+    void settleMaskEditor() override {
+        if (masks_.existing()) (*masks_).settle();
+    }
+    std::size_t unsavedShots() const override { return shots_.existing() ? shots_.existing()->unsaved() : 0; }
+    void raiseShotEditors() override {
+        if (shots_.existing()) (*shots_).raise();
+    }
+    void showFrameCheck(Image image, std::wstring problem, bool activate) override {
+        (*frame_).show(std::move(image), std::move(problem), activate);
+    }
+    bool frameCheckOpen() const override { return frame_.existing() && frame_.existing()->isOpen(); }
+    void closeFrameCheck() override {
+        if (frame_.existing()) (*frame_).close();
+    }
+    void sessionLocked(bool locked) override {
+        if (locked) {
+            if (picker_.existing()) (*picker_).close();
+            if (region_.existing()) (*region_).cancel();
+            closeFrameCheck();
+        }
+        if (shots_.existing()) (*shots_).suspend(locked);
+        if (masks_.existing()) (*masks_).suspend(locked);
     }
     HWND panelHandle() const override { return panel_.existing() ? panel_.existing()->handle() : nullptr; }
     RectI panelRect() const override { return panel_.existing() ? panel_.existing()->rect() : RectI{}; }
@@ -74,6 +94,7 @@ private:
     Lazy<RegionOverlay> region_;
     Lazy<ShotEditorView> shots_;
     Lazy<MaskEditorView> masks_;
+    Lazy<FrameCheckView> frame_;
 };
 
 }  // namespace

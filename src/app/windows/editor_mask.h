@@ -8,10 +8,13 @@
 #include "../model/app_controller.h"
 #include "../shell/standard_window.h"
 #include "MaskEditorWindow.xaml.h"
+#include "editor_cover.h"
 #include "editor_mask_list.h"
 #include "editor_surface.h"
 
 namespace sk {
+
+inline constexpr const wchar_t* kRecordingEnded = L"Запись закончена. Маски пригодятся для следующей.";
 
 class MaskSession : public std::enable_shared_from_this<MaskSession> {
 public:
@@ -21,10 +24,14 @@ public:
 
     void open(Image frame, GeometryKey geometry, MaskSet current, Done done);
     void cancel() { finish(std::nullopt); }  // прежние маски остаются
+    void raise();
+    void settle();  // запись закончена
+    void suspend(bool hidden);
 
 private:
     MaskSession() = default;
     void build();
+    void present();
     void wireChrome();
     void refresh();
     bool key(winrt::Windows::System::VirtualKey code);
@@ -35,6 +42,9 @@ private:
     void removeSelected();
     void confirmRemoveAll();
     void apply();
+    bool changed() const;  // черновик отличается от прежних масок или участок ещё тянут
+    void requestClose();   // крестик окна
+    void dismissQuestion();
     void finish(std::optional<MaskSet> result);
 
     winrt::com_ptr<winrt::Shtrihkadr::implementation::MaskEditorWindow> page_;
@@ -47,7 +57,11 @@ private:
     Done done_;
     std::vector<Mask> before_;
     std::uint64_t generation_ = 0;
+    std::uint64_t question_ = 0;  // ответ на убранный вопрос не действует
+    SessionCover cover_;
+    PanelMode mode_ = PanelMode::Ready;
     int token_ = 0;
+    bool ended_ = false;  // запись закончилась при открытом черновике
 };
 
 }  // namespace sk

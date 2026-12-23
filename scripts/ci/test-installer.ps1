@@ -1,6 +1,6 @@
 ﻿# Проверка установщика на одноразовой машине CI. На компьютере разработчика не запускать:
 # скрипт устанавливает и удаляет программу и меняет автозапуск текущего пользователя.
-# -MediaMissing: до установки компонентов мультимедиа сервер ведёт себя как Windows N.
+# -MediaMissing: на время проверки убирает библиотеку Media Foundation, как в Windows N, затем возвращает.
 param([Parameter(Mandatory)][string]$Setup, [switch]$MediaMissing)
 $ErrorActionPreference = 'Stop'
 $app = "$env:LOCALAPPDATA\Programs\Shtrihkadr"
@@ -28,7 +28,11 @@ function WaitFor([scriptblock]$waitProbe, [int]$waitSeconds = 15) {
 }
 
 if ($MediaMissing) {
-    $code = Install 'media-missing'
+    $library = "$env:SystemRoot\System32\mfplat.dll"
+    takeown /F $library | Out-Null
+    icacls $library /grant "$($env:USERNAME):F" | Out-Null
+    Rename-Item $library 'mfplat.dll.off'
+    try { $code = Install 'media-missing' } finally { Rename-Item "$library.off" 'mfplat.dll' }
     Select-String -Path "$logs\media-missing.log" -Pattern 'media_check: \d+' | Select-Object -Last 1 | ForEach-Object { Write-Host $_.Line }
     Check "Без Media Foundation установка остановлена (код $code)" ($code -eq 7)
     Check 'Частичной установки нет' (-not (Test-Path $app) -and -not (Test-Path $uninstallKey) -and -not (Test-Path $link) -and -not (RunValue))

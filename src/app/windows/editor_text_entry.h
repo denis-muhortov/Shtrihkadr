@@ -16,6 +16,7 @@ public:
 
     bool active() const { return box_ != nullptr; }
     bool hasFocus() const;
+    bool pending() const;  // набранное ещё не попало в снимок
     const InkStyle& style() const { return style_; }
     void begin(PointF at, const InkStyle& style);  // новая подпись; at — щелчок в пикселях картинки
     void edit(std::uint32_t shape);                // исправление готовой

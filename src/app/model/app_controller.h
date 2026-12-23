@@ -44,7 +44,21 @@ public:
     // Окно «Скрыть участок»: маски ролика на живом или свежем кадре источника.
     virtual void editVideoMasks(Image frame, GeometryKey geometry, MaskSet current,
                                 std::function<void(std::optional<MaskSet>)> done) = 0;
-    virtual void closeTransient() = 0;   // блокировка сеанса: убрать предпросмотры и стоп-кадры
+    // Черновик масок открыт: поднять окно, не меняя его. settle — ролик закончен: закрыть окно, если
+    // в черновике нет отличий от действующих масок.
+    virtual void raiseMaskEditor() = 0;
+    virtual void settleMaskEditor() = 0;
+    // Снимки в открытых редакторах, которые пропадут при выходе: несохранённый кадр или правки.
+    virtual std::size_t unsavedShots() const = 0;
+    virtual void raiseShotEditors() = 0;
+    // «Проверить кадр»: что увидит зритель. Маски, рисунки и указатель уже в кадре. problem — почему кадра
+    // нет, тогда image пуст. activate == false: окно появляется, не отбирая фокус.
+    virtual void showFrameCheck(Image image, std::wstring problem, bool activate) = 0;
+    virtual bool frameCheckOpen() const = 0;
+    virtual void closeFrameCheck() = 0;
+    // Блокировка сеанса: выбор и предпросмотр закрываются, редакторы прячутся вместе с черновиками
+    // и возвращаются после разблокировки.
+    virtual void sessionLocked(bool locked) = 0;
     virtual HWND panelHandle() const = 0;
     virtual RectI panelRect() const = 0;  // видимая карточка панели в физических пикселях; пусто, если скрыта
 };
@@ -108,6 +122,10 @@ public:
 
     // Асинхронная работа: work в фоновом потоке (MTA), done в потоке интерфейса.
     virtual void background(std::function<void()> work, std::function<void()> done) = 0;
+    // То же для обращений к чужим путям: недоступная сетевая папка не должна задерживать отрисовку.
+    virtual void backgroundFiles(std::function<void()> work, std::function<void()> done) = 0;
+    // Новый кадр в уже открытое окно «Проверить кадр». Повтор до ответа на прежний запрос пропускается.
+    virtual void refreshFrameCheck() = 0;
     virtual void post(std::function<void()> action) = 0;
 
     // Завершение с учётом активной записи: «Остановить и сохранить» или «Отмена».

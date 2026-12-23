@@ -88,7 +88,9 @@ public:
     static std::unique_ptr<ShotEditorView> create();
     virtual ~ShotEditorView() = default;
     virtual void open(PendingShot shot, std::function<void()> closed) = 0;
-    virtual void closeAll() = 0;     // блокировка сеанса: кадры из памяти освобождаются
+    virtual std::size_t unsaved() const = 0;     // окна, которые спросили бы «Закрыть без сохранения?»
+    virtual void raise() = 0;                    // показать их поверх остальных окон
+    virtual void suspend(bool hidden) = 0;       // блокировка сеанса: спрятать без потерь и вернуть
 };
 
 // «Скрыть участок»: маски ролика поверх кадра источника.
@@ -98,7 +100,20 @@ public:
     virtual ~MaskEditorView() = default;
     virtual void open(Image frame, GeometryKey geometry, MaskSet current,
                       std::function<void(std::optional<MaskSet>)> done) = 0;
-    virtual void close() = 0;        // отмена: прежние маски остаются
+    virtual void raise() = 0;                    // открытое окно поверх остальных, черновик не меняется
+    virtual void settle() = 0;                   // закрыть отменой, если черновик не отличается от прежних масок
+    virtual void suspend(bool hidden) = 0;       // блокировка сеанса: спрятать без потерь и вернуть
+};
+
+// «Проверить кадр»: предпросмотр кадра ролика перед «Продолжить» и для перекрытого окна.
+class FrameCheckView {
+public:
+    static std::unique_ptr<FrameCheckView> create();
+    virtual ~FrameCheckView() = default;
+    // Открытое окно обновляется на месте. problem заменяет кадр текстом.
+    virtual void show(Image image, std::wstring problem, bool activate) = 0;
+    virtual bool isOpen() const = 0;
+    virtual void close() = 0;
 };
 
 }  // namespace sk

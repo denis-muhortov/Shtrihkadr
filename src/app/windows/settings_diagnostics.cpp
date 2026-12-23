@@ -139,12 +139,12 @@ void DiagnosticsPanel::save() {
     if (!path) return;
     const int generation = generation_;
     const auto error = std::make_shared<Error>();
-    app().background([error, file = *path, data = toUtf8(report_)] { *error = writeFileAtomic(file, data); },
-                     [weak = weak_from_this(), error, generation] {
-                         const auto self = weak.lock();
-                         if (!self || generation != self->generation_) return;
-                         self->say(*error ? errorText(*error) + L"." : std::wstring(L"Отчёт сохранён."));
-                     });
+    app().backgroundFiles([error, file = *path, data = toUtf8(report_)] { *error = writeFileAtomic(file, data); },
+                          [weak = weak_from_this(), error, generation] {
+                              const auto self = weak.lock();
+                              if (!self || generation != self->generation_) return;
+                              self->say(*error ? errorText(*error) + L"." : std::wstring(L"Отчёт сохранён."));
+                          });
 }
 
 void DiagnosticsPanel::say(std::wstring_view message) {

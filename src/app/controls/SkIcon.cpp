@@ -11,12 +11,19 @@ namespace winrt::Shtrihkadr::implementation {
 
 using namespace Microsoft::UI::Xaml;
 
-DependencyProperty SkIcon::s_glyph = DependencyProperty::Register(
-    L"Glyph", xaml_typename<hstring>(), xaml_typename<Shtrihkadr::SkIcon>(),
-    PropertyMetadata{box_value(L""), PropertyChangedCallback{&SkIcon::changed}});
-DependencyProperty SkIcon::s_size = DependencyProperty::Register(
-    L"Size", xaml_typename<double>(), xaml_typename<Shtrihkadr::SkIcon>(),
-    PropertyMetadata{box_value(20.0), PropertyChangedCallback{&SkIcon::changed}});
+DependencyProperty SkIcon::GlyphProperty() {
+    static const DependencyProperty property = DependencyProperty::Register(
+        L"Glyph", xaml_typename<hstring>(), xaml_typename<Shtrihkadr::SkIcon>(),
+        PropertyMetadata{box_value(L""), PropertyChangedCallback{&SkIcon::changed}});
+    return property;
+}
+
+DependencyProperty SkIcon::SizeProperty() {
+    static const DependencyProperty property = DependencyProperty::Register(
+        L"Size", xaml_typename<double>(), xaml_typename<Shtrihkadr::SkIcon>(),
+        PropertyMetadata{box_value(20.0), PropertyChangedCallback{&SkIcon::changed}});
+    return property;
+}
 
 SkIcon::SkIcon() {
     // Название действия задаёт кнопка, сам рисунок экранному диктору не нужен.

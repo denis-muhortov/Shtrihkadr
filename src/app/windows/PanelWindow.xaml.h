@@ -14,7 +14,8 @@ struct PanelWindow : PanelWindowT<PanelWindow> {
 
     void wire(HWND owner);              // команды и меню, один раз
     bool apply(sk::AppChange change);   // true — ширина ряда могла измениться
-    void arrange(int overflow);         // 0 — всё на месте, 1 — без пера и щита, 2 — ещё и без камеры
+    // 0 — всё на месте; 1 — без пера, щита и подписи «Стоп»; 2 — ещё без камеры и звука при «Внимании».
+    void arrange(int overflow);
     void focusMain();
 
 private:

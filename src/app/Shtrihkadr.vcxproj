@@ -47,6 +47,8 @@
     </ResourceCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
+      <!-- «Windows Store» выше нужен инструментам XAML, а с этим флагом обычная программа не запускается. -->
+      <AppContainer>false</AppContainer>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>

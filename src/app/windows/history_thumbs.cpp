@@ -80,18 +80,18 @@ void Thumbnails::next() {
     Job job = std::move(queue_.front());
     queue_.pop_front();
     const auto image = std::make_shared<Image>();
-    app().background([image, item = job.item] { *image = load(item); },
-                     [weak = weak_from_this(), image, job, generation = generation_] {
-                         const auto self = weak.lock();
-                         if (!self) return;
-                         self->busy_ = false;
-                         if (generation == self->generation_) {
-                             const Picture picture = ui::toBitmap(*image);
-                             self->cache_.insert_or_assign(job.item.path, picture);
-                             job.done(picture);
-                         }
-                         self->next();
-                     });
+    app().backgroundFiles([image, item = job.item] { *image = load(item); },
+                          [weak = weak_from_this(), image, job, generation = generation_] {
+                              const auto self = weak.lock();
+                              if (!self) return;
+                              self->busy_ = false;
+                              if (generation == self->generation_) {
+                                  const Picture picture = ui::toBitmap(*image);
+                                  self->cache_.insert_or_assign(job.item.path, picture);
+                                  job.done(picture);
+                              }
+                              self->next();
+                          });
 }
 
 }  // namespace sk::recent

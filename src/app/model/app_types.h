@@ -19,7 +19,7 @@ enum class Command : std::uint8_t {
     ChooseSource, StartRecording, SkipCountdown, RestartCountdown, CancelCountdown,
     TogglePause, StopRecording, ToggleMicrophone, ToggleSpeaker,
     // Демонстрация
-    ToggleDrawing, EditMasks, RemoveMasks, ToggleCursor, ToggleHalo, ToggleClicks, ToggleShortcuts,
+    ToggleDrawing, EditMasks, RemoveMasks, CheckFrame, ToggleCursor, ToggleHalo, ToggleClicks, ToggleShortcuts,
     // Снимки
     ShotDefault, ShotCurrent, ShotMonitor, ShotWindow, ShotLastRegion, ShotRegion,
     // Окна программы
@@ -64,6 +64,9 @@ struct CardContent {
     Image picture;                    // обложка или миниатюра; может быть пустой
     int autoHideMs = 0;               // 0 — до закрытия пользователем
     std::string tag;                  // карточка с тем же тегом заменяется, а не добавляется
+    // Держит то, что больше нигде не сохранено: без крестика, Esc её не закрывает, другие карточки
+    // не вытесняют. Уходит только по действию или closeCard.
+    bool holds = false;
 };
 
 enum class PanelMode : std::uint8_t { Ready, Countdown, Recording, Paused, Attention, Saving };

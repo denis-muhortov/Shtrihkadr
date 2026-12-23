@@ -6,10 +6,28 @@ namespace sk {
 
 bool AppCore::masksMatchSource() const {
     if (!masks_.active() || !state_.source) return true;
+    // Рамка окна и кадр захвата могут отличаться на пиксели. Окно сверяет сам рекордер, по кадру.
+    if (state_.source->target.kind == TargetKind::Window) return true;
     return inspectTarget(state_.source->target).geometry == masks_.verified;
 }
 
+void AppCore::finishMasksFirst() {
+    // Размеченное, но не применённое ещё не действует: ролик показал бы то, что пользователь закрывает.
+    CardContent card;
+    card.kind = CardKind::Attention;
+    card.tag = "masks";
+    card.title = L"Сначала закончите со скрытыми участками";
+    card.text = L"Нажмите «Применить» или «Отмена» в окне «Скрыть участок».";
+    card.actions.push_back({L"Показать окно", Icon::Shield, [this] { windows_->raiseMaskEditor(); }, true});
+    windows_->showCard(std::move(card));
+    windows_->raiseMaskEditor();
+}
+
 void AppCore::editMasks() {
+    if (maskEditing_) {
+        windows_->raiseMaskEditor();
+        return;
+    }
     if (!state_.source) {
         execute(Command::ChooseSource);
         return;
@@ -21,6 +39,7 @@ void AppCore::editMasks() {
         // До подтверждения действуют прежние маски, а запись стоит на «Паузе для проверки».
         const Transition t = recorder_->beginMaskEdit();
         if (!t.accepted && state_.recorder.state != SessionState::Paused) return;
+        maskEditing_ = true;
         longWork_->post([this, retry] {
             auto frame = recorder_->grabFrame(false, false);
             const GeometryKey geometry = recorder_->targetState().geometry;
@@ -33,6 +52,7 @@ void AppCore::editMasks() {
                     openMaskEditor(std::move(*image), geometry);
                     return;
                 }
+                maskEditing_ = false;
                 recorder_->cancelMaskEdit();
                 shotFailed(error, retry);
             });
@@ -42,28 +62,31 @@ void AppCore::editMasks() {
 
     if (!sourceReady(retry)) return;
     const CaptureTarget target = state_.source->target;
+    maskEditing_ = true;
     withShots([this, target, retry](ShotService& shots) {
         PointerSettings none;
         none.showCursor = false;
         auto shot = std::make_shared<Result<PendingShot>>(shots.capture(target, none));
         post([this, shot, retry] {
-            if (!shot->ok()) shotFailed(shot->error(), retry);
-            else openMaskEditor(std::move((*shot)->image), (*shot)->geometry);
+            if (shot->ok()) {
+                openMaskEditor(std::move((*shot)->image), (*shot)->geometry);
+                return;
+            }
+            maskEditing_ = false;
+            shotFailed(shot->error(), retry);
         });
-    });
+    }, [this] { maskEditing_ = false; });
 }
 
 void AppCore::openMaskEditor(Image frame, GeometryKey geometry) {
     beginService();
     const MaskSet current = active() ? recorder_->masks() : masks_;
-    // Повторный вызов завершает прежнее окно отменой: она не должна снять запрет, поставленный новым.
-    const unsigned request = ++maskRequest_;
     const auto target = state_.source ? state_.source->target : CaptureTarget{};
-    windows_->editVideoMasks(std::move(frame), geometry, current,
-                             [this, request, target](std::optional<MaskSet> masks) {
+    windows_->editVideoMasks(std::move(frame), geometry, current, [this, target](std::optional<MaskSet> masks) {
+        maskEditing_ = false;
         endService();
-        if (request != maskRequest_) return;
-        // Маски размечены на кадре прежнего источника: к новому они не относятся.
+        windows_->closeCard("masks");
+        // Маски размечены на кадре этого источника: к другому они не относятся.
         const bool sameSource = state_.source && state_.source->target == target;
         if (masks && sameSource) applyMasks(*masks);
         else if (active()) recorder_->cancelMaskEdit();
@@ -92,6 +115,10 @@ void AppCore::applyMasks(const MaskSet& masks) {
 
 void AppCore::confirmRemoveMasks() {
     if (!canExecute(Command::RemoveMasks)) return;
+    if (maskEditing_) {
+        finishMasksFirst();
+        return;
+    }
     CardContent card;
     card.kind = CardKind::Attention;
     card.tag = "masks";
@@ -104,6 +131,10 @@ void AppCore::confirmRemoveMasks() {
 }
 
 void AppCore::removeMasks() {
+    if (maskEditing_) {  // вопрос мог остаться на экране с прошлого раза
+        finishMasksFirst();
+        return;
+    }
     MaskSet empty;
     empty.revision = (active() ? recorder_->masks() : masks_).revision + 1;
     if (active()) {
@@ -115,7 +146,42 @@ void AppCore::removeMasks() {
     applyMasks(empty);
 }
 
+void AppCore::checkFrame(bool open, bool activate) {
+    if (!canExecute(Command::CheckFrame)) return;
+    frameOpen_ = frameOpen_ || open;
+    frameActivate_ = frameActivate_ || activate;
+    if (std::exchange(frameBusy_, true)) return;
+    longWork_->post([this] {
+        auto frame = recorder_->grabFrame(true, true);
+        const Error error = frame.error();
+        auto image = std::make_shared<Image>(frame.ok() ? std::move(*frame) : Image{});
+        post([this, image, error] {
+            frameBusy_ = false;
+            const bool wanted = std::exchange(frameOpen_, false) || windows_->frameCheckOpen();
+            const bool front = std::exchange(frameActivate_, false);
+            // Окно могли закрыть, а запись остановить, пока снимался кадр.
+            if (!wanted || !canExecute(Command::CheckFrame)) return;
+            windows_->showFrameCheck(std::move(*image), error ? errorText(error) + L"." : std::wstring(), front);
+        });
+    });
+}
+
+void AppCore::refreshFrameCheck() {
+    if (windows_->frameCheckOpen()) checkFrame(false, false);
+}
+
+void AppCore::offerFrameCheck() {
+    // Окно развернули или Windows разблокировали: показать, что увидит зритель, и ждать «Продолжить».
+    const RecorderStatus& r = state_.recorder;
+    const bool paused = r.state == SessionState::Paused;
+    const bool blocked = paused && (r.resumeBlocker == RejectReason::SourceNotReady ||
+                                    r.resumeBlocker == RejectReason::Locked);
+    const bool returned = std::exchange(sourceBlocked_, blocked) && paused && r.resumeBlocker == RejectReason::None;
+    if (returned) checkFrame(true, false);
+}
+
 void AppCore::setDrawing(bool on) {
+    drawingBeforeShot_ = false;  // явное решение важнее возврата после редактора
     if (on == state_.drawing) return;
     if (on) {
         if (!state_.source) {
@@ -126,9 +192,11 @@ void AppCore::setDrawing(bool on) {
         if (!sourceReady([this] { setDrawing(true); })) return;
     }
     state_.drawing = on;
-    ink_->setActive(on);
-    if (recorder_) recorder_->setPointerSuppressed(on || serviceDepth_ > 0);
-    windows_->showPalette(on);
+    const bool service = serviceDepth_ > 0;  // холст поверх выделения или редактора забрал бы мышь: включит endService
+    if (service) drawingHeld_ = on;
+    ink_->setActive(on && !service);
+    if (recorder_) recorder_->setPointerSuppressed(on || service);
+    windows_->showPalette(on && !service);
     notify(AppChange::Drawing);
 }
 

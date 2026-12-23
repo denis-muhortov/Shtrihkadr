@@ -20,9 +20,10 @@
 namespace sk {
 
 // Реализация AppController. Все поля принадлежат потоку интерфейса, кроме отмеченных.
-// Методы разнесены по файлам: app_core (жизненный цикл, настройки), app_commands (команды и подписи),
-// app_recording (ролик), app_masks (маски и рисование), app_shots (снимки), app_files (файлы,
-// история, восстановление).
+// Методы разнесены по файлам: app_core (запуск, события, настройки), app_exit (завершение),
+// app_commands (команды и подписи), app_start (до первого кадра), app_recording (источник и ролик),
+// app_audio, app_masks (маски, рисование, проверка кадра), app_shots (снимки), app_held (снимки без файла),
+// app_files (папки, история, восстановление).
 class AppCore final : public AppController {
 public:
     void start(std::unique_ptr<AppWindows> windows, bool atLogin) override;
@@ -69,6 +70,8 @@ public:
     void applyMasks(const MaskSet& masks) override;
 
     void background(std::function<void()> work, std::function<void()> done) override;
+    void backgroundFiles(std::function<void()> work, std::function<void()> done) override;
+    void refreshFrameCheck() override;
     void post(std::function<void()> action) override;
     void requestExit() override;
 
@@ -89,33 +92,46 @@ private:
     void onDisplayChanged();
     void scheduleSave();
     void flush();
-    void endSession();
-    void quit();
     bool active() const { return state_.recorder.state != SessionState::Idle; }
     HWND owner() const;
 
-    // app_recording.cpp
-    void startRecording();
-    void refreshSource();
+    // app_exit.cpp
+    std::size_t heldShots() const;  // снимки, которые есть только в памяти
+    void leave();
+    void workDone();                // вызывать, когда закончилось сохранение снимка или сборка
+    void endSession();
+    void quit();
+
+    // app_start.cpp
+    void startRecording(bool lowDiskAccepted = false);
     bool sourceReady(const Action& retry);     // показывает карточку, если источник недоступен
     RecordRequest makeRequest() const;
-    void onChecked(RecordRequest request, Recorder::Readiness ready);
-    void launch(RecordRequest request);
+    void askMasksAgain();
+    void onChecked(const RecordRequest& checked, const Recorder::Readiness& ready, bool lowDiskAccepted);
+    void startInterrupted();
+    void launch();
     void startFailed(const Error& error);
+
+    // app_recording.cpp
+    void refreshSource();
     void onNotice(Notice notice);
     void onFinished(RecordResult result);
     void onAborted(Error error);
     void rememberVideo(const RecordResult& result);
     void showSaved(const RecordResult& result);
-    void showUnsaved(const RecordResult& result);
+    void showUnassembled(const RecordResult& result);
     void resumeRecording();
+
+    // app_audio.cpp
     void toggleMicrophone();
     void toggleSpeaker();
+    void noticeWindowAudio();
     void setMicrophone(bool on);
     void setSpeaker(bool on);
 
     // app_masks.cpp
     void editMasks();
+    void finishMasksFirst();
     void openMaskEditor(Image frame, GeometryKey geometry);
     void confirmRemoveMasks();
     void removeMasks();
@@ -123,6 +139,8 @@ private:
     void setDrawing(bool on);
     void beginService();   // выделение и редактор: рисование отпускает ввод, указатель не пишется
     void endService();
+    void checkFrame(bool open, bool activate);  // open == false: только обновить открытое окно
+    void offerFrameCheck();
 
     // app_shots.cpp
     void shotCurrent();
@@ -134,15 +152,33 @@ private:
     void finishShot(PendingShot shot);
     void openShotEditor(PendingShot shot);
     void shotFailed(const Error& error, const Action& retry);
-    void withShots(std::function<void(ShotService&)> work);
+    void withShots(std::function<void(ShotService&)> work, Action failed = {});
     void syncShotContext();  // источник, маски и рисунки для снимков; вызывать при каждом их изменении
+
+    // app_held.cpp
+    bool roomForShot();
+    void showReviews();
+    void openReview();
+    void storeShot(std::shared_ptr<const Image> image, std::function<void(bool)> done);
+    void showUnsaved(const Error& error);
+    void saveUnsaved();
     void showShotSaved(const std::filesystem::path& file, std::shared_ptr<const Image> image);
 
     // app_files.cpp
     void setFolder(MediaKind kind, const std::filesystem::path& path);
     void useStandardFolder(MediaKind kind);
-    bool cloudNotice(MediaKind kind, const Action& proceed);
-    void folderProblem(MediaKind kind, const Error& error, const Action& retry);
+    struct FolderAsk {
+        MediaKind kind;
+        const char* tag;
+        Action proceed;          // папка выбрана или подтверждена
+        Action discard;          // задано: карточка держит единственную копию и сама не закрывается
+        std::wstring note;
+        std::wstring discardText = L"Удалить снимок";
+    };
+    std::optional<bool> cloudFolder(MediaKind kind) const;  // пусто — спрашивать не о чем; true — сеть
+    bool cloudNotice(const FolderAsk& ask);
+    void folderProblem(const FolderAsk& ask, const Error& error);
+    void showFolderCard(CardContent card, const FolderAsk& ask);
     void chooseFolder(MediaKind kind, const Action& then);
     void remember(HistoryItem item);
     void offerRecovery();
@@ -169,7 +205,20 @@ private:
     bool lowDiskShown_ = false;
     struct LastRegion { std::wstring device; RectI region; SizeI monitor; };
     std::optional<LastRegion> lastShotRegion_;
-    unsigned maskRequest_ = 0;   // номер последнего открытия «Скрыть участок»
+    bool maskEditing_ = false;            // окно «Скрыть участок» открыто или готовится
+    bool regionPicking_ = false;
+    bool sourceBlocked_ = false;          // источник был недоступен: после возврата показать кадр
+    bool frameBusy_ = false, frameOpen_ = false, frameActivate_ = false;  // запросы «Проверить кадр»
+    std::vector<std::shared_ptr<PendingShot>> reviews_;    // ждут «Проверить», по порядку съёмки
+    std::vector<std::shared_ptr<const Image>> unsaved_;    // ждут папку
+    int saving_ = 0;                      // снимки, которые пишутся на диск
+    int shotEditors_ = 0;                 // открытые редакторы снимков
+    bool drawingBeforeShot_ = false;      // рисование вернуть, когда закроется последний из них
+    int startEpoch_ = 0;                  // растёт при блокировке и сне: проверка до них старт не разрешает
+    int recovering_ = 0;
+    bool exitWhenDone_ = false;
+    std::mutex finishedMutex_;
+    std::shared_ptr<RecordResult> finished_;               // под finishedMutex_, до обработки в onFinished
     RecordingFlag recordingFlag_;
 
     std::unique_ptr<Recorder> recorder_;
@@ -185,9 +234,11 @@ private:
 
     // Объявлены последними: потоки останавливаются раньше, чем исчезают объекты выше.
     std::unique_ptr<WorkQueue> shotWork_;   // момент снимка не должен ждать миниатюр
-    std::unique_ptr<WorkQueue> longWork_;   // проверка перед стартом, восстановление
+    std::unique_ptr<WorkQueue> longWork_;   // проверка перед стартом, кадр для масок и предпросмотра
+    std::unique_ptr<WorkQueue> recoverWork_;  // сборка после сбоя: минуты
     std::unique_ptr<WorkQueue> fileWork_;   // оболочка Windows: корзина, Проводник
     std::unique_ptr<WorkQueue> viewWork_;   // миниатюры и отрисовка редакторов
+    std::unique_ptr<WorkQueue> diskWork_;   // чужие пути: сетевая папка может отвечать долго
 };
 
 }  // namespace sk

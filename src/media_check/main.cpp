@@ -1,10 +1,10 @@
-// Проверка мультимедийных компонентов Windows для установщика. На диске ничего не меняет.
+// Проверка мультимедийных компонентов Windows для установщика.
 // Перечень кодировщиков в реестре бывает заполнен и там, где они не работают, поэтому проверка
-// записывает в память короткий MP4: чёрные кадры и тишину.
+// записывает короткий MP4 (чёрные кадры и тишину) во временную папку тем же способом, что программа,
+// и сразу его удаляет.
 // Код выхода: 0 — всё есть; 10 — нет Media Foundation (Windows N); 11 — не работает кодировщик H.264;
 // 12 — не работает кодировщик AAC; 13 — не создаётся MP4.
-// media_check.exe [журнал [файл.mp4]]: журнал получает неудачный шаг и код HRESULT, а с файлом запись
-// идёт в него, а не в память.
+// media_check.exe [журнал]: журнал получает код выхода, неудачный шаг и HRESULT.
 #include <windows.h>
 
 #include <mfapi.h>
@@ -15,6 +15,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <cwchar>
 
 using Microsoft::WRL::ComPtr;
 
@@ -31,8 +32,6 @@ F function(HMODULE module, const char* name) {
     return module ? reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(module, name))) : nullptr;
 }
 HMODULE systemLibrary(const wchar_t* name) { return LoadLibraryExW(name, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32); }
-
-using StreamFactory = HRESULT(STDAPICALLTYPE*)(IStream*, IMFByteStream**);
 
 // Первая неудача: шаг и код. По ней установщик объясняет отказ в журнале.
 struct Failure {
@@ -55,13 +54,10 @@ struct Api {
     decltype(&MFCreateMediaType) type = function<decltype(&MFCreateMediaType)>(platform, "MFCreateMediaType");
     decltype(&MFCreateSample) sample = function<decltype(&MFCreateSample)>(platform, "MFCreateSample");
     decltype(&MFCreateMemoryBuffer) buffer = function<decltype(&MFCreateMemoryBuffer)>(platform, "MFCreateMemoryBuffer");
-    StreamFactory stream = function<StreamFactory>(platform, "MFCreateMFByteStreamOnStream");
     decltype(&MFCreateSinkWriterFromURL) sink =
         function<decltype(&MFCreateSinkWriterFromURL)>(writer, "MFCreateSinkWriterFromURL");
 
-    bool complete() const {
-        return startup && shutdown && attributes && type && sample && buffer && stream && sink;
-    }
+    bool complete() const { return startup && shutdown && attributes && type && sample && buffer && sink; }
 };
 
 HRESULT videoType(const Api& api, const GUID& subtype, ComPtr<IMFMediaType>& type) {
@@ -128,16 +124,11 @@ HRESULT write(const Api& api, IMFSinkWriter* writer, DWORD index, DWORD size, DW
 }
 
 int record(const Api& api, const wchar_t* file) {
-    ComPtr<IStream> memory;
-    ComPtr<IMFByteStream> stream;
     ComPtr<IMFAttributes> attributes;
     ComPtr<IMFSinkWriter> writer;
-    if (!file && (failed("CreateStreamOnHGlobal", CreateStreamOnHGlobal(nullptr, TRUE, &memory)) ||
-                  failed("ByteStreamOnStream", api.stream(memory.Get(), &stream))))
-        return kNoMp4;
     if (failed("CreateAttributes", api.attributes(&attributes, 1)) ||
         failed("ContainerType", attributes->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4)) ||
-        failed("CreateSinkWriter", api.sink(file, stream.Get(), attributes.Get(), &writer)))
+        failed("CreateSinkWriter", api.sink(file, nullptr, attributes.Get(), &writer)))
         return kNoMp4;
     DWORD video = 0, audio = 0;
     if (failed("AddVideo", addVideo(api, writer.Get(), video))) return kNoH264;
@@ -151,12 +142,17 @@ int record(const Api& api, const wchar_t* file) {
     return failed("Finalize", writer->Finalize()) ? kNoMp4 : kReady;
 }
 
-int check(const wchar_t* file) {
+int check() {
     const Api api;
     if (!api.complete()) return failed("Libraries", HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND)), kNoMediaFoundation;
     if (failed("Startup", api.startup(MF_VERSION, MFSTARTUP_LITE))) return kNoMediaFoundation;
+    wchar_t folder[MAX_PATH + 1]{};
+    wchar_t file[MAX_PATH + 64]{};
+    GetTempPathW(MAX_PATH + 1, folder);
+    swprintf_s(file, L"%sshtrihkadr-check-%lu.mp4", folder, GetCurrentProcessId());
     const int result = record(api, file);
     api.shutdown();
+    DeleteFileW(file);
     return result;
 }
 
@@ -178,7 +174,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     LPWSTR* arguments = CommandLineToArgvW(GetCommandLineW(), &count);
     int result = kNoMediaFoundation;
     if (!failed("CoInitialize", CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
-        result = check(arguments && count > 2 ? arguments[2] : nullptr);
+        result = check();
         CoUninitialize();
     }
     if (arguments && count > 1) report(arguments[1], result);

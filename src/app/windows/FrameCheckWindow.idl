@@ -1,0 +1,9 @@
+namespace Shtrihkadr
+{
+    // «Проверить кадр»: что увидит зритель.
+    [default_interface]
+    runtimeclass FrameCheckWindow : Microsoft.UI.Xaml.Window
+    {
+        FrameCheckWindow();
+    }
+}

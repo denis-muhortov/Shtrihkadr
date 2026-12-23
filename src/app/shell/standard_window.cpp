@@ -60,7 +60,7 @@ void StandardWindow::paintTitleBar() {
     DwmSetWindowAttribute(hwnd_, 20, &dark, sizeof(dark));  // DWMWA_USE_IMMERSIVE_DARK_MODE
 }
 
-void StandardWindow::show() {
+void StandardWindow::show(bool activate) {
     if (!placed_) {
         placed_ = true;
         const auto areas = monitorAreas(enumerateMonitors());
@@ -77,6 +77,14 @@ void StandardWindow::show() {
         }
     }
     CaptureGuard::protect(hwnd_);
+    if (!activate) {
+        if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
+        else window_.AppWindow().Show(false);
+        // Без фокуса окно осталось бы позади активной программы: поднимаем, не делая «поверх всех».
+        for (const HWND order : {HWND_TOPMOST, HWND_NOTOPMOST})
+            SetWindowPos(hwnd_, order, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        return;
+    }
     window_.Activate();
     if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
     SetForegroundWindow(hwnd_);

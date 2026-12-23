@@ -50,23 +50,28 @@ void AppCore::chooseFolder(MediaKind kind, const Action& then) {
     if (then) then();
 }
 
-bool AppCore::cloudNotice(MediaKind kind, const Action& proceed) {
-    if (settings_.folders.cloudNoticeShown) return false;
+std::optional<bool> AppCore::cloudFolder(MediaKind kind) const {
+    if (settings_.folders.cloudNoticeShown) return std::nullopt;
     const auto path = folder(kind);
     const FolderPlace place = classifyFolder(path, syncRoots());
     const bool network = place == FolderPlace::Network || onNetworkDrive(path);
-    if (place == FolderPlace::Local && !network) return false;
+    if (place == FolderPlace::Local && !network) return std::nullopt;
+    return network;
+}
+
+bool AppCore::cloudNotice(const FolderAsk& ask) {
+    const auto network = cloudFolder(ask.kind);
+    if (!network) return false;
     CardContent card;
     card.kind = CardKind::Attention;
-    card.tag = "folder";
-    card.title = network ? L"Папка находится в сети" : L"Папку синхронизирует другая программа";
-    card.text = path.wstring() + L"\n\nШтрихкадр ничего не отправляет, но файлы может загрузить " +
-                (network ? L"сетевое хранилище." : L"программа синхронизации.");
-    card.actions.push_back({L"Оставить", Icon::Check, [this, proceed] {
+    card.title = *network ? L"Папка находится в сети" : L"Папку синхронизирует другая программа";
+    card.text = folder(ask.kind).wstring() + L"\n\nШтрихкадр ничего не отправляет, но файлы может загрузить " +
+                (*network ? L"сетевое хранилище." : L"программа синхронизации.");
+    card.actions.push_back({L"Оставить", Icon::Check, [this, proceed = ask.proceed] {
                                 updateSettings([](Settings& s) { s.folders.cloudNoticeShown = true; });
                                 proceed();
                             }, true});
-    card.actions.push_back({L"Хранить на этом компьютере", Icon::Folder, [this, proceed] {
+    card.actions.push_back({L"Хранить на этом компьютере", Icon::Folder, [this, proceed = ask.proceed] {
                                 const auto local = knownFolders().profile / kAppFolder;
                                 updateSettings([&local](Settings& s) {
                                     s.folders.mode = FolderMode::Shared;
@@ -75,25 +80,38 @@ bool AppCore::cloudNotice(MediaKind kind, const Action& proceed) {
                                 });
                                 proceed();
                             }});
-    card.actions.push_back({L"Выбрать папку", Icon::FolderOpen,
-                            [this, kind, proceed] { chooseFolder(kind, proceed); }});
-    windows_->showCard(std::move(card));
+    showFolderCard(std::move(card), ask);
     return true;
 }
 
-void AppCore::folderProblem(MediaKind kind, const Error& error, const Action& retry) {
+void AppCore::folderProblem(const FolderAsk& ask, const Error& error) {
     CardContent card;
     card.kind = CardKind::Error;
-    card.tag = "folder";
-    card.title = kind == MediaKind::Video ? L"Папка для видео недоступна" : L"Снимок не сохранён";
-    card.text = folder(kind).wstring() + L"\n" + errorText(error) + L".";
-    card.actions.push_back({L"Повторить", Icon::Refresh, retry, true});
-    card.actions.push_back({L"Выбрать папку", Icon::Folder, [this, kind, retry] { chooseFolder(kind, retry); }, false,
-                            true});
-    card.actions.push_back({L"Вернуть стандартную", Icon::Restore, [this, kind, retry] {
+    card.title = ask.kind == MediaKind::Video ? L"Папка для видео недоступна" : L"Снимок не сохранён";
+    card.text = folder(ask.kind).wstring() + L"\n" + errorText(error) + L".";
+    card.actions.push_back({L"Повторить", Icon::Refresh, ask.proceed, true});
+    card.actions.push_back({L"Вернуть стандартную", Icon::Restore, [this, kind = ask.kind, proceed = ask.proceed] {
                                 useStandardFolder(kind);
-                                retry();
+                                proceed();
                             }});
+    showFolderCard(std::move(card), ask);
+}
+
+void AppCore::showFolderCard(CardContent card, const FolderAsk& ask) {
+    card.tag = ask.tag;
+    if (!ask.note.empty()) card.text += L"\n\n" + ask.note;
+    // Отмена диалога ничего не меняет, поэтому вопрос остаётся на экране до выбора папки.
+    card.actions.push_back({L"Выбрать папку", Icon::FolderOpen,
+                            [this, kind = ask.kind, tag = std::string(ask.tag), proceed = ask.proceed] {
+                                chooseFolder(kind, [this, tag, proceed] {
+                                    windows_->closeCard(tag);
+                                    proceed();
+                                });
+                            }, false, true});
+    if (ask.discard) {
+        card.holds = true;
+        card.actions.push_back({ask.discardText, Icon::Trash, ask.discard});
+    }
     windows_->showCard(std::move(card));
 }
 
@@ -249,23 +267,28 @@ void AppCore::recover(std::vector<UnfinishedSession> sessions, std::filesystem::
     progress.title = L"Собираем ролик…";
     progress.text = L"Исходные фрагменты останутся на месте, пока файл не проверен.";
     windows_->showCard(std::move(progress));
-    longWork_->post([this, sessions = std::move(sessions), target = std::move(target)] {
+    ++recovering_;
+    // Сборка идёт минутами. Своя очередь: проверка перед стартом и кадр для масок ждать её не должны.
+    recoverWork_->post([this, sessions = std::move(sessions), target = std::move(target)] {
         for (const auto& session : sessions) {
             // Фрагменты лежат в «<папка видео>\Незавершённые записи\<сеанс>».
             const auto home = session.folder.parent_path().parent_path();
             auto result = std::make_shared<RecordResult>(recoverSession(session, target.empty() ? home : target));
             post([this, result] {
                 // Восстановление могло закончиться уже во время новой записи: её состояние не трогаем.
-                windows_->closeCard("recovery");
                 notify(AppChange::History);  // перечень незавершённых изменился, даже если история выключена
                 if (result->error) {
-                    showUnsaved(*result);
+                    showUnassembled(*result);
                     return;
                 }
                 rememberVideo(*result);
                 showSaved(*result);
             });
         }
+        post([this] {
+            if (--recovering_ == 0) windows_->closeCard("recovery");
+            workDone();
+        });
     });
 }
 

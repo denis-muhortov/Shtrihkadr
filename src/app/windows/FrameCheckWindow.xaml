@@ -1,0 +1,31 @@
+<Window
+    x:Class="Shtrihkadr.FrameCheckWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Shtrihkadr"
+    Title="Проверка кадра">
+    <Grid x:Name="Root" Background="{ThemeResource SkWindowBaseBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="Stage" Margin="12,12,12,0" CornerRadius="12" Background="{ThemeResource SkSurfaceRaisedBrush}">
+            <Image x:Name="Picture" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Visibility="Collapsed" AutomationProperties.AutomationId="FrameCheckImage"
+                   AutomationProperties.Name="Кадр ролика"/>
+            <ScrollViewer x:Name="Trouble" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Padding="16,8" Spacing="8" VerticalAlignment="Center">
+                    <local:SkIcon Glyph="warning" Size="32" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="Problem" Style="{StaticResource SkText}" TextAlignment="Center"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <StackPanel Grid.Row="1" Padding="12,8,12,12" Spacing="8">
+            <TextBlock x:Name="Status" Style="{StaticResource SkTextStrong}" Visibility="Collapsed"/>
+            <Border x:Name="Actions"/>
+        </StackPanel>
+    </Grid>
+</Window>

@@ -8,21 +8,19 @@ namespace winrt::Shtrihkadr::implementation {
 struct SkIcon : SkIconT<SkIcon> {
     SkIcon();
 
-    hstring Glyph() const { return unbox_value_or<hstring>(GetValue(s_glyph), L""); }
-    void Glyph(hstring const& value) { SetValue(s_glyph, box_value(value)); }
-    double Size() const { return unbox_value_or<double>(GetValue(s_size), 20.0); }
-    void Size(double value) { SetValue(s_size, box_value(value)); }
+    hstring Glyph() const { return unbox_value_or<hstring>(GetValue(GlyphProperty()), L""); }
+    void Glyph(hstring const& value) { SetValue(GlyphProperty(), box_value(value)); }
+    double Size() const { return unbox_value_or<double>(GetValue(SizeProperty()), 20.0); }
+    void Size(double value) { SetValue(SizeProperty(), box_value(value)); }
 
-    static Microsoft::UI::Xaml::DependencyProperty GlyphProperty() { return s_glyph; }
-    static Microsoft::UI::Xaml::DependencyProperty SizeProperty() { return s_size; }
+    // Регистрируются при первом обращении: до wWinMain среды WinUI ещё нет.
+    static Microsoft::UI::Xaml::DependencyProperty GlyphProperty();
+    static Microsoft::UI::Xaml::DependencyProperty SizeProperty();
 
 private:
     void update();
     static void changed(Microsoft::UI::Xaml::DependencyObject const& sender,
                         Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs const&);
-
-    static Microsoft::UI::Xaml::DependencyProperty s_glyph;
-    static Microsoft::UI::Xaml::DependencyProperty s_size;
 };
 
 }  // namespace winrt::Shtrihkadr::implementation

@@ -24,6 +24,16 @@ std::shared_ptr<TextEntry> TextEntry::create(std::shared_ptr<EditorSurface> cons
 
 bool TextEntry::hasFocus() const { return box_ && box_.FocusState() != mux::FocusState::Unfocused; }
 
+bool TextEntry::pending() const {
+    if (!box_) return false;
+    const std::wstring value = text();
+    if (shape_ == 0) return !value.empty();
+    const auto surface = surface_.lock();
+    if (!surface || !surface->loaded()) return false;
+    const InkShape* shape = surface->model().shape(shape_);
+    return shape && (shape->text != value || shape->style != style_);
+}
+
 void TextEntry::begin(PointF at, const InkStyle& style) {
     commit();
     style_ = style;

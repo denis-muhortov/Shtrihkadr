@@ -34,7 +34,8 @@ public:
 
     HWND hwnd() const { return hwnd_; }
     bool visible() const { return IsWindowVisible(hwnd_) != FALSE; }
-    void show();   // показать и вывести на передний план
+    // Показать и вывести на передний план. activate == false — только показать, не отбирая фокус.
+    void show(bool activate = true);
     void hide();
 
     std::function<bool()> closing;  // false — окно остаётся открытым; пусто — скрыть

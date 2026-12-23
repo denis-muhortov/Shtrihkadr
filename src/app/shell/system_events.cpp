@@ -102,6 +102,12 @@ LRESULT SystemEvents::handle(UINT message, WPARAM wParam, LPARAM lParam) {
         handlers_.appearanceChanged();
         return 0;
     case WM_QUERYENDSESSION:
+        // Файл записи дописывается сам, а судьбу снимка решает пользователь, даже если идёт запись.
+        // При вынужденном завершении не держим.
+        if ((lParam & ENDSESSION_CRITICAL) == 0 && handlers_.unsaved()) {
+            ShutdownBlockReasonCreate(hwnd_, L"В Штрихкадре есть несохранённые снимки");
+            return FALSE;
+        }
         if (handlers_.busy()) ShutdownBlockReasonCreate(hwnd_, L"Штрихкадр сохраняет запись");
         return TRUE;
     case WM_ENDSESSION:

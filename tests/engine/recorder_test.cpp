@@ -199,6 +199,38 @@ TEST(recorder_plate_covers_every_frame_through_resize) {
     CHECK(newFrames > 10);
 }
 
+// Маски размечены на кадре другого размера: пока их не проверят заново, снимок не выдаётся.
+TEST(recorder_rejected_masks_block_shots) {
+    const Dirs dirs("rec-mask-stale");
+    TestWindow window(80, 80, 480, 360);
+    Harness h;
+    const RecordRequest r = request(window.hwnd(), dirs);
+    if (!ready(h, r) || !startRecording(h, r)) return;
+    pause(600ms);
+    CHECK(h.rec->grabFrame(true, false).ok());
+
+    CHECK(h.rec->beginMaskEdit().accepted);
+    const GeometryKey current = h.rec->targetState().geometry;
+    GeometryKey stale = current;
+    stale.size = {current.size.w + 40, current.size.h + 30};
+    const Mask mask{1, MaskKind::Plate, {60, 50, 120, 90}};
+    h.rec->applyMasks(MaskSet{{mask}, stale, 1});
+    CHECK(h.rec->masks().active());  // снимок другого источника тоже уйдёт на проверку
+    CHECK(h.rec->status().resumeBlocker == RejectReason::MasksNotVerified);
+    const auto blocked = h.rec->grabFrame(true, false);
+    CHECK(!blocked.ok());
+    if (!blocked.ok()) CHECK(blocked.error().code == ErrorCode::MaskGeometryChanged);
+
+    h.rec->applyMasks(MaskSet{{mask}, current, 2});
+    CHECK(h.rec->status().resumeBlocker == RejectReason::None);
+    const auto covered = h.rec->grabFrame(true, false);
+    CHECK(covered.ok());
+    if (covered.ok()) CHECK(plateCovers(covered.value(), mask.rect));
+    CHECK(h.rec->resume().accepted);
+    pause(600ms);
+    stopAndWait(h);
+}
+
 TEST(recorder_minimize_pauses_and_close_saves) {
     const Dirs dirs("rec-minimize");
     TestWindow window(80, 80, 480, 360);

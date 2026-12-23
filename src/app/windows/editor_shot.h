@@ -10,6 +10,7 @@
 #include "../model/app_controller.h"
 #include "../shell/standard_window.h"
 #include "ShotEditorWindow.xaml.h"
+#include "editor_cover.h"
 #include "editor_options.h"
 #include "editor_styles.h"
 #include "editor_surface.h"
@@ -26,11 +27,14 @@ public:
 
     bool isOpen() const { return open_; }
     void open(PendingShot shot, std::function<void()> closed);
-    void discard();  // без вопросов: блокировка сеанса
+    bool lost() const;  // закрытие потеряет кадр или правки
+    void raise();
+    void suspend(bool hidden);
 
 private:
     explicit ShotSession(int cascade) : cascade_(cascade) {}
     void build();
+    void present();
     void wireChrome();
     void wireSurface();
 
@@ -56,10 +60,11 @@ private:
     std::wstring blockedReason() const;
     void exportShot(bool copy);
     void send(Image image, bool copy, std::uint64_t revision);
-    void sent(bool ok, bool copy, std::uint64_t revision);
+    void sent(bool ok, bool copy, std::uint64_t revision, std::uint64_t attempt);
     void setBusy(bool on);
     void retry();
     void requestClose();
+    void dismissQuestion();
     void finish();
 
     winrt::com_ptr<winrt::Shtrihkadr::implementation::ShotEditorWindow> page_;
@@ -79,6 +84,9 @@ private:
     std::uint64_t maskRevision_ = 0;
     std::uint64_t seenRevision_ = 0;
     std::uint64_t generation_ = 0;  // ответы для прежнего снимка отбрасываются
+    std::uint64_t attempt_ = 0;     // номер последнего экспорта
+    std::uint64_t question_ = 0;    // ответ на убранный вопрос не действует
+    SessionCover cover_;
     int cascade_ = 0;
     bool placed_ = false;
     bool open_ = false;

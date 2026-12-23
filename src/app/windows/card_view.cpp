@@ -109,19 +109,21 @@ CardElement buildCard(const CardContent& content, FrameworkElement const& theme,
     card.title.VerticalAlignment(VerticalAlignment::Center);
     Automation::AutomationProperties::SetName(card.title, hstring{spokenTitle(content)});
     identify(card.title, L"CardTitle-" + tag);
-    place(grid, card.title, 0, 1);
+    place(grid, card.title, 0, 1, content.holds ? 2 : 1);
 
-    // Крестик добавляется раньше тела: порядок Tab идёт сверху вниз.
-    Button close;
-    close.Style(ui::style(L"SkIconButton"));
-    close.Content(makeIcon(Icon::Close, 16));
-    close.Margin({0, -8, -8, 0});
-    close.VerticalAlignment(VerticalAlignment::Top);
-    ui::describeElement(close, L"Закрыть");
-    identify(close, L"CardClose-" + tag);
-    close.Click([run = events.close](auto&&, auto&&) { run(); });
-    place(grid, close, 0, 2);
-    card.first = close;
+    // Крестик добавляется раньше тела: порядок Tab идёт сверху вниз. У карточки с holds его нет.
+    if (!content.holds) {
+        Button close;
+        close.Style(ui::style(L"SkIconButton"));
+        close.Content(makeIcon(Icon::Close, 16));
+        close.Margin({0, -8, -8, 0});
+        close.VerticalAlignment(VerticalAlignment::Top);
+        ui::describeElement(close, L"Закрыть");
+        identify(close, L"CardClose-" + tag);
+        close.Click([run = events.close](auto&&, auto&&) { run(); });
+        place(grid, close, 0, 2);
+        card.first = close;
+    }
 
     const bool hasPicture = !content.picture.empty();
     const bool beside = hasPicture && std::max(content.picture.size.w, content.picture.size.h) <= 128;

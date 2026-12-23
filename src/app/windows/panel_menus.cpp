@@ -168,6 +168,10 @@ void showMoreMenu(FrameworkElement const& anchor, HWND owner, int overflow) {
     if (!ready && overflow >= 1) add(menu, commandItem(Command::ToggleDrawing, L"Рисовать"), L"MoreDraw");
     if (ready || overflow >= 1) add(menu, commandItem(Command::EditMasks, L"Скрыть участок…"), L"MoreMasks");
     if (ready || state.maskCount > 0) add(menu, commandItem(Command::RemoveMasks, L"Снять маски"), L"MoreRemoveMasks");
+    // Для перекрытого окна предпросмотр нужен и без остановки записи.
+    const bool session = state.mode == PanelMode::Recording || state.mode == PanelMode::Paused ||
+                         state.mode == PanelMode::Attention;
+    if (session) add(menu, ui::menuItem(Command::CheckFrame), L"MoreCheckFrame");
     if (overflow >= 2) {
         const auto shots = subMenu(Icon::Screenshot, L"Снимок", L"MoreShots");
         appendShotModes(shots.Items());

@@ -36,6 +36,7 @@ void ShotSession::exportShot(bool copy) {
         return;
     }
     setBusy(true);
+    ++attempt_;
     say(copy ? L"Копируем…" : L"Сохраняем…");
     refresh();
     const EditorModel& model = surface_->model();
@@ -57,9 +58,10 @@ void ShotSession::exportShot(bool copy) {
 }
 
 void ShotSession::send(Image image, bool copy, std::uint64_t revision) {
-    auto done = [weak = weak_from_this(), generation = generation_, copy, revision](bool ok) {
+    // Сохранение, отложенное до ответа на сообщение у панели, зовёт done ещё раз.
+    auto done = [weak = weak_from_this(), generation = generation_, copy, revision, attempt = attempt_](bool ok) {
         const auto self = weak.lock();
-        if (self && self->generation_ == generation) self->sent(ok, copy, revision);
+        if (self && self->generation_ == generation) self->sent(ok, copy, revision, attempt);
     };
     if (copy) {
         app().copyShot(image, std::move(done));
@@ -68,17 +70,19 @@ void ShotSession::send(Image image, bool copy, std::uint64_t revision) {
     app().saveShot(std::move(image), std::move(done));
 }
 
-void ShotSession::sent(bool ok, bool copy, std::uint64_t revision) {
-    setBusy(false);
+void ShotSession::sent(bool ok, bool copy, std::uint64_t revision, std::uint64_t attempt) {
+    if (attempt == attempt_) setBusy(false);  // поздний ответ не снимает блокировку нового экспорта
     if (ok) {
         exported_ = true;
         surface_->model().markExported(revision);
-        // Пока шла запись файла, снимок могли изменить: тогда окно остаётся.
-        if (!copy && surface_->model().revision() == revision) {
+        // Пока шла запись файла, снимок могли изменить или начать новый экспорт: тогда окно остаётся.
+        if (!copy && !busy_ && surface_->model().revision() == revision && !entry_->pending() &&
+            !surface_->gesture().active()) {
             finish();
             return;
         }
     }
+    if (busy_) return;  // подписи расставит ответ нового экспорта
     refresh();
     if (copy) say(ok ? L"Скопировано" : L"Буфер обмена занят. Подробности в сообщении у панели", !ok);
     else if (ok) say(L"Сохранён прежний вариант. Новые правки ещё не сохранены", true);
@@ -91,21 +95,29 @@ void ShotSession::retry() {
     surface_->retry();
 }
 
+bool ShotSession::lost() const {
+    return open_ && (busy_ || surface_->model().unsaved() || entry_->pending() || (captured_ && !exported_));
+}
+
 void ShotSession::requestClose() {
-    if (!open_ || dialog_) return;
+    if (!open_ || cover_.locked()) return;
+    if (dialog_) {
+        window_->show();
+        return;
+    }
     entry_->commit();
     surface_->gesture().cancel();
-    const bool lost = surface_->model().unsaved() || (captured_ && !exported_);
-    if (!lost) {
+    if (!lost()) {
         finish();
         return;
     }
+    window_->show();  // закрытие с панели задач приходит и к свёрнутому окну: вопрос должен быть виден
     dialog_ = confirmDialog(page_->Root(), L"Закрыть без сохранения?",
                             exported_ || !captured_ ? L"Несохранённые правки будут потеряны."
                                                     : L"Снимок есть только в памяти и будет потерян.",
-                            L"Закрыть", [weak = weak_from_this(), generation = generation_](bool yes) {
+                            L"Закрыть", [weak = weak_from_this(), question = ++question_](bool yes) {
                                 const auto self = weak.lock();
-                                if (!self || self->generation_ != generation) return;
+                                if (!self || self->question_ != question) return;
                                 self->dialog_ = nullptr;
                                 if (yes) self->finish();
                             });

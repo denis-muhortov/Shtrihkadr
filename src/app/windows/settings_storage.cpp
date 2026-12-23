@@ -154,10 +154,10 @@ private:
             block.checked = path;
             const int generation = ++block.generation;
             const auto result = std::make_shared<Check>();
-            app().background([path, result] { *result = checkFolder(path); },
-                             [weak = weak_from_this(), result, kind, generation] {
-                                 if (const auto self = weak.lock()) self->show(kind, generation, *result);
-                             });
+            app().backgroundFiles([path, result] { *result = checkFolder(path); },
+                                  [weak = weak_from_this(), result, kind, generation] {
+                                      if (const auto self = weak.lock()) self->show(kind, generation, *result);
+                                  });
         }
     }
 

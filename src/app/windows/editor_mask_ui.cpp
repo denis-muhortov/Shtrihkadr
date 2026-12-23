@@ -151,9 +151,9 @@ void MaskSession::removeSelected() {
 void MaskSession::confirmRemoveAll() {
     if (dialog_ || !surface_->loaded() || surface_->model().masks().empty()) return;
     dialog_ = confirmDialog(page_->Root(), L"Снять все маски?", L"Скрытые участки станут видны в следующих кадрах.",
-                            L"Снять все", [weak = weak_from_this(), generation = generation_](bool yes) {
+                            L"Снять все", [weak = weak_from_this(), question = ++question_](bool yes) {
                                 const auto self = weak.lock();
-                                if (!self || self->generation_ != generation || !self->done_) return;
+                                if (!self || self->question_ != question || !self->done_) return;
                                 self->dialog_ = nullptr;
                                 if (!yes) return;
                                 self->surface_->gesture().cancel();
@@ -210,6 +210,7 @@ void MaskSession::refresh() {
     std::wstring status = L"Участков: " + std::to_wstring(model.masks().size());
     if (source) status += L". Показан исходник, он виден только в этом окне";
     else if (!failed && !surface_->canvas().hasBitmap()) status = L"Готовим предпросмотр…";
+    else if (ended_) status = kRecordingEnded;
     page_->Status().Text(hstring{status});
     page_->ZoomFit().Content(winrt::box_value(hstring{surface_->canvas().zoomText()}));
 }

@@ -45,16 +45,22 @@ void AppCore::toggleSpeaker() {
         return;
     }
     setSpeaker(true);
-    if (state_.source && state_.source->target.kind == TargetKind::Window && !settings_.audio.windowAudioNoticeShown) {
-        updateSettings([](Settings& s) { s.audio.windowAudioNoticeShown = true; });
-        CardContent card;
-        card.tag = "speaker";
-        card.title = L"Звук всего компьютера";
-        card.text = L"Будет слышно всё, что играет в этих наушниках или колонках, а не только выбранное окно.";
-        card.actions.push_back({L"Понятно", Icon::Check, {}, true});
-        card.actions.push_back({L"Выключить звук", Icon::SpeakerOff, [this] { setSpeaker(false); }});
-        windows_->showCard(std::move(card));
-    }
+    noticeWindowAudio();
+}
+
+// Источник — одно окно, а слышно будет всё. Предупреждение нужно и когда звук включили раньше выбора окна.
+void AppCore::noticeWindowAudio() {
+    if (!state_.speaker || !state_.source || state_.source->target.kind != TargetKind::Window ||
+        settings_.audio.windowAudioNoticeShown)
+        return;
+    updateSettings([](Settings& s) { s.audio.windowAudioNoticeShown = true; });
+    CardContent card;
+    card.tag = "speaker";
+    card.title = L"Звук всего компьютера";
+    card.text = L"Будет слышно всё, что играет в этих наушниках или колонках, а не только выбранное окно.";
+    card.actions.push_back({L"Понятно", Icon::Check, {}, true});
+    card.actions.push_back({L"Выключить звук", Icon::SpeakerOff, [this] { setSpeaker(false); }});
+    windows_->showCard(std::move(card));
 }
 
 void AppCore::setMicrophone(bool on) {

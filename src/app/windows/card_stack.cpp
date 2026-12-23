@@ -86,7 +86,8 @@ Stack::Stack() {
             const auto it = std::find_if(cards_.begin(), cards_.end(), [this](const Card& c) { return focused(c); });
             if (it == cards_.end()) return;
             args.Handled(true);
-            remove(it->id);
+            if (it->content.holds) toPanel();
+            else remove(it->id);
         } else if (args.Key() == VirtualKey::F6) {
             args.Handled(true);
             toPanel();
@@ -99,7 +100,8 @@ Stack::Stack() {
         if (std::none_of(cards_.begin(), cards_.end(), [this](const Card& c) { return focused(c); })) focusNewest();
     }));
     host_->closeRequested = life_.wrap([this] {
-        if (!cards_.empty()) remove(cards_.back().id);
+        const auto it = std::find_if(cards_.rbegin(), cards_.rend(), [](const Card& c) { return !c.content.holds; });
+        if (it != cards_.rend()) remove(it->id);
     });
     host_->dpiChanged = life_.wrap([this] { relayoutLater(); });
     token_ = app().subscribe([this](AppChange change) {
@@ -144,7 +146,7 @@ void Stack::show(CardContent content) {
         news = same->content.title != content.title || same->content.text != content.text;
         page_->Cards().Children().SetAt(index, element.root);
         *same = Card{id, std::move(content), element, 0};
-        if (hadFocus) element.first.Focus(FocusState::Programmatic);
+        if (hadFocus && element.first) element.first.Focus(FocusState::Programmatic);
         if (news) speak(*same);
     } else {
         page_->Cards().Children().Append(element.root);
@@ -152,6 +154,10 @@ void Stack::show(CardContent content) {
         speak(cards_.back());
         trim(id);
         ui::slideIn(element.root);
+        // Карточек может быть много, а экран низким: новая должна оказаться в видимой части прокрутки.
+        element.root.Loaded([](winrt::Windows::Foundation::IInspectable const& sender, auto&&) {
+            sender.as<UIElement>().StartBringIntoView();
+        });
     }
     relayout();
     host_->show(false);
@@ -160,13 +166,16 @@ void Stack::show(CardContent content) {
     relayoutLater();
 }
 
-// Лишней становится самая старая справочная карточка: вопросы и ошибки ждут ответа.
+// Лишней становится самая старая справочная карточка: вопросы и ошибки ждут ответа. Карточки с holds
+// не вытесняются, поэтому их может накопиться больше трёх.
 void Stack::trim(unsigned keep) {
     while (cards_.size() > kMaxCards) {
-        auto victim = std::find_if(cards_.begin(), cards_.end(), [keep](const Card& card) {
-            return card.id != keep && (card.content.kind == CardKind::Info || card.content.kind == CardKind::Success);
+        const auto spare = [keep](const Card& card) { return card.id != keep && !card.content.holds; };
+        auto victim = std::find_if(cards_.begin(), cards_.end(), [&spare](const Card& card) {
+            return spare(card) && (card.content.kind == CardKind::Info || card.content.kind == CardKind::Success);
         });
-        if (victim == cards_.end()) victim = cards_.begin();
+        if (victim == cards_.end()) victim = std::find_if(cards_.begin(), cards_.end(), spare);
+        if (victim == cards_.end()) return;
         page_->Cards().Children().RemoveAt(static_cast<std::uint32_t>(victim - cards_.begin()));
         cards_.erase(victim);
     }
@@ -237,7 +246,9 @@ void Stack::toPanel() const {
 }
 
 void Stack::focusNewest() {
-    if (!cards_.empty()) cards_.back().element.first.Focus(FocusState::Programmatic);
+    const auto it =
+        std::find_if(cards_.rbegin(), cards_.rend(), [](const Card& c) { return c.element.first != nullptr; });
+    if (it != cards_.rend()) it->element.first.Focus(FocusState::Programmatic);
 }
 
 bool Stack::focused(const Card& card) const {
@@ -267,7 +278,7 @@ bool Stack::held(const Card& card) const {
 void Stack::tick() {
     std::vector<unsigned> expired;
     for (auto& card : cards_) {
-        if (card.content.autoHideMs <= 0 || held(card)) continue;
+        if (card.content.holds || card.content.autoHideMs <= 0 || held(card)) continue;
         card.shownMs += kTickMs;
         if (card.shownMs >= card.content.autoHideMs) expired.push_back(card.id);
     }

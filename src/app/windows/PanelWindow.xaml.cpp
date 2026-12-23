@@ -20,6 +20,7 @@ using sk::Command;
 using sk::PanelMode;
 
 constexpr double kMeterWidth = 20;
+constexpr std::wstring_view kRecordBlocked = L"Запись недоступна. Подробности в сообщении у панели";
 
 void display(UIElement const& element, bool visible) {
     element.Visibility(visible ? Visibility::Visible : Visibility::Collapsed);
@@ -32,6 +33,14 @@ void setGlyph(Shtrihkadr::SkIcon const& icon, sk::Icon value) {
 
 void setText(TextBlock const& block, std::wstring_view value) {
     if (std::wstring_view{block.Text()} != value) block.Text(hstring{value});
+}
+
+// Подсказка и имя для того, что само не получает фокус; пустая строка убирает их.
+void explain(UIElement const& element, std::wstring_view text) {
+    const auto current = ToolTipService::GetToolTip(element).try_as<winrt::Windows::Foundation::IPropertyValue>();
+    if (current ? std::wstring_view{current.GetString()} == text : text.empty()) return;
+    Automation::AutomationProperties::SetName(element, hstring{text});
+    ToolTipService::SetToolTip(element, text.empty() ? nullptr : box_value(hstring{text}));
 }
 
 void identify(DependencyObject const& element, std::wstring_view id) {
@@ -48,6 +57,7 @@ void PanelWindow::wire(HWND owner) {
     bindCommand(CancelButton(), Command::CancelCountdown, L"CountdownCancel");
     bindCommand(PauseButton(), Command::TogglePause, L"Pause");
     bindCommand(ResumeButton(), Command::TogglePause, L"Resume");
+    bindCommand(CheckButton(), Command::CheckFrame, L"CheckFrame");
     bindCommand(StopButton(), Command::StopRecording, L"Stop");
     bindCommand(MicButton(), Command::ToggleMicrophone, L"Microphone");
     bindCommand(SpeakerButton(), Command::ToggleSpeaker, L"Speaker");
@@ -99,6 +109,7 @@ void PanelWindow::applyState() {
                                           {CancelButton(), Command::CancelCountdown},
                                           {PauseButton(), Command::TogglePause},
                                           {ResumeButton(), Command::TogglePause},
+                                          {CheckButton(), Command::CheckFrame},
                                           {StopButton(), Command::StopRecording},
                                           {RecordButton(), Command::StartRecording},
                                           {ShieldButton(), Command::EditMasks},
@@ -115,6 +126,11 @@ void PanelWindow::applyState() {
 
     setText(RecordText(), state.preparing ? L"Проверяем…" : L"Запись");
     if (state.preparing) sk::ui::describeElement(RecordButton(), L"Проверяем…");
+    // Рекордер не создан: кнопка неактивна, а причина уже показана карточкой.
+    const bool blocked = state.mode == PanelMode::Ready && !state.preparing &&
+                         !sk::app().canExecute(Command::StartRecording);
+    if (blocked) sk::ui::describeElement(RecordButton(), kRecordBlocked);
+    explain(RecordHost(), blocked ? kRecordBlocked : std::wstring_view{});
 
     applyAudio(sk::AudioFlow::Input);
     applyAudio(sk::AudioFlow::Output);
@@ -129,7 +145,9 @@ void PanelWindow::applyState() {
     if (state.maskCount > 0)
         sk::ui::describeElement(ShieldButton(), L"Скрыть участок. Масок: " + std::to_wstring(state.maskCount));
 
-    setText(PauseLabel(), state.attention.empty() ? L"Пауза" : std::wstring_view{state.attention});
+    const std::wstring_view pause = state.attention.empty() ? L"Пауза" : std::wstring_view{state.attention};
+    setText(PauseLabel(), pause);
+    explain(PauseGroup(), pause);  // в компактном виде подпись скрыта
     applyAttention();
 }
 
@@ -137,7 +155,7 @@ void PanelWindow::applyAttention() {
     const auto& state = sk::app().state();
     const bool attention = state.mode == PanelMode::Attention;
     setText(AttentionText(), state.attention);
-    Controls::ToolTipService::SetToolTip(AttentionText(), box_value(hstring{state.attention}));
+    explain(AttentionGroup(), state.attention);
     if (attention) sk::ui::describeElement(StopButton(), L"Сохранить уже снятое", sk::ui::hotkeyOf(Command::StopRecording));
 
     const bool masks = state.recorder.resumeBlocker == sk::RejectReason::MasksNotVerified;
@@ -208,6 +226,9 @@ void PanelWindow::arrange(int overflow) {
     const bool attention = state.mode == PanelMode::Attention, saving = state.mode == PanelMode::Saving;
     const bool session = recording || paused;
     const bool masks = state.recorder.resumeBlocker == sk::RejectReason::MasksNotVerified;
+    const sk::PauseReason pause = state.recorder.pause;
+    const bool interrupted = paused && pause != sk::PauseReason::None && pause != sk::PauseReason::Manual &&
+                             pause != sk::PauseReason::MaskEdit;
 
     display(SourceButton(), ready && full);
     display(CountGroup(), count);
@@ -225,16 +246,20 @@ void PanelWindow::arrange(int overflow) {
     display(PauseButton(), recording);
     display(ResumeButton(), paused);
     display(ResumeText(), full);
+    display(CheckButton(), (attention || interrupted) && sk::app().canExecute(Command::CheckFrame));
     display(StopButton(), recording || paused || attention);
-    display(StopText(), attention && full);
+    display(StopText(), attention && full && overflow < 1);
 
-    const bool audio = (ready && full) || session || (attention && full);
+    const bool audio = (ready && full) || session || (attention && full && overflow < 2);
     display(MicButton(), audio);
     display(SpeakerButton(), audio);
-    display(RecordButton(), ready);
-    const bool tools = session && full && overflow < 1;
-    display(PenButton(), tools);
-    display(ShieldButton(), tools);
+    display(RecordHost(), ready);
+    const bool pen = session && full && overflow < 1;
+    // Без пера щит остаётся там, где по счётчику видно, что участки скрыты: в «Готово» и в компактном виде.
+    const bool counted = state.maskCount > 0 && (ready || (compact && (session || attention)));
+    const bool shield = overflow < 1 && (pen || counted);
+    display(PenButton(), pen);
+    display(ShieldButton(), shield);
     const bool camera = (ready || (session && full)) && overflow < 2;
     display(CameraButton(), camera);
     display(CameraMenuButton(), camera && full);
@@ -242,8 +267,8 @@ void PanelWindow::arrange(int overflow) {
     display(ExpandButton(), compact);
 
     display(DividerA(), full && audio);
-    display(DividerB(), full && (tools || camera));
-    display(DividerC(), tools && camera);
+    display(DividerB(), full && (shield || camera));
+    display(DividerC(), full && shield && camera);
     Card().MinWidth(compact ? 240 : 0);
 }
 
