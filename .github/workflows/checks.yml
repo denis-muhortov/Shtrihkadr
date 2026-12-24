@@ -1,6 +1,6 @@
-# Проверка готового установщика на чистой машине. Вызывается после сборки, а вручную берёт установщик
-# прежнего прогона: правку сценария проверки не нужно ждать вместе со сборкой.
-# Пример: gh workflow run checks.yml -f run=<номер прогона windows>
+# В открытом проекте собирает установщики из выбранной ревизии, без загрузки артефактов.
+# В закрытом проекте берёт готовые файлы по номеру прогона windows.
+# Публичный запуск: gh workflow run checks.yml. В закрытом проекте добавьте -f run=<номер>.
 # Только сценарии приёмки: -f basic=false -f topics=session. Часть из них: -f only="A06;A12"
 # Дескрипторы, как на рабочем компьютере: -f basic=false -f topics=none -f handles=quiet,trace -f cycles=50
 # Пустое значение GitHub заменяет значением по умолчанию, поэтому отказ пишется словом none.
@@ -9,7 +9,7 @@ name: checks
 on:
   workflow_call:
     inputs:
-      run: { type: string, required: true }
+      run: { type: string, required: false }
       basic: { type: boolean, default: true }
       topics: { type: string, default: '' }
       only: { type: string, default: '' }
@@ -19,7 +19,7 @@ on:
       cycles: { type: string, default: '50' }
   workflow_dispatch:
     inputs:
-      run: { type: string, required: true, description: 'Номер прогона windows с установщиком' }
+      run: { type: string, required: false, description: 'Только для закрытого проекта — номер прогона windows с установщиком' }
       basic: { type: boolean, default: true, description: 'Интерфейс и установщик' }
       topics: { type: string, default: 'capture,session,settings,keyboard,editor,folders,review,long', description: 'Сценарии приёмки, none — без них' }
       only: { type: string, default: '', description: 'Начала названий через точку с запятой' }
@@ -38,6 +38,26 @@ jobs:
     timeout-minutes: ${{ inputs.minutes != '' && 330 || 90 }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Проверка источника установщика
+        shell: pwsh
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+          BUILD_RUN: ${{ inputs.run }}
+        run: |
+          if ($env:PRIVATE -eq 'true' -and $env:BUILD_RUN -notmatch '^[0-9]+$') { throw 'Укажите номер прогона windows.' }
+          if ($env:PRIVATE -eq 'false' -and $env:BUILD_RUN) { throw 'Для сборки из исходников оставьте поле run пустым.' }
+      - name: Сборка для проверки на этой машине
+        if: ${{ github.event.repository.private == false }}
+        uses: ./.github/actions/build-installers
+      - name: Подготовка чистой папки для установки
+        if: ${{ github.event.repository.private == false }}
+        shell: pwsh
+        run: |
+          Rename-Item -LiteralPath build/bin/Release/Shtrihkadr -NewName Shtrihkadr-build
+          New-Item -ItemType Directory -Path build/probe -Force | Out-Null
+          Copy-Item -LiteralPath build/bin/Release/media_probe/media_probe.exe -Destination build/probe/
       - name: Разбор сценариев
         shell: powershell
         run: |
@@ -45,13 +65,14 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           scripts/ci/test-handle-growth.ps1
       - uses: actions/download-artifact@v8
+        if: ${{ github.event.repository.private == true }}
         with:
           name: installer
           path: build/installer
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v8
-        if: ${{ inputs.basic }}
+        if: ${{ github.event.repository.private == true && inputs.basic }}
         continue-on-error: true
         with:
           name: installer-next
@@ -67,12 +88,18 @@ jobs:
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v8
-        if: ${{ (inputs.topics != '' && inputs.topics != 'none') || inputs.handles != 'none' }}
+        if: ${{ github.event.repository.private == true && ((inputs.topics != '' && inputs.topics != 'none') || inputs.handles != 'none') }}
         with:
           name: probe
           path: build/probe
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
+
+      - name: Файлы для проверки готовы
+        id: prepared
+        shell: pwsh
+        run: |
+          if (@(Get-ChildItem build/installer/*.exe).Count -ne 1) { throw 'Нужен один установщик.' }
 
       - name: Установщик без Media Foundation
         if: ${{ inputs.basic }}
@@ -80,35 +107,35 @@ jobs:
         run: scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName -MediaMissing
 
       - name: Виртуальное звуковое устройство
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
         uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
 
       - name: Рабочий стол для проверок
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
         shell: powershell
         run: scripts/ci/prepare-desktop.ps1
 
       - name: Масштаб экрана
-        if: ${{ !cancelled() && inputs.scale != '' }}
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' && inputs.scale != '' }}
         shell: powershell
         env: { SCALE: '${{ inputs.scale }}' }
         run: scripts/ci/set-scale.ps1 -Percent $env:SCALE
 
       - name: Первый запуск
         id: start
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' }}
         shell: powershell
         timeout-minutes: 6
         run: scripts/ci/start-check.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName
 
       - name: Проверка интерфейса
-        if: ${{ !cancelled() && inputs.basic && steps.start.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' && inputs.basic && steps.start.outcome == 'success' }}
         shell: powershell
         timeout-minutes: 12
         run: scripts/ci/ui-tests.ps1
 
       - name: Сценарии приёмки
-        if: ${{ !cancelled() && inputs.topics != '' && inputs.topics != 'none' && steps.start.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' && inputs.topics != '' && inputs.topics != 'none' && steps.start.outcome == 'success' }}
         shell: powershell
         timeout-minutes: ${{ inputs.minutes != '' && 300 || 60 }}
         env: { TOPICS: '${{ inputs.topics }}', ONLY: '${{ inputs.only }}', SK_SCALE: '${{ inputs.scale }}', SK_LONG_MINUTES: '${{ inputs.minutes }}' }
@@ -116,14 +143,14 @@ jobs:
 
       # Без звука и с обычной защитой окон от захвата: так программа работает у пользователя.
       - name: Дескрипторы при повторных записях
-        if: ${{ !cancelled() && inputs.handles != 'none' && steps.start.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' && inputs.handles != 'none' && steps.start.outcome == 'success' }}
         shell: powershell
         timeout-minutes: 45
         env: { SERIES: '${{ inputs.handles }}', CYCLES: '${{ inputs.cycles }}' }
         run: scripts/check-handles.ps1 -Series ($env:SERIES -split ',') -Cycles ([int]$env:CYCLES)
 
       - name: Установка, обновление, удаление
-        if: ${{ !cancelled() && inputs.basic }}
+        if: ${{ !cancelled() && steps.prepared.outcome == 'success' && inputs.basic }}
         shell: powershell
         timeout-minutes: 8
         run: |
@@ -131,7 +158,7 @@ jobs:
           scripts/ci/test-installer.ps1 -Setup (Get-ChildItem build\installer\*.exe).FullName -Next "$next"
 
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ always() && github.event.repository.private == true }}
         with:
           name: checks
           retention-days: 3

@@ -1,0 +1,30 @@
+name: Сборка установщиков
+description: Собирает текущий и следующий установщик для проверки обновления и программу анализа MP4.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v6
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ hashFiles('msbuild/Versions.props') }}
+    - uses: microsoft/setup-msbuild@v3
+      with:
+        msbuild-architecture: x64
+
+    - name: Сборка приложения и установщика
+      shell: pwsh
+      run: scripts/build-installer.ps1
+
+    - name: Разборщик роликов для сценариев приёмки
+      shell: pwsh
+      run: scripts/build.ps1 -Configuration Release -Target media_probe
+
+    # Та же программа под следующим номером: обновление проверяется с версии на версию.
+    - name: Установщик следующей версии для проверки обновления
+      shell: pwsh
+      run: |
+        $v = [version][regex]::Match((Get-Content msbuild/Versions.props -Raw), '<SkVersion[^>]*>([\d.]+)<').Groups[1].Value
+        $next = "$($v.Major).$($v.Minor).$($v.Build + 1)"
+        scripts/build-installer.ps1 -Version $next -SkipBuild
+        New-Item -ItemType Directory -Force build/next | Out-Null
+        Move-Item "build/installer/*-$next-x64.exe" build/next/

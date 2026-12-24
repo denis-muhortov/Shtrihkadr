@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
@@ -76,7 +78,7 @@ jobs:
         run: python tools/check-assets.py
 
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ always() && github.event.repository.private == true }}
         with:
           name: engine
           retention-days: 3
@@ -94,26 +96,14 @@ jobs:
 
   app:
     name: Приложение
-    if: ${{ !inputs.engine }}
+    if: ${{ !inputs.engine && github.event.repository.private == true }}
     runs-on: windows-2025
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/cache@v6
         with:
-          path: ~/.nuget/packages
-          key: nuget-${{ hashFiles('msbuild/Versions.props') }}
-      - uses: microsoft/setup-msbuild@v3
-        with:
-          msbuild-architecture: x64
-
-      - name: Сборка приложения и установщика
-        shell: pwsh
-        run: scripts/build-installer.ps1
-
-      - name: Разборщик роликов для сценариев приёмки
-        shell: pwsh
-        run: scripts/build.ps1 -Configuration Release -Target media_probe
+          persist-credentials: false
+      - uses: ./.github/actions/build-installers
 
       - uses: actions/upload-artifact@v7
         with:
@@ -149,23 +139,18 @@ jobs:
           retention-days: 14
           path: build/installer/*.exe
 
-      # Та же программа под следующим номером: обновление проверяется с версии на версию.
-      - name: Установщик следующей версии для проверки обновления
-        shell: pwsh
-        run: |
-          $v = [version][regex]::Match((Get-Content msbuild/Versions.props -Raw), '<SkVersion[^>]*>([\d.]+)<').Groups[1].Value
-          $next = "$($v.Major).$($v.Minor).$($v.Build + 1)"
-          scripts/build-installer.ps1 -Version $next -SkipBuild
-          New-Item -ItemType Directory -Force build/next | Out-Null
-          Move-Item "build/installer/*-$next-x64.exe" build/next/
-
       - uses: actions/upload-artifact@v7
         with:
           name: installer-next
           retention-days: 14
           path: build/next/*.exe
 
-  # Чистая машина: проверяется то же, что получит пользователь.
+  # В открытом проекте установщики остаются на машине, где проходят проверку.
+  public-checks:
+    if: ${{ !inputs.engine && github.event.repository.private == false }}
+    uses: ./.github/workflows/checks.yml
+
+  # В закрытом проекте проверяем переданный установщик на отдельной машине.
   checks:
     needs: app
     uses: ./.github/workflows/checks.yml
