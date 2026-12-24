@@ -59,6 +59,7 @@ jobs:
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v8
+        if: ${{ github.event.repository.private == true }}
         continue-on-error: true
         with:
           name: symbols

@@ -82,8 +82,15 @@ jobs:
           retention-days: 3
           path: |
             artifacts/
-            build/logs/*.binlog
             build/bin/Release/engine_tests/engine_tests.exe
+
+      # MSBuild может включить в двоичный журнал переменные окружения и локальные пути.
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && github.event.repository.private == true }}
+        with:
+          name: engine-build-logs
+          retention-days: 3
+          path: build/logs/*.binlog
 
   app:
     name: Приложение
@@ -115,13 +122,13 @@ jobs:
           path: build/bin/Release/media_probe/media_probe.exe
 
       - name: Заголовки проекции для проверки типов
-        if: always()
+        if: ${{ always() && github.event.repository.private == true }}
         shell: pwsh
         run: |
           if (Test-Path 'src/app/Generated Files') { tar -czf generated.tgz -C src/app 'Generated Files' }
 
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: ${{ always() && github.event.repository.private == true }}
         with:
           name: app
           retention-days: 3
@@ -130,6 +137,7 @@ jobs:
             build/logs/*.binlog
 
       - uses: actions/upload-artifact@v7
+        if: ${{ github.event.repository.private == true }}
         with:
           name: symbols
           retention-days: 3

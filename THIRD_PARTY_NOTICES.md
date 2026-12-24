@@ -1,0 +1,19 @@
+# Сторонние компоненты Штрихкадра
+
+Лицензия [GPL-3.0-only](LICENSE) охватывает собственные материалы проекта. Сторонние пакеты загружаются при сборке и сохраняют условия соответствующих правообладателей. Версии прямых зависимостей NuGet заданы в [Versions.props](msbuild/Versions.props), подключения — в [проекте приложения](src/app/Shtrihkadr.vcxproj) и [проекте движка](src/engine/engine.vcxproj).
+
+| Компонент | Для чего используется | Где искать условия |
+| --- | --- | --- |
+| [Microsoft.WindowsAppSDK.WinUI](https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI) и его зависимости | WinUI 3, XAML и среда выполнения | Microsoft Software License Terms и уведомления в файлах `license.txt` и `NOTICE.txt` соответствующих пакетов |
+| [Microsoft.Windows.CppWinRT](https://www.nuget.org/packages/Microsoft.Windows.CppWinRT) | Проекция Windows Runtime для C++ | MIT, файл `LICENSE` в пакете |
+| [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) | Зависимость сборки WinUI | Условия SDK в `LICENSE.txt` и уведомления в `NOTICE.txt` |
+| [Windows SDK BuildTools](https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools) и [BuildTools.MSIX](https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools.MSIX) | Сборка, ресурсы и упаковка MSIX | Лицензии инструментов в соответствующих пакетах |
+| [Inno Setup](https://jrsoftware.org/files/is/license.txt) | Установщик EXE | Лицензия Inno Setup |
+
+Приложение использует системные Windows.Graphics.Capture, WASAPI, Direct3D и Media Foundation. Среда выполнения Windows App SDK включается в самодостаточную сборку. Пакеты VCLibs для Store могут предоставляться средствами Windows. Отдельные файлы шрифтов Windows в репозитории не распространяются.
+
+## Перед распространением бинарных сборок
+
+1. Сверьте фактический состав поставки с версиями восстановленных пакетов. Условия для распространяемых двоичных компонентов Microsoft могут отличаться от лицензий на исходный код их проектов.
+2. Включите в комплект полный текст GPLv3 и применимые тексты лицензий, уведомления об авторских правах и сторонних компонентах из соответствующих версий зависимостей. Эта страница не заменяет оригинальные уведомления.
+3. Для каждого выпуска укажите, где получить соответствующий исходный код, включая скрипты сборки и установки. Привязывайте ссылку к точному коммиту или тегу выпуска.

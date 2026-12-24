@@ -2,6 +2,7 @@
 /build/
 /out/
 /packages/
+**/obj/
 **/Generated Files/
 *.user
 *.suo
@@ -12,6 +13,18 @@
 *.ilk
 *.log
 *.binlog
+
+# Локальные параметры и материалы подписи
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.pem
+*.snk
+*.publishsettings
+*.pubxml.user
 
 # Временные материалы и состояние задач
 /.tmp/
