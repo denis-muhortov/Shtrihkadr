@@ -103,6 +103,7 @@ public:
         if (finished_) return failed_;
         const Error error = run([&]() -> Error { return advance(true); });
         finished_ = true;
+        buffered_ = 0;  // принятое либо отдано на запись, либо потеряно из-за отказа
         // И после отказа: принятые раньше фрагменты дописываются, поток останавливается.
         const Error saved = saver_ ? saver_->finish() : Error{};
         if (!failed_) failed_ = saved;
