@@ -5,6 +5,7 @@ function Ed-Status { $s = ById 'ShotStatus' 1; if ($s) { $s.Current.Name } else 
 function Ed-Says([string]$like) { [bool](WaitFor { (Ed-Status) -like $like } 5) }
 function Ed-Front { Front-Window @(St-Root 'ShotCanvas')[0] }
 function Ed-Draw([double]$level) {
+    [void](Use-Element (ById 'CardClose-shot' 0.3))  # при 150 % карточка сохранённого снимка ложится на холст
     $c = (ById 'ShotCanvas').Current.BoundingRectangle
     Drag ($c.X + $c.Width * 0.35) ($c.Y + $c.Height * $level) ($c.X + $c.Width * 0.6) ($c.Y + $c.Height * $level)
 }
@@ -19,8 +20,8 @@ function Ed-Differ([string]$one, [string]$two) {
     finally { $a.Dispose(); $b.Dispose() }
 }
 # Вход «Разметить копию»: кадр уже в файле, правится его копия.
-function Ed-Copy([string]$name) {
-    St-Start $name; [void][Native]::SetCursorPos(5, 900); Pick-Scene; Press-Id 'CameraModes'; Press-Id 'ShotCurrent'
+function Ed-Copy([string]$name, [hashtable]$more = @{}) {
+    St-Start $name $more; [void][Native]::SetCursorPos(5, 900); Pick-Scene; Press-Id 'CameraModes'; Press-Id 'ShotCurrent'
     $file = St-New $script:Files '*.png' @(); if (-not $file) { throw 'Исходный снимок не сохранён' }
     Press-Id 'CardAction-shot-1'; if (-not (ById 'ShotCanvas' 10)) { throw 'Редактор снимка не открылся' }; Start-Sleep -Milliseconds 700; Ed-Front; $file
 }
@@ -103,11 +104,14 @@ Section 'D3 · Папка недоступна' {
 Section 'D3 · Копия и поздняя запись' {
     $done = $false
     try {
-        [void](Ed-Copy 'd3c'); Ed-Draw 0.3; Remove-Item $script:Files -Recurse -Force; [void](New-Item -ItemType File $script:Files); Keys '^s'
+        # Настройка копирует и сам файл: поздняя запись не должна положить в буфер старый вариант.
+        [void](Ed-Copy 'd3c' @{ shots = @{ copyToClipboard = $true } }); Ed-Draw 0.3; Remove-Item $script:Files -Recurse -Force; [void](New-Item -ItemType File $script:Files); Keys '^s'
         Check 'D3: первый вариант не записан' (Ed-Says 'Снимок не сохранён*') (Ed-Status); Ed-Draw 0.6; [System.Windows.Forms.Clipboard]::Clear(); Keys '^c'
-        Check 'D3: новый вариант скопирован' (Ed-Says 'Снимок скопирован*') (Ed-Status); Remove-Item $script:Files -Force; [void](New-Item -ItemType Directory $script:Files)
+        Check 'D3: новый вариант скопирован' (Ed-Says 'Снимок скопирован*') (Ed-Status); $kept = Join-Path $env:TEMP 'sk-d3-clip-1.png'; $now = Join-Path $env:TEMP 'sk-d3-clip-2.png'; [System.Windows.Forms.Clipboard]::GetImage().Save($kept)
+        Remove-Item $script:Files -Force; [void](New-Item -ItemType Directory $script:Files)
         $late = @(Ed-Files { Press-Id 'CardAction-folder-editor-0' })
         Check 'D3: скопированная правка не выдана за сохранённую в файл' ($late.Count -eq 1 -and (Ed-Says 'Сохранён прежний вариант*')) (Ed-Status)
+        [System.Windows.Forms.Clipboard]::GetImage().Save($now); $n = Ed-Differ $kept $now; Check 'D3: поздняя запись не заменила новый вариант в буфере' ($n -eq 0) "отличается точек $n"
         Check 'D3: отданный в буфер вариант закрывается без вопроса' (Close-Shot); Stop-App; $done = $true
     } finally { St-Clean $done 'D3-копия' }
 }

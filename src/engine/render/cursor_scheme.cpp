@@ -1,5 +1,5 @@
 // Настоящий размер указателя. Увеличенный указатель Windows растягивает уже при показе, а программам по-прежнему
-// отдаёт картинку 32 × 32, поэтому размер берётся из параметров, а рисунок — из файла схемы.
+// отдаёт картинку обычного размера, поэтому размер берётся из параметров, а рисунок — из файла схемы.
 #include "cursor_scheme.h"
 
 #include <algorithm>
@@ -17,6 +17,7 @@ const wchar_t* schemeName(HCURSOR cursor) {
         {32512, L"Arrow"},    {32513, L"IBeam"},    {32514, L"Wait"},   {32515, L"Crosshair"}, {32516, L"UpArrow"},
         {32642, L"SizeNWSE"}, {32643, L"SizeNESW"}, {32644, L"SizeWE"}, {32645, L"SizeNS"},    {32646, L"SizeAll"},
         {32648, L"No"},       {32649, L"Hand"},     {32650, L"AppStarting"}, {32651, L"Help"},
+        {32631, L"NWPen"},    {32671, L"Pin"},      {32672, L"Person"},
     };
     for (const auto& [id, name] : kNames) {
         // Системные указатели общие для всех программ сеанса, поэтому сравнивать можно сами дескрипторы.
@@ -42,7 +43,9 @@ CursorSettings cursorSettings() {
     return settings;
 }
 
-UniqueCursor cursorOfSize(HCURSOR cursor, SizeI size) {
+bool isSystemCursor(HCURSOR cursor) { return schemeName(cursor) != nullptr; }
+
+UniqueCursor reloadCursor(HCURSOR cursor, SizeI size) {
     if (const wchar_t* name = schemeName(cursor)) {
         const auto file = registryString(HKEY_CURRENT_USER, kKey, name);
         if (file && !file->empty()) {

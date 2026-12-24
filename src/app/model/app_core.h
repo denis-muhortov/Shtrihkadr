@@ -173,7 +173,8 @@ private:
     bool roomForShot();
     void showReviews();
     void openReview();
-    void storeShot(std::shared_ptr<const Image> image, std::function<void(bool)> done);
+    // copies — значение copies_ в момент запроса: запись, дошедшая позже новой копии, буфер уже не трогает.
+    void storeShot(std::shared_ptr<const Image> image, std::function<void(bool)> done, std::uint64_t copies);
     void showUnsaved(const Error& error);
     void saveUnsaved();
     void showShotSaved(const std::filesystem::path& file, std::shared_ptr<const Image> image);
@@ -227,6 +228,7 @@ private:
     bool frameBusy_ = false, frameOpen_ = false, frameActivate_ = false;  // запросы «Проверить кадр»
     std::vector<std::shared_ptr<PendingShot>> reviews_;    // ждут «Проверить», по порядку съёмки
     std::vector<std::shared_ptr<const Image>> unsaved_;    // ждут папку
+    std::uint64_t copies_ = 0;            // сколько раз в буфер клали снимок: старое его не заменяет
     int saving_ = 0;                      // снимки, которые пишутся на диск
     int shotEditors_ = 0;                 // открытые редакторы снимков
     bool drawingBeforeShot_ = false;      // рисование вернуть, когда закроется последний из них

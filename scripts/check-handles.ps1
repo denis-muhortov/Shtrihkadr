@@ -1,10 +1,12 @@
 ﻿# Растут ли дескрипторы программы от записи к записи. Можно запускать на рабочем компьютере: сценарий работает
-# только со своей копией программы, своими окном, настройками и папкой, а мышь, чужие окна, звук и параметры
-# Windows не трогает. Пока он идёт (полный набор — около семи минут), Штрихкадром пользоваться нельзя.
+# только со своей копией программы, своими окном, настройками и папкой, а мышь, чужие окна и параметры Windows не
+# трогает. Звук включает только серия sound: играет тихий тон и пишет звук компьютера, микрофон закрыт всегда.
+# Серия из 50 записей идёт около двух минут, и всё это время Штрихкадром пользоваться нельзя.
 #
 #   scripts\check-handles.ps1                      # серии uia, hotkey, quiet по 50 циклов и меню
 #   scripts\check-handles.ps1 -Series trace        # какой код открыл дескрипторы, которые остались
 #   scripts\check-handles.ps1 -Series noPause,noCheck,screenshots -Cycles 20
+#   scripts\check-handles.ps1 -Series hotkeyLight,sound   # как uia, но командами клавиш; как quiet, но со звуком
 #   scripts\check-handles.ps1 -Series software,hardware    # та же запись, но вид кодировщика задан (с версии 1.0.1)
 #   scripts\check-handles.ps1 -Series system       # операции Windows по одной, без программы
 #
@@ -12,7 +14,7 @@
 param(
     [string]$Exe = '',      # Shtrihkadr.exe; по умолчанию собранный, иначе установленный
     [string]$Probe = '',    # media_probe.exe: разбирает каждый ролик; без него проверяется только длина файла
-    [ValidateSet('uia', 'hotkey', 'quiet', 'menu', 'trace', 'noPause', 'noCheck', 'screenshots', 'lightQuiet', 'software', 'hardware', 'system')]
+    [ValidateSet('uia', 'hotkey', 'quiet', 'menu', 'trace', 'noPause', 'noCheck', 'screenshots', 'lightQuiet', 'hotkeyLight', 'sound', 'software', 'hardware', 'system')]
     [string[]]$Series = @('uia', 'hotkey', 'quiet', 'menu'),
     [ValidateRange(10, 500)][int]$Cycles = 50,
     [int[]]$After = @(4, 8, 30),  # через сколько секунд после серии посчитать ещё раз
@@ -30,6 +32,7 @@ if (-not $Probe) { $Probe = @("$root\build\probe\media_probe.exe", "$root\build\
 if (Get-Process Shtrihkadr -ErrorAction SilentlyContinue) { throw 'Штрихкадр уже открыт. Закройте его сами и повторите: сценарий не трогает чужую копию.' }
 
 . "$PSScriptRoot\ci\ui-lib.ps1"
+. "$PSScriptRoot\ci\tone.ps1"
 . "$PSScriptRoot\handles\types.ps1"
 . "$PSScriptRoot\handles\growth.ps1"
 $Out = (New-Item -ItemType Directory -Force $reports).FullName
@@ -60,8 +63,10 @@ public static class OwnWindow {
 $plans = @{
     uia         = @{ theme = 'light'; drive = 'uia'; watch = 'uia'; close = $true }
     hotkey      = @{ theme = 'dark'; drive = 'hotkey'; watch = 'uia' }
+    hotkeyLight = @{ theme = 'light'; drive = 'hotkey'; watch = 'uia'; close = $true }
     quiet       = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal' }
     lightQuiet  = @{ theme = 'light'; drive = 'hotkey'; watch = 'journal' }
+    sound       = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal'; speaker = $true }
     noPause     = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal'; noPause = $true }
     noCheck     = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal'; noCheck = $true }
     screenshots = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal'; screenshots = $true }
@@ -81,7 +86,7 @@ function Start-Own([string]$name, $plan) {
     $settings = @{
         general = @{ theme = $plan.theme; firstRunDone = $true }; folders = @{ mode = 'shared'; shared = $script:Files }
         video = @{ countdown = 0; fps = 30; checkBeforeStart = -not $plan.noCheck }; pointer = @{ showCursor = $false }
-        audio = @{ speaker = $false; microphone = $false; windowAudioNoticeShown = $true }
+        audio = @{ speaker = [bool]$plan.speaker; microphone = $false; windowAudioNoticeShown = $true }
     }
     [IO.File]::WriteAllText("$($script:Data)\settings.json", ($settings | ConvertTo-Json -Depth 5))
     $saved = @{}; foreach ($key in 'SK_DATA_DIR', 'SK_UI_SCREENSHOTS', 'SK_TOUCH', 'SK_ENCODER') { $saved[$key] = [Environment]::GetEnvironmentVariable($key) }
@@ -220,12 +225,15 @@ try {
     if (($Series -contains 'software' -or $Series -contains 'hardware') -and [version]$version -lt [version]'1.0.1') { throw "Вид кодировщика задаётся с версии 1.0.1, а проверяется $version" }
     foreach ($name in $Series) {
         Write-Host "== $name"; $script:Report += "== $name"
+        if ($plans[$name]) { $script:Report += "тема $($plans[$name].theme), микрофон выключен, звук компьютера $(if ($plans[$name].speaker) { 'включён, играет тон 440 Гц' } else { 'выключен' })" }
         if ($name -eq 'system') { . "$PSScriptRoot\handles\operations.ps1"; Measure-Operations 50 | ForEach-Object { Write-Host $_; $script:Report += $_ }; continue }
         try {
+            if ($plans[$name].speaker) { Start-Tone 440 600 }
             Start-Own $name $plans[$name]
             if ($plans[$name].menu) { Run-Menu $name } else { Select-Own; Run-Recordings $name $plans[$name] }
         } catch { Check "$name выполняется до конца" $false "$($_.Exception.Message) (строка $($_.InvocationInfo.ScriptLineNumber))" }
         finally {
+            Stop-Tone
             if ($script:App -and -not $script:App.HasExited) {
                 & $Exe --quit   # единственная копия в сеансе — наша
                 if (-not $script:App.WaitForExit(15000)) { $script:App.Kill(); [void]$script:App.WaitForExit(5000) }

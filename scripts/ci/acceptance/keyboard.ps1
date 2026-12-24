@@ -13,7 +13,9 @@ function St-Region { Roots | Where-Object { $_.Current.Name -like 'Выделе�
 function St-Tour([string]$tag) {
     function St-Visible([string]$what, [string[]]$ids) {
         $lost = St-Offscreen $ids; Check "A16 $tag`: $what целиком на экране" (-not $lost) $lost
-        $cut = St-Cut '*Тестовая сцена*', '*.mp4*', '*.png*', '*:\*'; Check "A16 $tag`: $what без сокращённых надписей" (-not $cut) $cut
+        $files = '*Тестовая сцена*', '*.mp4*', '*.png*', '*:\*'; $cut = St-Cut $files
+        if ($cut) { Start-Sleep -Seconds 6; $cut = St-Cut $files }  # надпись могла закрыть подсказка, она уходит сама
+        Check "A16 $tag`: $what без сокращённых надписей" (-not $cut) $cut
     }
     Pick-Scene; St-Visible 'панель' 'Source', 'Microphone', 'Speaker', 'Record', 'Camera', 'CameraModes', 'More'; St-Names "панель, $tag"; Shot "A16-$tag-панель"
     Press-Id 'More'; St-Names "меню, $tag"; Keys '{ESC}'

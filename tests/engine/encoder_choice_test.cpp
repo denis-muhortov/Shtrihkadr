@@ -112,6 +112,13 @@ TEST(encoder_choice_note_fits_journal) {
     CHECK(choice->note.size() <= 160);
     CHECK(choice->note.ends_with(kId));
 
+    // Самая длинная строка: вид задан замером, первый кандидат не открылся.
+    bench.who.skipped = 1;
+    const auto forced = chooseEncoder({}, EncoderKind::Hardware, {}, bench.opener());
+    REQUIRE(forced.ok());
+    CHECK(forced->note.size() <= 160);
+    CHECK(forced->note.ends_with(kId));
+
     record::EncoderOpener software = [](const EncodeProfile&, EncoderKind kind) -> Result<std::unique_ptr<VideoEncoder>> {
         return std::unique_ptr<VideoEncoder>(
             std::make_unique<FakeEncoder>(kind, EncoderIdentity{std::string(90, 'S'), "", kId, 0, {}}));

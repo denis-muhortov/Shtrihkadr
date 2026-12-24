@@ -10,7 +10,9 @@
 namespace sk {
 namespace {
 
-constexpr int kMaxCursorSide = 512;  // увеличенный указатель при крупном масштабе экрана
+constexpr int kMaxCursorSide = 1024;  // самый крупный указатель на экране с масштабом 300 % — 768
+
+std::atomic<std::uint64_t> nextKey{0};
 
 struct BitmapTraits {
     using Handle = HBITMAP;
@@ -42,7 +44,6 @@ std::vector<std::uint8_t> pixelsOf(HDC dc, HBITMAP bitmap, int width, int height
 bool anyColor(const std::uint8_t* pixel) { return pixel[0] != 0 || pixel[1] != 0 || pixel[2] != 0; }
 
 std::shared_ptr<const CursorImage> readCursor(HCURSOR cursor) {
-    static std::atomic<std::uint64_t> nextKey{0};
     if (!cursor) return nullptr;
     ICONINFOEXW info{};
     info.cbSize = sizeof(info);
@@ -98,17 +99,55 @@ std::shared_ptr<const CursorImage> readCursor(HCURSOR cursor) {
 
 }  // namespace
 
-std::shared_ptr<const CursorImage> loadCursorImage(HCURSOR cursor, double scale) {
-    const auto plain = readCursor(cursor);
-    if (!plain) return nullptr;
-    const auto grown = [scale](int side) {
-        return std::clamp(static_cast<int>(std::lround(side * scale)), 1, kMaxCursorSide);
+std::shared_ptr<const CursorImage> resizedCursor(const CursorImage& image, SizeI size) {
+    auto result = std::make_shared<CursorImage>();
+    result->size = size;
+    const double sx = static_cast<double>(size.w) / image.size.w, sy = static_cast<double>(size.h) / image.size.h;
+    result->hotspot = {static_cast<int>(std::lround(image.hotspot.x * sx)),
+                       static_cast<int>(std::lround(image.hotspot.y * sy))};
+    const auto pixels = static_cast<std::size_t>(size.w) * static_cast<std::size_t>(size.h);
+    result->bgra.resize(pixels * 4);
+    if (!image.inverted.empty()) result->inverted.resize(pixels);
+    const auto index = [](const SizeI& of, int x, int y) {
+        return static_cast<std::size_t>(y) * static_cast<std::size_t>(of.w) + static_cast<std::size_t>(x);
     };
-    const SizeI wanted{grown(plain->size.w), grown(plain->size.h)};
-    if (wanted == plain->size) return plain;
-    const UniqueCursor copy = cursorOfSize(cursor, wanted);
+    // Точка за краем картинки прозрачна, поэтому кромка у самого края тоже сглаживается.
+    const auto at = [&](int x, int y, std::size_t channel) -> double {
+        if (x < 0 || y < 0 || x >= image.size.w || y >= image.size.h) return 0;
+        return image.bgra[index(image.size, x, y) * 4 + channel];
+    };
+    for (int y = 0; y < size.h; ++y) {
+        const double v = (y + 0.5) / sy - 0.5;
+        const int top = static_cast<int>(std::floor(v));
+        for (int x = 0; x < size.w; ++x) {
+            const double u = (x + 0.5) / sx - 0.5;
+            const int left = static_cast<int>(std::floor(u));
+            const std::size_t to = index(size, x, y);
+            for (std::size_t c = 0; c < 4; ++c) {
+                const double upper = std::lerp(at(left, top, c), at(left + 1, top, c), u - left);
+                const double lower = std::lerp(at(left, top + 1, c), at(left + 1, top + 1, c), u - left);
+                result->bgra[to * 4 + c] = static_cast<std::uint8_t>(std::lround(std::lerp(upper, lower, v - top)));
+            }
+            if (result->inverted.empty()) continue;
+            result->inverted[to] = image.inverted[index(image.size, std::min(static_cast<int>(x / sx), image.size.w - 1),
+                                                        std::min(static_cast<int>(y / sy), image.size.h - 1))];
+        }
+    }
+    result->key = ++nextKey;
+    return result;
+}
+
+std::shared_ptr<const CursorImage> loadCursorImage(HCURSOR cursor, int systemWidth) {
+    const auto plain = readCursor(cursor);
+    if (!plain || systemWidth <= 0 || systemWidth == plain->size.w || !isSystemCursor(cursor)) return plain;
+    const int width = std::min(systemWidth, kMaxCursorSide);
+    const SizeI wanted{width, std::clamp(static_cast<int>(std::lround(static_cast<double>(plain->size.h) * width /
+                                                                      plain->size.w)), 1, kMaxCursorSide)};
+    const UniqueCursor copy = reloadCursor(cursor, wanted);
     const auto image = copy ? readCursor(copy.get()) : nullptr;
-    return image ? image : plain;
+    const CursorImage& best = image ? *image : *plain;
+    if (image && image->size == wanted) return image;
+    return resizedCursor(best, wanted);
 }
 
 }  // namespace sk

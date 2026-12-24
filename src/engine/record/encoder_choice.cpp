@@ -6,7 +6,7 @@ namespace sk::record {
 namespace {
 
 // Вместе с остальными полями строка помещается в предел журнала.
-constexpr std::size_t kMaxName = 48;
+constexpr std::size_t kMaxName = 36;
 
 std::string reasonText(const Error& error) {
     char native[16]{};

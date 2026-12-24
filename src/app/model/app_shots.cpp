@@ -237,6 +237,7 @@ void AppCore::showShotSaved(const std::filesystem::path& file, std::shared_ptr<c
 }
 
 void AppCore::copyShot(const Image& image, std::function<void(bool)> done) {
+    ++copies_;
     const auto shared = std::make_shared<const Image>(image);
     const HWND window = owner();
     shotWork_->post([this, shared, done, window] {

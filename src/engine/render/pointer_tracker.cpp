@@ -1,6 +1,8 @@
 // Положение указателя, клики и разрешённые сочетания относительно источника записи.
 #include "pointer_tracker.h"
 
+#include <shellscalingapi.h>
+
 #include <algorithm>
 #include <map>
 #include <mutex>
@@ -22,6 +24,7 @@ constexpr Ticks kHintFade = 300 * kTicksPerMs;
 constexpr std::size_t kMaxClicks = 16;
 constexpr std::size_t kMaxCursors = 32;
 constexpr Ticks kSchemeTime = 300 * kTicksPerMs;  // как часто перечитывать размер указателя
+constexpr int kPlainBase = 32;                    // «Размер указателя» 1 в параметрах Windows
 
 struct Click {
     POINT point{};
@@ -120,7 +123,7 @@ public:
             state.inside = true;
             state.at = {static_cast<float>(screen.x - desktop.x), static_cast<float>(screen.y - desktop.y)};
             const std::lock_guard lock(mutex_);
-            refreshScheme(at);
+            refreshScheme(at, ::MonitorFromPoint(info.ptScreenPos, MONITOR_DEFAULTTONEAREST));
             state.image = cursorImage(info.hCursor);
         } catch (const std::bad_alloc&) {
             journal("pointer.sample.memory");
@@ -154,12 +157,18 @@ private:
     }
 
     // Размер, цвет и схему указателя меняют и посреди записи, а дескриптор системного курсора остаётся прежним.
-    void refreshScheme(Ticks at) {
-        if (schemeAt_ != 0 && at - schemeAt_ < kSchemeTime) return;
+    // Масштаб Windows берёт у того экрана, над которым указатель стоит.
+    void refreshScheme(Ticks at, HMONITOR monitor) {
+        if (schemeAt_ != 0 && at - schemeAt_ < kSchemeTime && monitor == monitor_) return;
         schemeAt_ = at;
+        monitor_ = monitor;
         const CursorSettings fresh = cursorSettings();
-        if (fresh == scheme_) return;
+        UINT dpi = USER_DEFAULT_SCREEN_DPI, same = dpi;
+        if (FAILED(::GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpi, &same))) dpi = USER_DEFAULT_SCREEN_DPI;
+        const int width = ::GetSystemMetricsForDpi(SM_CXCURSOR, dpi) * fresh.base / kPlainBase;
+        if (fresh == scheme_ && width == systemWidth_) return;
         scheme_ = fresh;
+        systemWidth_ = width;
         cursors_.clear();
     }
 
@@ -168,7 +177,7 @@ private:
         const auto found = cursors_.find(cursor);
         if (found != cursors_.end()) return found->second;
         if (cursors_.size() >= kMaxCursors) cursors_.clear();
-        auto image = loadCursorImage(cursor, scheme_.base / 32.0);
+        auto image = loadCursorImage(cursor, systemWidth_);
         if (image) cursors_.emplace(cursor, image);
         return image;
     }
@@ -221,6 +230,8 @@ private:
     Ticks hintAt_ = 0;
     std::map<HCURSOR, std::shared_ptr<const CursorImage>> cursors_;
     CursorSettings scheme_;
+    int systemWidth_ = 0;  // с какой шириной Windows показывает свои указатели на monitor_
+    HMONITOR monitor_ = nullptr;
     Ticks schemeAt_ = 0;
     std::unique_ptr<HookThread> hooks_;  // последним: поток останавливается до разрушения остальных полей
 };

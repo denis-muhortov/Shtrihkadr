@@ -6,6 +6,7 @@
 #include "../../src/engine/capture/gpu_lock.h"
 #include "../../src/engine/platform/clock.h"
 #include "../../src/engine/render/gpu_surface.h"
+#include "../../src/engine/render/cursor_image.h"
 #include "../../src/engine/render/pointer_tracker.h"
 #include "capture_checks.h"
 #include "stand.h"
@@ -129,13 +130,15 @@ HCURSOR ownCursor(int side) {
 // Окно с ровным фоном, над которым указатель сравнивают с кадром Windows.
 class PointerScene {
 public:
-    PointerScene() : window_(60, 60, kSide, kSide, TestWindow::Surface::Solid, kPaper), tracker_(PointerTracker::create()) {
+    explicit PointerScene(const MonitorInfo& on)
+        : window_(on.bounds.x + 60, on.bounds.y + 60, kSide, kSide, TestWindow::Surface::Solid, kPaper),
+          tracker_(PointerTracker::create()) {
         tracker_->setTarget(CaptureTarget::ofWindow(window_.hwnd()));
         monitor_ = monitorOf(window_.hwnd());
         if (!monitor_) return;
         paper_ = {placeOn(window_, *monitor_).x, placeOn(window_, *monitor_).y, kSide, kSide};
-        std::printf("      размер указателя в Windows %lu, масштаб экрана %u%%\n", pointerSetting(),
-                    monitor_->dpi * 100 / 96);
+        std::printf("      экран %d%s: размер указателя в Windows %lu, масштаб экрана %u%%\n", monitor_->number,
+                    monitor_->primary ? ", основной" : "", pointerSetting(), monitor_->dpi * 100 / 96);
     }
     bool ready() const { return window_.ready() && monitor_.has_value(); }
 
@@ -184,18 +187,56 @@ private:
 TEST(pointer_is_as_large_as_on_the_screen) {
     const auto device = captureDevice();
     if (!device) return;
-    PointerScene scene;
-    REQUIRE(scene.ready());
-    const std::pair<const char*, LPCWSTR> shapes[] = {
-        {"стрелка", IDC_ARROW}, {"текст", IDC_IBEAM},        {"рука", IDC_HAND},
-        {"крест", IDC_CROSS},   {"край окна", IDC_SIZENWSE},
+    const std::pair<const char*, HCURSOR> shapes[] = {
+        {"стрелка", ::LoadCursorW(nullptr, IDC_ARROW)},
+        {"текст", ::LoadCursorW(nullptr, IDC_IBEAM)},
+        {"рука", ::LoadCursorW(nullptr, IDC_HAND)},
+        {"крест", ::LoadCursorW(nullptr, IDC_CROSS)},
+        {"край окна", ::LoadCursorW(nullptr, IDC_SIZENWSE)},
+        // Указатели программ: нарисованный на ходу и взятый из ресурсов (перетаскивание в ole32).
+        {"свой 32", ownCursor(32)},
+        {"свой 64", ownCursor(64)},
+        {"из ресурсов", ::LoadCursorW(::GetModuleHandleW(L"ole32.dll"), MAKEINTRESOURCEW(3))},
     };
-    for (const auto& [name, id] : shapes) {
-        if (!scene.compare(*device, name, ::LoadCursorW(nullptr, id))) return;
+    // У каждого экрана свой масштаб, и указатель на них разный.
+    for (const MonitorInfo& monitor : enumerateMonitors()) {
+        PointerScene scene(monitor);
+        REQUIRE(scene.ready());
+        for (const auto& [name, cursor] : shapes) {
+            if (!cursor) {
+                std::printf("      %s: такого указателя в Windows нет\n", name);
+                continue;
+            }
+            if (!scene.compare(*device, name, cursor)) return;
+        }
     }
-    // Освобождать эти два незачем: класс окна держит последний, а процесс теста на этом кончается.
-    (void)scene.compare(*device, "свой 32", ownCursor(32));
-    (void)scene.compare(*device, "свой 64", ownCursor(64));
+}
+
+TEST(pointer_resized_keeps_tip_and_edges) {
+    CursorImage arrow;
+    arrow.size = {4, 4};
+    arrow.hotspot = {1, 2};
+    arrow.bgra.resize(4 * 4 * 4);
+    arrow.inverted.resize(4 * 4);
+    for (int y = 1; y < 3; ++y) {
+        for (int x = 1; x < 3; ++x) {
+            for (int c = 0; c < 4; ++c) arrow.bgra[static_cast<std::size_t>((y * 4 + x) * 4 + c)] = 255;
+        }
+    }
+    arrow.inverted[0] = 1;
+    const auto large = resizedCursor(arrow, {16, 16});
+    REQUIRE(large != nullptr);
+    CHECK(large->size == SizeI(16, 16));
+    CHECK(large->hotspot == PointI(4, 8));
+    CHECK(large->key != 0);
+    const auto alpha = [&](int x, int y) { return large->bgra[static_cast<std::size_t>((y * 16 + x) * 4 + 3)]; };
+    CHECK_EQ(int{alpha(8, 8)}, 255);
+    CHECK_EQ(int{alpha(0, 0)}, 0);
+    CHECK_EQ(int{alpha(15, 15)}, 0);
+    CHECK(alpha(4, 8) > 100);   // середина кромки осталась на своём месте
+    CHECK(alpha(3, 8) < 155);
+    CHECK_EQ(int{large->inverted[3 * 16 + 3]}, 1);
+    CHECK_EQ(int{large->inverted[4 * 16 + 4]}, 0);
 }
 
 // Размер меняют посреди записи: дескриптор стрелки остаётся прежним, а рисунок должен стать новым.
@@ -204,7 +245,7 @@ TEST(pointer_follows_new_size) {
     if (!sktest::onStand(L"SK_TEST_POINTER", "размер указателя меняется только на стенде")) return;
     const auto device = captureDevice();
     if (!device) return;
-    PointerScene scene;
+    PointerScene scene(enumerateMonitors().front());
     REQUIRE(scene.ready());
     for (const int size : {32, 96, 48}) {
         ::SystemParametersInfoW(0x2029, 0, reinterpret_cast<void*>(static_cast<INT_PTR>(size)),

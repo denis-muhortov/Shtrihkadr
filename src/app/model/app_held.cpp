@@ -78,18 +78,18 @@ void AppCore::showUnsaved(const Error& error) {
 
 void AppCore::saveUnsaved() {
     windows_->closeCard("folder-shot");
-    for (auto& image : std::exchange(unsaved_, {})) storeShot(std::move(image), {});
+    for (auto& image : std::exchange(unsaved_, {})) storeShot(std::move(image), {}, copies_);
 }
 
 void AppCore::saveShot(Image image, std::function<void(bool)> done) {
-    storeShot(std::make_shared<const Image>(std::move(image)), std::move(done));
+    storeShot(std::make_shared<const Image>(std::move(image)), std::move(done), copies_);
 }
 
 // done есть у редактора: кадр остаётся в его окне. Без редактора единственная копия — здесь, поэтому
 // до успешной записи или явного удаления она лежит в unsaved_, а не в карточке.
-void AppCore::storeShot(std::shared_ptr<const Image> shared, std::function<void(bool)> done) {
+void AppCore::storeShot(std::shared_ptr<const Image> shared, std::function<void(bool)> done, std::uint64_t copies) {
     if (done) {
-        const Action again = [this, shared, done] { storeShot(shared, done); };
+        const Action again = [this, shared, done, copies] { storeShot(shared, done, copies); };
         if (cloudNotice({MediaKind::Shot, "folder-editor", again, {}, {}})) {
             done(false);  // сохранение продолжится из сообщения и тогда вызовет done(true)
             return;
@@ -100,10 +100,10 @@ void AppCore::storeShot(std::shared_ptr<const Image> shared, std::function<void(
         return;
     }
     const auto target = folder(MediaKind::Shot);
-    const bool copy = settings_.shots.copyToClipboard;
+    const bool copy = settings_.shots.copyToClipboard && copies == copies_;
     const HWND window = owner();
     ++saving_;
-    shotWork_->post([this, shared, done, target, copy, window] {
+    shotWork_->post([this, shared, done, target, copy, copies, window] {
         Error error = probeFolder(target);
         std::filesystem::path file;
         if (!error) {
@@ -124,14 +124,14 @@ void AppCore::storeShot(std::shared_ptr<const Image> shared, std::function<void(
             bytes = std::filesystem::file_size(file, ec);
         }
         const Error clipboard = !error && copy ? copyImageToClipboard(window, *shared) : Error{};
-        post([this, shared, done, error, clipboard, file, bytes] {
+        post([this, shared, done, error, clipboard, copy, file, bytes, copies] {
             --saving_;
             if (error) {
                 journalError("shot.save", error);
                 if (done) {
                     done(false);
                     folderProblem({MediaKind::Shot, "folder-editor",
-                                   [this, shared, done] { storeShot(shared, done); }, {}, {}}, error);
+                                   [this, shared, done, copies] { storeShot(shared, done, copies); }, {}, {}}, error);
                 } else {
                     unsaved_.push_back(shared);
                     showUnsaved(error);
@@ -150,6 +150,7 @@ void AppCore::storeShot(std::shared_ptr<const Image> shared, std::function<void(
             if (done) done(true);
             showShotSaved(file, shared);
             if (clipboard) copyShot(*shared, {});
+            else if (copy) ++copies_;
             workDone();
         });
     });

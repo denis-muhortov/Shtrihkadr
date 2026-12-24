@@ -21,8 +21,12 @@ struct CursorSettings {
 };
 CursorSettings cursorSettings();
 
-// Копия указателя другого размера. Системный берётся из файла схемы, где есть крупные рисунки, остальные
-// растягиваются, как это делает сама Windows. Пусто, если сделать копию нельзя.
-UniqueCursor cursorOfSize(HCURSOR cursor, SizeI size);
+// Указатель самой Windows. Размер из параметров действует только на такие: свои указатели программ Windows
+// показывает как есть.
+bool isSystemCursor(HCURSOR cursor);
+
+// Системный указатель, загруженный заново: из файла схемы сразу нужного размера, а без файла — рисунок из ресурсов
+// Windows, размер которого может отличаться от size. Пусто, если загрузить нельзя.
+UniqueCursor reloadCursor(HCURSOR cursor, SizeI size);
 
 }  // namespace sk
