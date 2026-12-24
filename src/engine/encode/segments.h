@@ -28,6 +28,7 @@ public:
     virtual Error write(VideoPacket packet, const VideoFormat& format) = 0;
     virtual Error write(AudioPacket packet) = 0;
     virtual Error finish() = 0;
+    virtual Error error() const = 0;  // отказ фоновой записи виден и без новых пакетов
     virtual std::uint64_t bytesWritten() const = 0;
     virtual RecoveryManifest manifest() const = 0;  // полный — после finish()
 };

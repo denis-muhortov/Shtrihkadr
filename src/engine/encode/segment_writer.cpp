@@ -109,6 +109,8 @@ public:
         return error ? error : saved;
     }
 
+    Error error() const override { return failed_ || !saver_ ? failed_ : saver_->error(); }
+
     std::uint64_t bytesWritten() const override {
         return buffered_ + (saver_ ? saver_->bytes() : 0);
     }

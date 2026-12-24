@@ -57,6 +57,7 @@ private:
     void writeAll(std::vector<VideoPacket>& packets);
     void writeAll(std::vector<AudioPacket>& packets);
     void fail(StopReason reason, const Error& error);
+    void writeFailed(const Error& error);
 
     EncodeHost& host_;
     FrameQueue& queue_;

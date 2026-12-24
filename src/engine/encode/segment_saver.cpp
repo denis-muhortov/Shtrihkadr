@@ -166,6 +166,7 @@ Error SegmentSaver::save(SegmentJob& job) {
     const std::lock_guard lock(mutex_);
     manifest_ = std::move(next);
     saved_ += bytes;
+    pending_ -= std::exchange(job.bytes, 0);  // разом: иначе фрагмент на миг считался бы дважды
     return error;
 }
 

@@ -128,6 +128,42 @@ TEST(SegmentsSplitEveryFiveSecondsAndStartWithKey) {
     CHECK(stored.value() == manifest);
 }
 
+// Файл фрагмента пишется в фоне: на паузе новых пакетов нет, а об отказе диска надо узнать и тогда.
+TEST(SegmentsBackgroundFailureIsVisibleWithoutNewPackets) {
+    if (!available()) return;
+    const TempFolder temp("segments-failure");
+    std::filesystem::create_directory(temp.path / sk::segmentFileName(2));  // файл с этим именем не создать
+    auto video = sk::VideoEncoder::create(profile(), sk::EncoderKind::Software);
+    REQUIRE(video.ok());
+    sk::RecoveryManifest manifest;
+    manifest.sessionId = "test";
+    manifest.outputName = "test.mp4";
+    manifest.frame = kFrame;
+    manifest.fps = kFps;
+    auto created = sk::SegmentWriter::create(temp.path, manifest, {});
+    REQUIRE(created.ok());
+    sk::SegmentWriter& writer = *created.value();
+
+    std::vector<sk::VideoPacket> pictures;
+    // Второй фрагмент уходит на запись, когда начинается третий; ошибка может прийти и до конца цикла.
+    for (std::int64_t number = 0; number < 330 && !writer.error(); ++number) {
+        REQUIRE(!video.value()->encode(scene(number), number, writer.wantsKey(number), pictures));
+        for (sk::VideoPacket& p : pictures) (void)writer.write(std::move(p), video.value()->format());
+        pictures.clear();
+    }
+    for (int i = 0; i < 100 && !writer.error(); ++i) ::Sleep(50);
+    CHECK(writer.error().code != sk::ErrorCode::None);
+    CHECK(writer.finish().code != sk::ErrorCode::None);
+
+    // Записанное до отказа цело и осталось в списке.
+    const auto stored = sk::loadManifest(temp.path);
+    REQUIRE(stored.ok());
+    REQUIRE(stored->segments.size() == 1);
+    CHECK(writer.manifest() == stored.value());
+    CHECK_EQ(writer.bytesWritten(), stored->segments.front().bytes);
+    CHECK(sk::readMediaInfo(temp.path / stored->segments.front().file).ok());
+}
+
 TEST(SegmentsAssembleKeepsFramesAndTone) {
     if (!available()) return;
     const TempFolder temp("segments-assemble");

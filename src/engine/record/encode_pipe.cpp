@@ -36,6 +36,7 @@ EncodePipe::Outcome EncodePipe::finish() {
     Outcome outcome;
     outcome.error = error_;
     const Error copied = guarded(ErrorCode::MuxFailed, [&]() -> Error {
+        if (parts_.writer) (void)parts_.writer->finish();  // повторный вызов безвреден; нужен, если drain() прервался
         if (parts_.writer) outcome.manifest = parts_.writer->manifest();
         return {};
     });
@@ -45,17 +46,21 @@ EncodePipe::Outcome EncodePipe::finish() {
 }
 
 void EncodePipe::fail(StopReason reason, const Error& error) {
-    journalError(reason == StopReason::DiskLost ? "record.write" : "record.encode", error);
+    journalError(reason == StopReason::DiskLost || reason == StopReason::DiskLow ? "record.write" : "record.encode", error);
     if (!error_) error_ = error;
     host_.encodeFailed(reason, error);
+}
+
+void EncodePipe::writeFailed(const Error& error) {
+    writerBroken_ = true;
+    fail(error.code == ErrorCode::DiskFull ? StopReason::DiskLow : StopReason::DiskLost, error);
 }
 
 void EncodePipe::writeAll(std::vector<VideoPacket>& packets) {
     for (auto& packet : packets) {
         if (writerBroken_) break;
         if (const Error e = parts_.writer->write(std::move(packet), parts_.video->format())) {
-            writerBroken_ = true;
-            fail(StopReason::DiskLost, e);
+            writeFailed(e);
         }
     }
     packets.clear();
@@ -65,8 +70,7 @@ void EncodePipe::writeAll(std::vector<AudioPacket>& packets) {
     for (auto& packet : packets) {
         if (writerBroken_) break;
         if (const Error e = parts_.writer->write(std::move(packet))) {
-            writerBroken_ = true;
-            fail(StopReason::DiskLost, e);
+            writeFailed(e);
         }
     }
     packets.clear();
@@ -140,6 +144,10 @@ void EncodePipe::run() {
             if (finishing) {
                 if (!item) return {};
                 continue;
+            }
+            // На паузе новых пакетов нет, а файл пишется в фоне: об отказе надо узнать и тогда.
+            if (!writerBroken_) {
+                if (const Error e = parts_.writer->error()) writeFailed(e);
             }
             mixUpTo(ticksToSamples(host_.encodeDuration()) - kAudioLag, false);
         }
