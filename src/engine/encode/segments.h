@@ -29,7 +29,7 @@ public:
     virtual Error write(AudioPacket packet) = 0;
     virtual Error finish() = 0;
     virtual std::uint64_t bytesWritten() const = 0;
-    virtual const RecoveryManifest& manifest() const = 0;
+    virtual RecoveryManifest manifest() const = 0;  // полный — после finish()
 };
 
 std::string segmentFileName(int index);  // seg-00001.mp4

@@ -56,6 +56,7 @@ Error audioAt(const std::filesystem::path& file, Ticks at) {
 Error verifyMp4(const std::filesystem::path& file, Ticks expectedDuration, SizeI frame) {
     return guarded(ErrorCode::VerifyFailed, [&]() -> Error {
         MfEnv env;
+        const MfPriority priority;
         if (env.error()) return env.error();
         const auto info = readMediaInfo(file);
         if (!info) return Error{ErrorCode::VerifyFailed, info.error().native};

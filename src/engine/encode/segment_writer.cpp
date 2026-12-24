@@ -2,13 +2,13 @@
 #include <cstdio>
 #include <deque>
 #include <limits>
+#include <memory>
 #include <utility>
 
 #include "../../core/base/text.h"
 #include "../../core/video/pixel_convert.h"
-#include "../platform/clock.h"
-#include "../platform/journal.h"
-#include "mp4_writer.h"
+#include "mf_util.h"
+#include "segment_saver.h"
 #include "segments.h"
 
 namespace sk {
@@ -17,16 +17,14 @@ namespace {
 // Предел памяти на один незакрытый фрагмент, если кодировщик перестал давать опорные кадры.
 constexpr std::uint64_t kMaxBuffered = 512ull << 20;
 
-// Запись фрагмента дольше этого попадает в журнал: пока она идёт, кадры ждут в очереди.
-constexpr Ticks kSlowFlush = 50 * kTicksPerMs;
-
 // Первый AAC-блок, начинающийся не раньше кадра.
 std::int64_t unitAt(std::int64_t frame, int fps) {
     return (ticksToSamples(frameToTicks(frame, fps)) + kAacFrame - 1) / kAacFrame;
 }
 
 // Пакеты незакрытого фрагмента держатся в памяти и пишутся одним проходом: незавершённый MP4 всё
-// равно непригоден для восстановления, зато блоки звука точно раскладываются по границе.
+// равно непригоден для восстановления, зато блоки звука точно раскладываются по границе. На диск их
+// переносит SegmentSaver: здесь ожидания диска нет.
 class Mp4SegmentWriter final : public SegmentWriter {
 public:
     Mp4SegmentWriter(std::filesystem::path folder, RecoveryManifest initial, AudioFormat sound)
@@ -46,8 +44,11 @@ public:
             lastFrame_ = last.firstFrame + last.frameCount - 1;
             nextUnit_ = last.firstAudioUnit + last.audioUnitCount;
             lastUnit_ = nextUnit_ - 1;
+            lastIndex_ = last.index;
         }
-        return saveManifest(folder_, manifest_);
+        if (const Error error = saveManifest(folder_, manifest_)) return error;
+        saver_ = std::make_unique<SegmentSaver>(folder_, manifest_, audio_);
+        return saver_->start();
     }
 
     bool wantsKey(std::int64_t frame) const override {
@@ -102,20 +103,22 @@ public:
         if (finished_) return failed_;
         const Error error = run([&]() -> Error { return advance(true); });
         finished_ = true;
-        return error;
+        // И после отказа: принятые раньше фрагменты дописываются, поток останавливается.
+        const Error saved = saver_ ? saver_->finish() : Error{};
+        if (!failed_) failed_ = saved;
+        return error ? error : saved;
     }
 
     std::uint64_t bytesWritten() const override {
-        std::uint64_t total = buffered_;
-        for (const SegmentInfo& s : manifest_.segments) total += s.bytes;
-        return total;
+        return buffered_ + (saver_ ? saver_->bytes() : 0);
     }
 
-    const RecoveryManifest& manifest() const override { return manifest_; }
+    RecoveryManifest manifest() const override { return saver_ ? saver_->manifest() : manifest_; }
 
 private:
     template <class F>
     Error run(F&& body) {
+        if (!failed_ && saver_) failed_ = saver_->error();
         if (failed_) return failed_;
         if (finished_) return Error{ErrorCode::InvalidArgument};
         const Error error = guarded(ErrorCode::MuxFailed, std::forward<F>(body));
@@ -139,10 +142,7 @@ private:
             const bool ready = finishing || !manifest_.hasAudio || lastUnit_ >= boundary - 1 ||
                                next_.back().frame - next_.front().frame >= 2 * segmentFrames_;
             if (!ready) return {};
-            const Ticks began = now();
             if (Error error = flush(boundary)) return error;
-            const Ticks spent = now() - began;
-            if (spent > kSlowFlush) journal("record.stall", "ms=" + std::to_string(spent / kTicksPerMs));
             std::vector<VideoPacket> pending = std::exchange(next_, {});
             for (VideoPacket& packet : pending) place(std::move(packet));
         }
@@ -150,76 +150,27 @@ private:
         return {};
     }
 
-    // Записать current_ и звук до boundary в новый файл и внести его в список.
+    // Отдать current_ и звук до boundary на запись новым файлом.
     Error flush(std::int64_t boundary) {
-        std::vector<AudioPacket> sound;
+        SegmentJob job;
         while (!queue_.empty() && queue_.front().unit < boundary) {
-            sound.push_back(std::move(queue_.front()));
+            job.sound.push_back(std::move(queue_.front()));
             queue_.pop_front();
         }
-        SegmentInfo info;
-        info.index = manifest_.segments.empty() ? 1 : manifest_.segments.back().index + 1;
-        info.file = segmentFileName(info.index);
-        info.firstFrame = current_.front().frame;
-        info.frameCount = static_cast<std::int64_t>(current_.size());
-        info.firstAudioUnit = sound.empty() ? nextUnit_ : sound.front().unit;
-        info.audioUnitCount = sound.empty() ? 0 : sound.back().unit - sound.front().unit + 1;
-
-        const std::filesystem::path file = folder_ / toWide(info.file);
-        Error error = writeFile(file, sound, info.firstAudioUnit);
-        std::error_code ec;
-        if (!error) {
-            info.bytes = std::filesystem::file_size(file, ec);
-            if (ec || info.bytes == 0) error = Error{ErrorCode::MuxFailed, ec.value()};
-        }
-        if (error) {
-            std::filesystem::remove(file, ec);
-            return error;
-        }
-        for (const VideoPacket& p : current_) buffered_ -= p.data.size();
-        for (const AudioPacket& p : sound) buffered_ -= p.data.size();
-        current_.clear();
-        nextUnit_ = info.firstAudioUnit + info.audioUnitCount;
-        manifest_.segments.push_back(std::move(info));
-        return saveManifest(folder_, manifest_);
-    }
-
-    Error writeFile(const std::filesystem::path& file, const std::vector<AudioPacket>& sound,
-                    std::int64_t firstUnit) {
-        winrt::com_ptr<IMFMediaType> videoType, audioType;
-        HRESULT hr = makeH264Type(format_, videoType);
-        if (SUCCEEDED(hr) && !sound.empty()) hr = makeAacType(audio_, audioType);
-        Mp4Writer writer;
-        if (SUCCEEDED(hr)) hr = writer.open(file, videoType.get(), audioType.get());
-
-        const std::int64_t base = current_.front().frame;
-        const auto videoTime = [&](std::size_t i) { return frameToTicks(current_[i].frame - base, manifest_.fps); };
-        const auto audioTime = [&](std::size_t i) {
-            return samplesToTicks((sound[i].unit - firstUnit) * kAacFrame);
-        };
-        std::size_t v = 0, a = 0;
-        while (SUCCEEDED(hr) && (v < current_.size() || a < sound.size())) {
-            winrt::com_ptr<IMFSample> sample;
-            if (v < current_.size() && (a >= sound.size() || videoTime(v) <= audioTime(a))) {
-                // Длительность до следующего кадра сохраняет пропуски номеров.
-                const Ticks end = v + 1 < current_.size()
-                                      ? videoTime(v + 1)
-                                      : frameToTicks(current_[v].frame - base + 1, manifest_.fps);
-                hr = makeSample(current_[v].data.data(), current_[v].data.size(), videoTime(v), end - videoTime(v),
-                                sample);
-                if (SUCCEEDED(hr)) hr = sample->SetUINT32(MFSampleExtension_CleanPoint, current_[v].key);
-                if (SUCCEEDED(hr)) hr = writer.writeVideo(sample.get());
-                ++v;
-            } else {
-                const Ticks end = samplesToTicks((sound[a].unit - firstUnit + 1) * kAacFrame);
-                hr = makeSample(sound[a].data.data(), sound[a].data.size(), audioTime(a), end - audioTime(a), sample);
-                if (SUCCEEDED(hr)) hr = sample->SetUINT32(MFSampleExtension_CleanPoint, TRUE);
-                if (SUCCEEDED(hr)) hr = writer.writeAudio(sample.get());
-                ++a;
-            }
-        }
-        if (SUCCEEDED(hr)) hr = writer.finalize();
-        return check(ErrorCode::MuxFailed, hr);
+        const auto& sound = job.sound;
+        job.info.index = ++lastIndex_;
+        job.info.file = segmentFileName(job.info.index);
+        job.info.firstFrame = current_.front().frame;
+        job.info.frameCount = static_cast<std::int64_t>(current_.size());
+        job.info.firstAudioUnit = sound.empty() ? nextUnit_ : sound.front().unit;
+        job.info.audioUnitCount = sound.empty() ? 0 : sound.back().unit - sound.front().unit + 1;
+        nextUnit_ = job.info.firstAudioUnit + job.info.audioUnitCount;
+        job.format = format_;
+        job.video = std::exchange(current_, {});
+        for (const VideoPacket& p : job.video) job.bytes += p.data.size();
+        for (const AudioPacket& p : sound) job.bytes += p.data.size();
+        buffered_ -= job.bytes;
+        return saver_->push(std::move(job));
     }
 
     MfEnv env_;
@@ -234,10 +185,12 @@ private:
     std::int64_t lastFrame_ = -1;
     std::int64_t lastUnit_ = -1;
     std::int64_t nextUnit_ = 0;
+    int lastIndex_ = 0;
     std::uint64_t buffered_ = 0;
     mutable std::int64_t requested_ = -1;
     Error failed_;
     bool finished_ = false;
+    std::unique_ptr<SegmentSaver> saver_;  // последним: его поток останавливается раньше Media Foundation
 };
 
 }  // namespace

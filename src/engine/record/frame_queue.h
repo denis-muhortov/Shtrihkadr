@@ -16,7 +16,7 @@ namespace sk::record {
 class FrameQueue {
 public:
     // Вместе с кадром у композитора и кадром у кодировщика: больше память не растёт. Запас нужен на
-    // время записи фрагмента на диск: раз в 5 с поток кодировщика занят ею и кадры не разбирает.
+    // случай, когда кодировщик ненадолго не получил процессор.
     static constexpr int kCapacity = 8;
     static constexpr int kLargeCapacity = 4;                    // для кадров крупнее 4K
     static constexpr std::int64_t kLargeFrame = 3840LL * 2160;  // пикселей

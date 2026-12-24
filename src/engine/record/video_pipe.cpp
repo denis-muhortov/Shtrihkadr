@@ -3,6 +3,7 @@
 #include "../../core/session/timeline.h"
 #include "../platform/clock.h"
 #include "../platform/precise_wait.h"
+#include "../platform/thread_priority.h"
 #include "support.h"
 
 namespace sk::record {
@@ -80,6 +81,7 @@ void VideoPipe::sleep(Ticks duration) {
 
 void VideoPipe::run(SourceFrame first) {
     const ComScope com;
+    const ThreadPriority priority;
     FramePacer pacer(fps_);
     std::int64_t skipped = 0;
     emit(first, 0, std::nullopt);

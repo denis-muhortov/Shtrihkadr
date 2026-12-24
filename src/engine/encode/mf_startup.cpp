@@ -1,3 +1,5 @@
+#include <mutex>
+
 #include "mf_util.h"
 
 namespace sk {
@@ -16,7 +18,24 @@ bool mediaLibrariesPresent() {
     return present;
 }
 
+std::mutex priorityMutex;  // регистрация одна на процесс, владельцев может быть несколько
+int priorityOwners = 0;
+bool priorityRaised = false;
+
 }  // namespace
+
+MfPriority::MfPriority() {
+    const std::lock_guard lock(priorityMutex);
+    if (priorityOwners++ > 0) return;
+    DWORD task = 0;
+    // Без службы MMCSS остаётся обычный приоритет: записи это не мешает.
+    priorityRaised = SUCCEEDED(::MFRegisterPlatformWithMMCSS(L"Capture", &task, 0));
+}
+
+MfPriority::~MfPriority() {
+    const std::lock_guard lock(priorityMutex);
+    if (--priorityOwners == 0 && priorityRaised) (void)::MFUnregisterPlatformFromMMCSS();
+}
 
 Error startMediaFoundation() {
     if (!mediaLibrariesPresent()) return Error{ErrorCode::MediaMissing, static_cast<std::int32_t>(ERROR_MOD_NOT_FOUND)};

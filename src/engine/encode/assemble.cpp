@@ -213,6 +213,7 @@ Result<AssembleReport> assemble(const std::filesystem::path& folder, const Recov
                                 const std::filesystem::path& output, const std::function<void(float)>& progress) {
     return guarded(ErrorCode::MuxFailed, [&]() -> Result<AssembleReport> {
         MfEnv env;
+        const MfPriority priority;
         if (env.error()) return env.error();
         std::error_code ec;
         if (std::filesystem::exists(output, ec)) return Error{ErrorCode::FileExists};

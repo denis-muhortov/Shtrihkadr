@@ -4,6 +4,7 @@
 
 #include "../platform/clock.h"
 #include "../platform/journal.h"
+#include "../platform/thread_priority.h"
 #include "support.h"
 
 namespace sk::record {
@@ -127,6 +128,7 @@ void EncodePipe::drain() {
 
 void EncodePipe::run() {
     const ComScope com;
+    const ThreadPriority priority;
     const Error error = guarded(ErrorCode::EncoderFailed, [&]() -> Error {
         for (;;) {
             const bool finishing = finish_;

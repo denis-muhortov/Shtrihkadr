@@ -42,6 +42,16 @@ struct MfEnv {
     const Error& error() const { return media.error(); }
 };
 
+// Пока объект жив, рабочие очереди Media Foundation идут с приоритетом захвата: запись и сборка MP4 — это
+// сотни коротких заданий, и под нагрузкой каждое ждало бы своей очереди. Создавать при запущенной Media Foundation.
+class MfPriority {
+public:
+    MfPriority();
+    ~MfPriority();
+    MfPriority(const MfPriority&) = delete;
+    MfPriority& operator=(const MfPriority&) = delete;
+};
+
 inline Error mfError(ErrorCode code, HRESULT hr) {
     if (hr == HRESULT_FROM_WIN32(ERROR_DISK_FULL) || hr == HRESULT_FROM_WIN32(ERROR_HANDLE_DISK_FULL)) {
         code = ErrorCode::DiskFull;

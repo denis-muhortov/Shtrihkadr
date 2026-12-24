@@ -20,7 +20,7 @@ public:
     // Расхождение, до которого блок приклеивается к предыдущему без разрыва.
     static constexpr std::int64_t kGlueSamples = 960;      // 20 мс
     static constexpr std::int64_t kFadeSamples = 240;      // 5 мс, против щелчков на границах
-    static constexpr std::int64_t kCapacitySamples = 48'000 * 4;
+    static constexpr std::int64_t kCapacitySamples = 48'000 * 10;  // запас на задержку сведения
 
     // Копия шкалы на момент события; вызывать при старте, паузе и продолжении.
     void setTimeline(const Timeline& timeline);
