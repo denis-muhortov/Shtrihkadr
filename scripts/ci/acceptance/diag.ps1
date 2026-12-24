@@ -72,3 +72,22 @@ Section 'Диаг · звук' { Ses-Guard 'диаг-звук' {
         Remove-Item $wav -Force -ErrorAction SilentlyContinue; Stop-App; $script:App = $null
     }
 } }
+
+# Без нагрузки: растёт ли число дескрипторов от показанной карточки, от меню или от самой записи.
+Section 'Диаг2 · карточка, меню или запись' { Ses-Guard 'диаг-карточка' {
+    $audio = Ses-Audio $true $false; Ses-Start 'diag2' @{ audio = $audio }; Pick-Scene
+    $steps = [ordered]@{
+        'разогрев' = { Ses-Hot '^%r'; [void](Ses-Wait 'Stop' 20); Start-Sleep -Milliseconds 600; Ses-Hot '^%s'; [void](Ses-Wait 'Record' 40); Start-Sleep 3 }
+        'запись без ожидания' = { Ses-Hot '^%r'; [void](Ses-Wait 'Stop' 20); Start-Sleep -Milliseconds 600; Ses-Hot '^%s'; [void](Ses-Wait 'Record' 40) }
+        'запись и 3 с' = { Ses-Hot '^%r'; [void](Ses-Wait 'Stop' 20); Start-Sleep -Milliseconds 600; Ses-Hot '^%s'; [void](Ses-Wait 'Record' 40); Start-Sleep 3 }
+        'только меню' = { Press-Id 'CameraModes'; [void](Ses-Wait 'ShotMonitor' 5); Start-Sleep -Milliseconds 500; Keys '{ESC}'; Start-Sleep 1 }
+        'снимок и 3 с' = { Press-Id 'CameraModes'; Press-Id 'ShotMonitor'; [void](Ses-Wait 'CardTitle-shot' 10); Start-Sleep 3 }
+        'снимок и 9 с' = { Press-Id 'CameraModes'; Press-Id 'ShotMonitor'; [void](Ses-Wait 'CardTitle-shot' 10); Start-Sleep 9 }
+    }
+    foreach ($name in $steps.Keys) {
+        $script:App.Refresh(); $before = [HandleTypes]::Count($script:App.Handle); $memory = $script:App.PrivateMemorySize64 / 1MB
+        $count = $(if ($name -eq 'снимок и 9 с') { 8 } else { 15 }); for ($i = 0; $i -lt $count; $i++) { & $steps[$name] }
+        Start-Sleep 5; $script:App.Refresh(); $after = [HandleTypes]::Count($script:App.Handle)
+        Check "Диаг2 $name" $true ('раз {0}; память {1:n1} -> {2:n1} МБ; всего {3}; {4}' -f $count, $memory, ($script:App.PrivateMemorySize64 / 1MB), $script:App.HandleCount, [HandleTypes]::Growth($before, $after))
+    }
+} }
