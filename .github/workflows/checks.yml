@@ -2,6 +2,7 @@
 # прежнего прогона: правку сценария проверки не нужно ждать вместе со сборкой.
 # Пример: gh workflow run checks.yml -f run=<номер прогона windows>
 # Только сценарии приёмки: -f basic=false -f topics=session. Часть из них: -f only="A06;A12"
+# Дескрипторы, как на рабочем компьютере: -f basic=false -f topics= -f handles=quiet,trace -f cycles=50
 # Масштаб экрана 150 %: -f scale=150 -f topics=capture -f only=A04. Запись на два часа: -f topics=long -f minutes=120
 name: checks
 on:
@@ -13,6 +14,8 @@ on:
       only: { type: string, default: '' }
       scale: { type: string, default: '' }
       minutes: { type: string, default: '' }
+      handles: { type: string, default: 'quiet' }
+      cycles: { type: string, default: '50' }
   workflow_dispatch:
     inputs:
       run: { type: string, required: true, description: 'Номер прогона windows с установщиком' }
@@ -21,6 +24,8 @@ on:
       only: { type: string, default: '', description: 'Начала названий через точку с запятой' }
       scale: { type: string, default: '', description: 'Масштаб экрана в процентах, например 150' }
       minutes: { type: string, default: '', description: 'Длительность темы long в минутах' }
+      handles: { type: string, default: 'quiet', description: 'Серии scripts/check-handles.ps1' }
+      cycles: { type: string, default: '50', description: 'Записей в каждой серии' }
 permissions:
   contents: read
   actions: read
@@ -34,7 +39,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: Разбор сценариев
         shell: powershell
-        run: scripts/ci/parse-scripts.ps1
+        run: |
+          scripts/ci/parse-scripts.ps1
+          if ($LASTEXITCODE) { exit 1 }
+          scripts/ci/test-handle-growth.ps1
       - uses: actions/download-artifact@v8
         with:
           name: installer
@@ -57,7 +65,7 @@ jobs:
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v8
-        if: ${{ inputs.topics != '' }}
+        if: ${{ inputs.topics != '' || inputs.handles != '' }}
         with:
           name: probe
           path: build/probe
@@ -103,6 +111,14 @@ jobs:
         timeout-minutes: ${{ inputs.minutes != '' && 300 || 60 }}
         env: { TOPICS: '${{ inputs.topics }}', ONLY: '${{ inputs.only }}', SK_SCALE: '${{ inputs.scale }}', SK_LONG_MINUTES: '${{ inputs.minutes }}' }
         run: scripts/ci/ui-acceptance.ps1 -Topic ($env:TOPICS -split ',') -Only @($env:ONLY -split ';' | Where-Object { $_ })
+
+      # Без звука и с обычной защитой окон от захвата: так программа работает у пользователя.
+      - name: Дескрипторы при повторных записях
+        if: ${{ !cancelled() && inputs.handles != '' && steps.start.outcome == 'success' }}
+        shell: powershell
+        timeout-minutes: 45
+        env: { SERIES: '${{ inputs.handles }}', CYCLES: '${{ inputs.cycles }}' }
+        run: scripts/check-handles.ps1 -Series ($env:SERIES -split ',') -Cycles ([int]$env:CYCLES)
 
       - name: Установка, обновление, удаление
         if: ${{ !cancelled() && inputs.basic }}

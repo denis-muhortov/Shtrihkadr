@@ -122,44 +122,9 @@ function Send-Host([uint32]$message, [int64]$wParam = 0, [int64]$lParam = 0) {
 function Send-Lock([bool]$locked) { [void](Send-Host 0x2B1 $(if ($locked) { 7 } else { 8 })) }    # WM_WTSSESSION_CHANGE
 function Send-Sleep([bool]$asleep) { [void](Send-Host 0x218 $(if ($asleep) { 4 } else { 18 })) }   # WM_POWERBROADCAST
 
-# ---- Дескрипторы программы по типам: видно, что именно копится ----
-Add-Type -TypeDefinition @'
-using System; using System.Collections.Generic; using System.Runtime.InteropServices;
-public static class HandleTypes {
-    [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process, int what, IntPtr data, int size, IntPtr used);
-    [DllImport("ntdll.dll")] static extern int NtQueryObject(IntPtr handle, int what, IntPtr data, int size, IntPtr used);
-    [DllImport("kernel32.dll")] static extern bool DuplicateHandle(IntPtr from, IntPtr handle, IntPtr to, out IntPtr copy, uint access, bool inherit, uint options);
-    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
-    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
-    public static SortedDictionary<string, int> Count(IntPtr process) {
-        var counts = new SortedDictionary<string, int>(); var names = new Dictionary<int, string>();
-        IntPtr data = Marshal.AllocHGlobal(1 << 20), info = Marshal.AllocHGlobal(1024);
-        try {
-            if (NtQueryInformationProcess(process, 51, data, 1 << 20, IntPtr.Zero) < 0) return counts;
-            long total = Marshal.ReadInt64(data);
-            for (long i = 0; i < total; i++) {
-                IntPtr entry = new IntPtr(data.ToInt64() + 16 + i * 40), copy; int type = Marshal.ReadInt32(entry, 28); string name;
-                if (!names.TryGetValue(type, out name)) {
-                    name = "тип " + type;
-                    if (DuplicateHandle(process, Marshal.ReadIntPtr(entry), GetCurrentProcess(), out copy, 0, false, 2)) {
-                        if (NtQueryObject(copy, 2, info, 1024, IntPtr.Zero) >= 0)
-                            name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(info, 8), Marshal.ReadInt16(info) / 2);
-                        CloseHandle(copy);
-                    }
-                    names[type] = name;
-                }
-                int n; counts.TryGetValue(name, out n); counts[name] = n + 1;
-            }
-            return counts;
-        } finally { Marshal.FreeHGlobal(data); Marshal.FreeHGlobal(info); }
-    }
-    public static string Growth(SortedDictionary<string, int> before, SortedDictionary<string, int> after) {
-        var parts = new List<string>();
-        foreach (var pair in after) { int n; before.TryGetValue(pair.Key, out n); if (pair.Value != n) parts.Add(pair.Key + " " + (pair.Value - n).ToString("+0;-0")); }
-        return parts.Count == 0 ? "без изменений" : string.Join(", ", parts);
-    }
-}
-'@
+# Дескрипторы программы по типам: видно, что именно копится.
+. "$PSScriptRoot\..\handles\types.ps1"
+. "$PSScriptRoot\..\handles\growth.ps1"
 
 # Второе окно того же вида: чем перекрыть сцену. Закрывать через Kill.
 function Start-Cover([string]$title = 'Посторонняя сцена', [int]$x = 240, [int]$y = 160) {

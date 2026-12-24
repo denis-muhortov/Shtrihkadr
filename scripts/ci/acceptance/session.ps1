@@ -301,12 +301,9 @@ Section 'Стабильность: 50 циклов записи' { Ses-Guard 'ц
     }
     Check 'Стабильность: 50 циклов Старт → Пауза → Продолжить → Стоп' ($handles.Count -eq 50) ('пройдено {0} за {1:n0} с' -f $handles.Count, $timer.Elapsed.TotalSeconds)
     if ($handles.Count -eq 50) {
-        # Середины пятёрок через каждые 10 циклов и типичный прирост между ними. Утечка растёт на каждом отрезке,
-        # а разовое выделение памяти системой даёт одну ступеньку. Порог — полдескриптора за запись.
-        $levels = @(5, 15, 25, 35, 45 | ForEach-Object { @($handles[$_..($_ + 4)] | Sort-Object)[2] })
-        $steps = @(1..4 | ForEach-Object { $levels[$_] - $levels[$_ - 1] } | Sort-Object); $pace = ($steps[1] + $steps[2]) / 2
-        Check 'Стабильность: дескрипторы не растут устойчиво' ($pace -lt 5 -and $levels[4] - $levels[0] -lt 40) (
-            "уровни через 10 циклов: $($levels -join ' → '), типичный прирост $pace; после пятого цикла: $([HandleTypes]::Growth($types, [HandleTypes]::Count($script:App.Handle))); ряд: $($handles -join ' ')")
+        $g = Measure-HandleGrowth $handles
+        Check 'Стабильность: дескрипторы не растут устойчиво' $g.Steady (
+            "уровни через 10 циклов: $($g.Levels -join ' → '), типичный прирост $($g.Pace); после пятого цикла: $([HandleTypes]::Growth($types, [HandleTypes]::Count($script:App.Handle))); ряд: $($handles -join ' ')")
         Check 'Стабильность: память не растёт устойчиво' ($memory - $memoryBefore -le 60) "после пятого цикла $memoryBefore МБ, после последнего $memory МБ"
     }
     $files = Ses-Videos; $bad = @()
