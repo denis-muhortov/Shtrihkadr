@@ -227,7 +227,8 @@ private:
     bool sourceBlocked_ = false;          // источник был недоступен: после возврата показать кадр
     bool frameBusy_ = false, frameOpen_ = false, frameActivate_ = false;  // запросы «Проверить кадр»
     std::vector<std::shared_ptr<PendingShot>> reviews_;    // ждут «Проверить», по порядку съёмки
-    std::vector<std::shared_ptr<const Image>> unsaved_;    // ждут папку
+    struct UnsavedShot { std::shared_ptr<const Image> image; std::uint64_t copies; };
+    std::vector<UnsavedShot> unsaved_;    // ждут папку; copies — значение copies_ при съёмке
     std::uint64_t copies_ = 0;            // сколько раз в буфер клали снимок: старое его не заменяет
     int saving_ = 0;                      // снимки, которые пишутся на диск
     int shotEditors_ = 0;                 // открытые редакторы снимков

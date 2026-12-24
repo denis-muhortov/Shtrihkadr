@@ -78,7 +78,7 @@ void AppCore::showUnsaved(const Error& error) {
 
 void AppCore::saveUnsaved() {
     windows_->closeCard("folder-shot");
-    for (auto& image : std::exchange(unsaved_, {})) storeShot(std::move(image), {}, copies_);
+    for (auto& shot : std::exchange(unsaved_, {})) storeShot(std::move(shot.image), {}, shot.copies);
 }
 
 void AppCore::saveShot(Image image, std::function<void(bool)> done) {
@@ -95,7 +95,7 @@ void AppCore::storeShot(std::shared_ptr<const Image> shared, std::function<void(
             return;
         }
     } else if (cloudFolder(MediaKind::Shot)) {
-        unsaved_.push_back(std::move(shared));
+        unsaved_.push_back({std::move(shared), copies});
         showUnsaved({});
         return;
     }
@@ -133,7 +133,7 @@ void AppCore::storeShot(std::shared_ptr<const Image> shared, std::function<void(
                     folderProblem({MediaKind::Shot, "folder-editor",
                                    [this, shared, done, copies] { storeShot(shared, done, copies); }, {}, {}}, error);
                 } else {
-                    unsaved_.push_back(shared);
+                    unsaved_.push_back({shared, copies});
                     showUnsaved(error);
                 }
                 workDone();
@@ -149,8 +149,8 @@ void AppCore::storeShot(std::shared_ptr<const Image> shared, std::function<void(
             remember(std::move(item));
             if (done) done(true);
             showShotSaved(file, shared);
-            if (clipboard) copyShot(*shared, {});
-            else if (copy) ++copies_;
+            if (copy && !clipboard) ++copies_;
+            else if (clipboard && copies == copies_) copyShot(*shared, {});  // буфер был занят, новее копии нет
             workDone();
         });
     });

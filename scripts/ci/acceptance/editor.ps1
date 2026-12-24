@@ -116,6 +116,21 @@ Section 'D3 · Копия и поздняя запись' {
     } finally { St-Clean $done 'D3-копия' }
 }
 
+# То же без редактора: неудавшийся снимок ждёт папку в карточке, а в буфер тем временем положили другой.
+Section 'D3 · Поздняя запись без редактора' {
+    $done = $false
+    try {
+        [void](Ed-Copy 'd3w' @{ shots = @{ copyToClipboard = $true } }); Ed-Draw 0.3; Remove-Item $script:Files -Recurse -Force; [void](New-Item -ItemType File $script:Files)
+        St-Monitor-Shot; Check 'D3: снимок без редактора ждёт папку' ((Card-Title 'folder-shot' 10) -like '*Снимок не сохранён') (Card-Title 'folder-shot' 1)
+        Ed-Front; [System.Windows.Forms.Clipboard]::Clear(); Keys '^c'; Check 'D3: снимок из редактора скопирован' (Ed-Says 'Снимок скопирован*') (Ed-Status)
+        $kept = [System.Windows.Forms.Clipboard]::GetImage().Size; Remove-Item $script:Files -Force; [void](New-Item -ItemType Directory $script:Files)
+        $late = @(Ed-Files { Press-Id 'CardAction-folder-shot-0' }); $now = [System.Windows.Forms.Clipboard]::GetImage().Size
+        Check 'D3: ждавший снимок записан' ($late.Count -eq 1) "новых $($late.Count)"
+        Check 'D3: ждавший снимок не заменил новый в буфере' ($now -eq $kept) "в буфере $now, был $kept"
+        Check 'D3: окно редактора закрывается без вопроса' (Close-Shot); Stop-App; $done = $true
+    } finally { St-Clean $done 'D3-ждавший' }
+}
+
 # Вопрос у обоих редакторов общий, поэтому и клавиши в нём должны работать одинаково.
 Section 'D3 · Вопрос в редакторе масок' {
     $done = $false
