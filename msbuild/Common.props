@@ -25,11 +25,17 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
   </ItemDefinitionGroup>
-  <ItemDefinitionGroup Condition="'$(SkStore)'=='true'">
+  <ItemDefinitionGroup Condition="'$(SkStore)'=='true' Or '$(Configuration)'=='Release'">
     <!-- Не включаем абсолютные пути исходников в метаданные ошибок C++/WinRT. -->
     <ClCompile>
       <PreprocessorDefinitions>WINRT_NO_SOURCE_LOCATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release' And '$(SkStore)'!='true'">
+    <!-- Для отладки достаточно имени PDB. В сборке Store это задаёт Store.props. -->
+    <Link>
+      <AdditionalOptions>/PDBALTPATH:%25_PDB%25 %(AdditionalOptions)</AdditionalOptions>
+    </Link>
   </ItemDefinitionGroup>
   <!-- Гибридная CRT: библиотеки C++ внутри EXE, UCRT системный. vc_redist не нужен. -->
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">

@@ -34,6 +34,8 @@ CloseApplications=no
 RestartApplications=no
 OutputDir=..\build\installer
 OutputBaseFilename=Shtrihkadr-Setup-{#AppVersion}-x64
+; Только для локальной сверки состава. В списке могут быть пути сборочной машины.
+OutputManifestFile=Shtrihkadr-Setup-{#AppVersion}-x64.manifest.txt
 SetupIconFile=..\assets\windows\shtrihkadr.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}

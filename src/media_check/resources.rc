@@ -1,0 +1,27 @@
+#pragma code_page(65001)
+#include <windows.h>
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION SK_VERSION_COMMAS
+PRODUCTVERSION SK_VERSION_COMMAS
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041904B0"
+        BEGIN
+            VALUE "CompanyName", "Штрихкадр"
+            VALUE "FileDescription", "Проверка компонентов мультимедиа Штрихкадра"
+            VALUE "FileVersion", SK_VERSION_TEXT
+            VALUE "InternalName", "media_check"
+            VALUE "OriginalFilename", "media_check.exe"
+            VALUE "ProductName", "Штрихкадр"
+            VALUE "ProductVersion", SK_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0419, 1200
+    END
+END

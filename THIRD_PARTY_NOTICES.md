@@ -6,11 +6,15 @@
 | --- | --- | --- |
 | [Microsoft.WindowsAppSDK.WinUI](https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI) и его зависимости | WinUI 3, XAML и среда выполнения | Microsoft Software License Terms и уведомления в файлах `license.txt` и `NOTICE.txt` соответствующих пакетов |
 | [Microsoft.Windows.CppWinRT](https://www.nuget.org/packages/Microsoft.Windows.CppWinRT) | Проекция Windows Runtime для C++ | MIT, файл `LICENSE` в пакете |
-| [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) | Зависимость сборки WinUI | Условия SDK в `LICENSE.txt` и уведомления в `NOTICE.txt` |
+| [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) | Компоненты WinUI, включая Microsoft.Web.WebView2.Core.dll | Условия SDK в `LICENSE.txt` и уведомления в `NOTICE.txt` |
 | [Windows SDK BuildTools](https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools) и [BuildTools.MSIX](https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools.MSIX) | Сборка, ресурсы и упаковка MSIX | Лицензии инструментов в соответствующих пакетах |
 | [Inno Setup](https://jrsoftware.org/files/is/license.txt) | Установщик EXE | Лицензия Inno Setup |
 
 Приложение использует системные Windows.Graphics.Capture, WASAPI, Direct3D и Media Foundation. Среда выполнения Windows App SDK включается в самодостаточную сборку. Пакеты VCLibs для Store могут предоставляться средствами Windows. Отдельные файлы шрифтов Windows в репозитории не распространяются.
+
+## Лицензии в поставке для Windows
+
+После установки через EXE полные тексты лицензий и уведомлений находятся в папке `licenses` внутри каталога Штрихкадра. Файл `LICENSE` содержит GPLv3. Подпапки содержат документы из пакетов, которые использовались при сборке. Компоненты Microsoft распространяются отдельно от исходного кода Штрихкадра на условиях соответствующих поставщиков. Для версии 1.0.2 доступны [исходники, сценарии и инструкции сборки](https://github.com/denis-muhortov/Shtrihkadr/tree/v1.0.2). Для остальных версий выберите соответствующий тег на [странице выпусков](https://github.com/denis-muhortov/Shtrihkadr/releases).
 
 ## Перед распространением бинарных сборок
 

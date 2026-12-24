@@ -18,11 +18,31 @@
 
 ## Установка
 
-Нужна Windows 10 версии 2004 (сборка 19041) или новее либо Windows 11, x64. Запустите `Shtrihkadr-Setup-<версия>-x64.exe`: права администратора, сеть и перезагрузка не требуются. На Windows N установщик подскажет, как добавить Media Feature Pack.
+[Скачать Штрихкадр для Windows x64](https://github.com/denis-muhortov/Shtrihkadr/releases/latest) · [Все выпуски](https://github.com/denis-muhortov/Shtrihkadr/releases) · [Собрать из исходников](docs/BUILD.md)
 
-Цифровой подписи у сборки нет, поэтому SmartScreen может показать предупреждение.
+Для установки нужна Windows 10 версии 2004 (сборка 19041) или новее либо Windows 11, x64. Скачайте `Shtrihkadr-Setup-<версия>-x64.exe` и сравните SHA-256 файла со значением в описании выпуска. В PowerShell для версии 1.0.2 выполните команду в папке загрузки.
 
-Чтобы собрать установщик из исходников, следуйте [инструкции по сборке](docs/BUILD.md). Публичные [проверки GitHub Actions](../../actions/workflows/windows.yml) не публикуют установщики.
+```powershell
+Get-FileHash -Algorithm SHA256 .\Shtrihkadr-Setup-1.0.2-x64.exe
+```
+
+Запустите установщик. Он работает для текущего пользователя без прав администратора, сети и перезагрузки. На Windows N установщик подскажет, как добавить Media Feature Pack. При первом запуске установки можно отключить автозапуск и показ панели поверх окон. Удалить программу можно в разделе «Приложения» параметров Windows.
+
+## Code signing policy
+
+**Версия 1.0.2 распространяется без цифровой подписи.** Windows может показать предупреждение SmartScreen. Проверяйте источник и контрольную сумму файла перед запуском.
+
+Планируем подключить [SignPath Foundation](https://signpath.org/). Подключение пока не подтверждено. Для будущих выпусков, подписанных через фонд, будет действовать уведомление «Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)».
+
+| Роль | Ответственный |
+| --- | --- |
+| Автор и сопровождающий проекта (committer) | [Ademaru](https://github.com/denis-muhortov) |
+| Проверка сторонних изменений (reviewer) | [Ademaru](https://github.com/denis-muhortov) |
+| Ручное одобрение каждого запроса подписи (approver) | [Ademaru](https://github.com/denis-muhortov) |
+
+Для подписи будут использоваться сборки из проверенного исходного кода проекта. Статус подписи указывается отдельно для каждого выпуска. Сторонние компоненты сохраняют лицензии и подписи своих поставщиков.
+
+[Политика конфиденциальности Штрихкадра](https://gist.github.com/denis-muhortov/7c5ecdd2dce7f36fdfc7495175a73e45) · [Конфиденциальность продуктов Microsoft](https://privacy.microsoft.com/privacystatement) · [Сторонние компоненты](THIRD_PARTY_NOTICES.md)
 
 ## Где что лежит
 

@@ -14,6 +14,9 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <Import Project="..\..\msbuild\Common.props" />
   <ItemDefinitionGroup>
+    <ResourceCompile>
+      <PreprocessorDefinitions>SK_VERSION_COMMAS=$(SkVersion.Replace('.', ',')),0;SK_VERSION_TEXT=\"$(SkVersion)\";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <!-- Функции Media Foundation загружаются на ходу: в Windows N этих библиотек нет. -->
@@ -22,6 +25,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
+    <ResourceCompile Include="resources.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
