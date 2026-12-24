@@ -20,6 +20,8 @@ using sk::Command;
 using sk::PanelMode;
 
 constexpr double kMeterWidth = 20;
+// Сколько места отдаётся надписям при обычном размере текста.
+constexpr double kNameWidth = 160, kCountNameWidth = 140, kAttentionWidth = 200;
 constexpr std::wstring_view kRecordBlocked = L"Запись недоступна. Подробности в сообщении у панели";
 
 void display(UIElement const& element, bool visible) {
@@ -232,8 +234,20 @@ void PanelWindow::applyMeter(sk::AudioFlow flow) {
     (input ? MicMeter() : SpeakerMeter()).Height(peak ? 5 : 3);
 }
 
-void PanelWindow::arrange(int overflow) {
+// Сокращаются только названия окон и устройств: их длина любая, целиком они есть в подсказке и для Диктора. Готовые
+// надписи программы видны полностью; предел у них появляется, лишь когда панель иначе не поместится на экране.
+void PanelWindow::limitTexts(int overflow, double textScale) {
+    const double scale = overflow < 2 ? textScale : 1;
+    const bool tight = overflow > 1;
+    SourceTitle().MaxWidth(sk::app().state().source || tight ? kNameWidth * scale : INFINITY);
+    CountName().MaxWidth(kCountNameWidth * scale);
+    PauseLabel().MaxWidth(tight ? kNameWidth : INFINITY);
+    AttentionText().MaxWidth(kAttentionWidth * scale);
+}
+
+void PanelWindow::arrange(int overflow, double textScale) {
     overflow_ = overflow;
+    limitTexts(overflow, textScale);
     const auto& state = sk::app().state();
     const bool compact = state.compact, full = !compact;
     const bool ready = state.mode == PanelMode::Ready, count = state.mode == PanelMode::Countdown;

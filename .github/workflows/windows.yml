@@ -63,6 +63,13 @@ jobs:
           FILTER: ${{ inputs.filter }}
         run: scripts/run-engine-tests.ps1 -Filter "$env:FILTER" -TimeoutSeconds $(if ($env:FILTER) { 600 } else { 90 })
 
+      # Последним: меняет размер указателя и масштаб экрана. Эталон — указатель, который рисует сама Windows.
+      - name: Размер указателя при разных параметрах Windows
+        if: ${{ !cancelled() && (inputs.filter == '' || contains(inputs.filter, 'pointer')) }}
+        shell: powershell
+        timeout-minutes: 5
+        run: scripts/ci/pointer-size.ps1
+
       - name: Покрытие графики
         if: ${{ !cancelled() }}
         run: python tools/check-assets.py

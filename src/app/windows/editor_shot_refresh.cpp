@@ -67,7 +67,7 @@ void ShotSession::refreshReview() {
                   L"До этого сохранить и скопировать нельзя."
                 : L"Маски перенесены на снимок. Убедитесь, что всё нужное скрыто.");
     const auto& masks = surface_->model().masks();
-    const bool ready = !busy_ && surface_->upToDate();
+    const bool ready = !busy() && surface_->upToDate();
     page_->Reviewed().IsEnabled(ready && gate_.canReview(masks));
     page_->Reviewed().IsChecked(gate_.reviewed());
     page_->NothingToHide().Visibility(scratch ? mux::Visibility::Visible : mux::Visibility::Collapsed);
@@ -88,7 +88,7 @@ void ShotSession::refresh() {
     }
     if (isDrawTool(surface_->tool())) surface_->gesture().setStyle(styles_.style(inkToolOf(surface_->tool())));
 
-    strip_->show(surface_->tool(), model.canUndo(), model.canRedo(), !model.ink().shapes().empty(), !busy_);
+    strip_->show(surface_->tool(), model.canUndo(), model.canRedo(), !model.ink().shapes().empty(), !busy());
     refreshOptions();
     refreshReview();
 
@@ -106,7 +106,7 @@ void ShotSession::refresh() {
         if (!shown) ui::announce(page_->ErrorText(), text, true);
     }
 
-    const bool can = !busy_ && allowed();
+    const bool can = !busy() && allowed();
     yieldFocus(page_->Save(), can, canvas);
     yieldFocus(page_->Copy(), can, canvas);
     page_->Save().IsEnabled(can);
@@ -122,9 +122,10 @@ void ShotSession::refresh() {
     page_->Status().Text(hstring{footer});
 
     // Экспорт кончился: фокус возвращается нажатой кнопке, если с холста его никуда не уводили.
-    if (!busy_ && lent_ && lent_.IsEnabled()) {
+    if (!busy() && lent_ && lent_.IsEnabled()) {
         const auto back = std::exchange(lent_, nullptr);
-        if (canvas.FocusState() != mux::FocusState::Unfocused) back.Focus(mux::FocusState::Programmatic);
+        if (canvas.FocusState() != mux::FocusState::Unfocused)
+            back.Focus(lentState_ == mux::FocusState::Unfocused ? mux::FocusState::Programmatic : lentState_);
     }
 }
 

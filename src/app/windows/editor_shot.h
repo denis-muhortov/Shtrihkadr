@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 
+#include "../../core/ui/shot_export.h"
 #include "../model/app_controller.h"
 #include "../shell/standard_window.h"
 #include "ShotEditorWindow.xaml.h"
@@ -63,9 +64,10 @@ private:
     bool allowed() const;
     std::wstring blockedReason() const;
     void exportShot(bool copy);
-    void send(Image image, bool copy, std::uint64_t revision);
-    void sent(bool ok, bool copy, std::uint64_t revision, std::uint64_t attempt);
-    void setBusy(bool on);
+    void send(Image image, ShotExport::Reply reply);
+    void sent(const ShotExport::Reply& reply);
+    bool busy() const { return exports_.busy(); }
+    bool holdsExportKey(winrt::Windows::System::VirtualKey code) const;
     void retry();
     void requestClose();
     void dismissQuestion();
@@ -85,20 +87,19 @@ private:
     ReviewGate gate_{ShotRule::ExportNow};
     std::function<void()> closed_;
     winrt::Microsoft::UI::Xaml::Controls::Control lent_{nullptr};  // фокус, отданный холсту на время экспорта
+    winrt::Microsoft::UI::Xaml::FocusState lentState_{};           // с клавиатуры — вернётся вместе с рамкой
     std::optional<Error> exportError_;
     std::wstring status_;
     std::uint64_t maskRevision_ = 0;
     std::uint64_t seenRevision_ = 0;
     std::uint64_t generation_ = 0;  // ответы для прежнего снимка отбрасываются
-    std::uint64_t attempt_ = 0;     // номер последнего экспорта
     std::uint64_t question_ = 0;    // ответ на убранный вопрос не действует
+    ShotExport exports_;
     SessionCover cover_;
     int cascade_ = 0;
     bool placed_ = false;
     bool open_ = false;
-    bool busy_ = false;
     bool captured_ = false;  // снимок есть только в памяти, пока его не сохранят или не скопируют
-    bool exported_ = false;
 };
 
 }  // namespace sk

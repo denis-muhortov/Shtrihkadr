@@ -42,6 +42,24 @@ public static class SkAcceptSettings {
         int n = 0; for (int i = 0; i < a.Length; i++) if (!Near(a[i], b[i], tol)) n++; return n;
     }
     public static int Like(int[] a, int rgb, int tol) { int n = 0; foreach (var p in a) if (Near(p, rgb, tol)) n++; return n; }
+    // Надпись сокращена многоточием: у правого края последней строки видны только точки у нижней линии букв.
+    // Имя элемента здесь не поможет: в нём всегда полный текст.
+    public static bool Dotted(int[] p, int w, int h) {
+        var count = new System.Collections.Generic.Dictionary<int, int>(); int back = 0, most = 0;
+        foreach (var c in p) { int n; count.TryGetValue(c, out n); count[c] = ++n; if (n > most) { most = n; back = c; } }
+        Func<int, int, bool> ink = (x, y) => !Near(p[y * w + x], back, 60);
+        int bottom = -1, top = -1, gap = 0;
+        for (int y = h - 1; y >= 0 && gap <= 2; y--) {
+            bool any = false; for (int x = 0; x < w && !any; x++) any = ink(x, y);
+            if (any) { if (bottom < 0) bottom = y; top = y; gap = 0; } else if (bottom >= 0) gap++;
+        }
+        int size = bottom - top + 1, right = -1; if (bottom < 0 || size < 6) return false;
+        for (int x = w - 1; x >= 0 && right < 0; x--) for (int y = top; y <= bottom; y++) if (ink(x, y)) { right = x; break; }
+        int low = -1, high = h;
+        for (int x = Math.Max(0, right - Math.Max(4, size * 45 / 100)); x <= right; x++)
+            for (int y = top; y <= bottom; y++) if (ink(x, y)) { low = Math.Max(low, y); high = Math.Min(high, y); }
+        return low - high + 1 <= size * 35 / 100 && high >= top + size / 2;
+    }
     public static int Dark(int[] a) { int n = 0; foreach (var p in a) if (((p >> 16) & 255) + ((p >> 8) & 255) + (p & 255) < 300) n++; return n; }
 }
 '@
@@ -106,6 +124,33 @@ function St-Offscreen([string[]]$ids) {
     }) -join ', '
 }
 
+function St-Focused { [System.Windows.Automation.AutomationElement]::FocusedElement.Current.AutomationId }
+function St-Focus([string]$id) { for ($i = 0; $i -lt 12 -and (St-Focused) -ne $id; $i++) { Keys '{TAB}' } }
+function St-Now { [System.Windows.Automation.AutomationElement]::FocusedElement.Current }
+function St-Reach([string]$like) {
+    $trail = @()
+    for ($i = 0; $i -lt 40; $i++) { $id = (St-Now).AutomationId; if ($id -like $like) { return $true }; $trail += $id; Keys '{TAB}' }
+    Write-Host "Не дошли до ${like}: $($trail -join ' > ')"; $false
+}
+# Рамка меряется у фокуса, пришедшего с клавиатуры: программный может быть без неё. Фокус остаётся на том же элементе.
+function St-Ring([switch]$Fresh) {
+    if ($Fresh) { Keys '{TAB}'; Keys '+{TAB}' }
+    $b = (St-Now).BoundingRectangle; $area = @(($b.X - 5), ($b.Y - 5), ($b.Width + 10), ($b.Height + 10))
+    $lit = [SkAcceptSettings]::Screen($area[0], $area[1], $area[2], $area[3]); Keys '{TAB}'
+    $n = [SkAcceptSettings]::Differ($lit, [SkAcceptSettings]::Screen($area[0], $area[1], $area[2], $area[3]), 40); Keys '+{TAB}'; $n
+}
+function St-Dotted($element) {
+    $b = $element.Current.BoundingRectangle; $w, $h = [int]$b.Width, [int]$b.Height
+    $w -ge 8 -and $h -ge 6 -and [SkAcceptSettings]::Dotted([SkAcceptSettings]::Screen([int]$b.X, [int]$b.Y, $w, $h), $w, $h)
+}
+# Видимые надписи, сокращённые многоточием. $allow — названия окон и файлов: у них длина любая.
+function St-Cut([string[]]$allow = @()) {
+    $texts = St-Condition $UIA::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)
+    @(foreach ($root in Roots) { foreach ($e in $root.FindAll($Descendants, $texts)) {
+        $name = $e.Current.Name; if ($e.Current.IsOffscreen -or -not $name -or $name -match '(…|\.\.\.)$' -or ($allow | Where-Object { $name -like $_ })) { continue }
+        if (St-Dotted $e) { "$($e.Current.AutomationId) «$name»" }
+    } }) -join '; '
+}
 function St-Click($element) { $r = $element.Current.BoundingRectangle; St-Mouse ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2) }
 function St-Names([string]$place) {
     $kinds = New-Object System.Windows.Automation.OrCondition (St-Condition $UIA::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button)),

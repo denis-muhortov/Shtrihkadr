@@ -56,9 +56,7 @@ public:
     void undo();
     void redo();
 
-    bool unsaved() const { return changes_ != exported_; }
     std::uint64_t revision() const { return changes_; }  // растёт при любой правке
-    void markExported(std::uint64_t revision) { exported_ = revision; }
 
 private:
     struct Step {
@@ -76,7 +74,6 @@ private:
     std::optional<std::uint64_t> transformStart_;
     std::uint64_t maskRevision_ = 0;
     std::uint64_t changes_ = 0;
-    std::uint64_t exported_ = 0;
 };
 
 // Правило раздела 9: что нужно подтвердить, прежде чем снимок покинет память.

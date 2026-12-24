@@ -45,14 +45,14 @@ void ShotSession::wireChrome() {
     options.applyCrop = [weak] { if (const auto self = weak.lock()) self->applyCrop(); };
     options.resetCrop = [weak] {
         const auto self = weak.lock();
-        if (!self || !self->open_ || self->busy_) return;
+        if (!self || !self->open_ || self->busy()) return;
         self->surface_->gesture().resetCrop();
         self->surface_->update();
     };
     options.remove = [weak] { if (const auto self = weak.lock()) self->removeSelected(); };
     options.maskKind = [weak](MaskKind kind) {
         const auto self = weak.lock();
-        if (!self || !self->open_ || self->busy_) return;
+        if (!self || !self->open_ || self->busy()) return;
         self->surface_->model().setMaskKind(self->surface_->gesture().selectedMask(), kind);
         self->surface_->update();
     };
@@ -92,7 +92,10 @@ void ShotSession::wireChrome() {
 
     page_->Root().PreviewKeyDown([weak](auto&&, muxi::KeyRoutedEventArgs const& args) {
         const auto self = weak.lock();
-        if (self && self->open_ && self->key(args.Key())) args.Handled(true);
+        if (!self || !self->open_) return;
+        // Удержание Enter или Ctrl+S — один запрос, а не вереница одинаковых файлов.
+        const bool held = args.KeyStatus().WasKeyDown && self->holdsExportKey(args.Key());
+        if (held || self->key(args.Key())) args.Handled(true);
     });
 }
 
@@ -122,6 +125,13 @@ void ShotSession::wireSurface() {
         self->entry_->place();
         self->page_->ZoomFit().Content(winrt::box_value(hstring{self->surface_->canvas().zoomText()}));
     };
+}
+
+bool ShotSession::holdsExportKey(VirtualKey code) const {
+    if (code == VirtualKey::S || code == VirtualKey::C) return down(VK_CONTROL) && !entry_->active();
+    if (code != VirtualKey::Enter) return false;
+    return page_->Save().FocusState() != mux::FocusState::Unfocused ||
+           page_->Copy().FocusState() != mux::FocusState::Unfocused || lent_ != nullptr;
 }
 
 bool ShotSession::key(VirtualKey code) {
@@ -164,7 +174,7 @@ bool ShotSession::key(VirtualKey code) {
         return true;
     }
     // Enter, стрелки и Page Up/Down действуют только на холсте: на кнопках они остаются обычной клавиатурой.
-    if (busy_ || surface_->canvas().element().FocusState() == mux::FocusState::Unfocused) return false;
+    if (busy() || surface_->canvas().element().FocusState() == mux::FocusState::Unfocused) return false;
     const EditorTool tool = surface_->tool();
     if (code == VirtualKey::Enter && tool == EditorTool::Text) {
         placeText();
@@ -207,7 +217,7 @@ void ShotSession::escape() {
 }
 
 void ShotSession::pick(EditorTool tool) {
-    if (!open_ || busy_) return;
+    if (!open_ || busy()) return;
     entry_->commit();
     status_.clear();
     surface_->setTool(tool);
@@ -232,7 +242,7 @@ void ShotSession::placeText() {
 }
 
 void ShotSession::addMask() {
-    if (!open_ || busy_ || !isMaskTool(surface_->tool())) return;
+    if (!open_ || busy() || !isMaskTool(surface_->tool())) return;
     entry_->commit();
     surface_->gesture().cancel();
     EditorModel& model = surface_->model();
@@ -256,7 +266,7 @@ void ShotSession::cycleMask(int direction) {
 }
 
 void ShotSession::history(bool redo) {
-    if (!open_ || busy_) return;
+    if (!open_ || busy()) return;
     entry_->commit();
     surface_->gesture().cancel();
     if (redo) surface_->model().redo();
@@ -266,7 +276,7 @@ void ShotSession::history(bool redo) {
 }
 
 void ShotSession::clearDrawings() {
-    if (!open_ || busy_) return;
+    if (!open_ || busy()) return;
     entry_->cancel();
     surface_->gesture().cancel();
     surface_->model().clearDrawings();
@@ -274,7 +284,7 @@ void ShotSession::clearDrawings() {
 }
 
 void ShotSession::removeSelected() {
-    if (!open_ || busy_) return;
+    if (!open_ || busy()) return;
     if (surface_->gesture().removeSelected()) surface_->update();
 }
 
@@ -294,7 +304,7 @@ void ShotSession::restyle(const InkStyle& style) {
 }
 
 void ShotSession::setColor(std::uint32_t argb) {
-    if (!open_ || busy_) return;
+    if (!open_ || busy()) return;
     const auto tool = styleTool();
     if (!tool) return;
     styles_.setColor(*tool, argb);
@@ -312,7 +322,7 @@ void ShotSession::setColor(std::uint32_t argb) {
 }
 
 void ShotSession::setWidth(int logical) {
-    if (!open_ || busy_) return;
+    if (!open_ || busy()) return;
     const auto tool = styleTool();
     if (!tool) return;
     styles_.setWidth(*tool, logical);
@@ -323,7 +333,7 @@ void ShotSession::setWidth(int logical) {
 }
 
 void ShotSession::setFilled(bool on) {
-    if (!open_ || busy_) return;
+    if (!open_ || busy()) return;
     const auto tool = styleTool();
     styles_.setFilled(on);
     if (const InkShape* shape = surface_->model().shape(surface_->gesture().selectedShape())) {
@@ -336,7 +346,7 @@ void ShotSession::setFilled(bool on) {
 }
 
 void ShotSession::setFontSize(int logical) {
-    if (!open_ || busy_) return;
+    if (!open_ || busy()) return;
     styles_.setFontSize(logical);
     if (entry_->active()) {
         InkStyle style = entry_->style();
@@ -349,7 +359,7 @@ void ShotSession::setFontSize(int logical) {
 }
 
 void ShotSession::applyCrop() {
-    if (!open_ || busy_) return;
+    if (!open_ || busy()) return;
     surface_->gesture().applyCrop();
     surface_->update();
     say(surface_->model().crop() ? L"Обрезка применена" : L"Снимок целиком");

@@ -182,7 +182,8 @@ Section 'Редактор снимка' {
     $clip = WaitFor { [System.Windows.Forms.Clipboard]::GetImage() } 10; $known = @(Pictures | ForEach-Object FullName); Press-Id 'ShotSave'
     $saved = St-New $script:Files '*.png' $known; Check 'Изменённая копия сохранена новым файлом' ([bool]$saved)
     Check 'Исходный снимок не изменён' ((Get-FileHash $original.FullName).Hash -eq $hash)
-    Check 'Редактор закрылся после сохранения' ([bool](WaitFor { -not (ById 'ShotCanvas' 0.2) } 5))
+    Check 'Редактор после сохранения открыт и подтверждает его' ([bool](WaitFor { (ById 'ShotStatus' 0.5).Current.Name -like 'Снимок сохранён*' } 5) -and [bool](ById 'ShotCanvas' 1)) (ById 'ShotStatus' 0.5).Current.Name
+    Check 'Сохранённый снимок закрывается без вопроса' (Close-Shot)
     if ($saved) {
         $edit = New-Object System.Drawing.Bitmap $saved.FullName
         Check 'Обрезка дала 800x600' ([Math]::Abs($edit.Width - 800) -le 6 -and [Math]::Abs($edit.Height - 600) -le 6) "$($edit.Width)x$($edit.Height)"

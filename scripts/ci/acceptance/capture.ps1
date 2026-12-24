@@ -274,6 +274,7 @@ Section 'A10 · Снимок экрана при маске на окне' {
         Check 'До отметки сохранение закрыто' (-not (ById 'ShotSave').Current.IsEnabled); Cap-NoLeak 'Плашка без отметки'; Press-Id 'ShotReviewed'
         Check 'После отметки сохранение доступно' ([bool](WaitFor { (ById 'ShotSave' 0.2).Current.IsEnabled } 8)); Shot 'A10-перед-сохранением'
         $png = Cap-NewPicture { Press-Id 'ShotSave' }; Check 'После подтверждения PNG сохранён' ([bool]$png)
+        Check 'Проверенный снимок закрывается без вопроса' (Close-Shot)
         if ($png) {
             $under = [CaptureCheckNative]::Other($png, $sc.X + 40, $sc.Y + 320, 560, 80, 0x1C2B2A, 2)
             $open = [CaptureCheckNative]::Other($png, $sc.X + 60, $sc.Y + 100, 40, 40, 0x4682B4, 4)

@@ -41,6 +41,8 @@ private:
     std::unique_ptr<PanelPlacer> placer_;
     std::unique_ptr<ThemeLink> theme_;
     std::unique_ptr<ui::TouchLink> touch_;
+    winrt::Windows::UI::ViewManagement::UISettings windows_;
+    winrt::event_token textScaled_{};
     PanelMode mode_ = PanelMode::Ready;
     bool compact_ = false;
     bool placed_ = false;
@@ -79,6 +81,9 @@ Panel::Panel() {
     host_->closeRequested = [] { app().execute(Command::HidePanel); };
     // Отложенно: сообщение о новом DPI приходит изнутри перемещения окна.
     host_->dpiChanged = life_.wrap([this] { app().post(life_.wrap([this] { relayout(false); })); });
+    // Размер текста меняют в параметрах Windows на ходу. Событие приходит из чужого потока.
+    textScaled_ = windows_.TextScaleFactorChanged(
+        [relayout = life_.wrap([this] { relayout(false); })](auto&&, auto&&) { app().post(relayout); });
     mode_ = app().state().mode;
     compact_ = app().state().compact;
     token_ = app().subscribe([this](AppChange change) { changed(change); });
@@ -86,6 +91,7 @@ Panel::Panel() {
 
 Panel::~Panel() {
     app().unsubscribe(token_);
+    windows_.TextScaleFactorChanged(textScaled_);
     life_.end();
     host_->closeRequested = nullptr;
     host_->dpiChanged = nullptr;
@@ -131,13 +137,14 @@ SizeI Panel::measure() const { return host_->measure(page_->Card()); }
 void Panel::relayout(bool animate) {
     if (!placed_) return;
     int overflow = 0;
-    page_->arrange(overflow);
+    const double textScale = windows_.TextScaleFactor();
+    page_->arrange(overflow, textScale);
     SizeI size = measure();
     const RectI current = host_->card();
     const auto areas = monitorAreas(enumerateMonitors());
     if (const MonitorArea* area = monitorAt(areas, {current.x + current.w / 2, current.y + current.h / 2})) {
         while (overflow < 2 && toPhysical(size.w, area->dpi) > area->work.w) {
-            page_->arrange(++overflow);
+            page_->arrange(++overflow, textScale);
             size = measure();
         }
     }
@@ -147,7 +154,7 @@ void Panel::relayout(bool animate) {
 void Panel::show(bool activate) {
     const bool first = !placed_;
     if (first) {
-        page_->arrange(0);
+        page_->arrange(0, windows_.TextScaleFactor());
         const SizeI size = measure();
         placer_->placeInitial(size.w > 0 && size.h > 0 ? size : kEstimate);
         placed_ = true;

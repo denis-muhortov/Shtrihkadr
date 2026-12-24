@@ -92,7 +92,7 @@ void ShotSession::open(PendingShot shot, std::function<void()> closed) {
     ++generation_;
     closed_ = std::move(closed);
     captured_ = shot.source != TargetKind::None;  // «Разметить копию»: исходный файл уже на диске
-    exported_ = busy_ = false;
+    exports_ = {};
     exportError_.reset();
     lent_ = nullptr;
     status_.clear();

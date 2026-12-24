@@ -1,32 +1,25 @@
 ﻿# Приёмка A16: клавиатура, имена элементов, занятое сочетание, крупный текст, темы. Подключается из ui-acceptance.ps1.
 . "$PSScriptRoot\settings-lib.ps1"
 
-function St-Focused { [System.Windows.Automation.AutomationElement]::FocusedElement.Current.AutomationId }
-function St-Focus([string]$id) { for ($i = 0; $i -lt 12 -and (St-Focused) -ne $id; $i++) { Keys '{TAB}' } }
-function St-Now { [System.Windows.Automation.AutomationElement]::FocusedElement.Current }
-function St-Reach([string]$like) {
-    $trail = @()
-    for ($i = 0; $i -lt 40; $i++) { $id = (St-Now).AutomationId; if ($id -like $like) { return $true }; $trail += $id; Keys '{TAB}' }
-    Write-Host "Не дошли до ${like}: $($trail -join ' > ')"; $false
-}
 function St-Recall([string]$id) { Keys '^% '; [void](WaitFor { -not (ById $id 0.2) } 5); Keys '^% '; [void](ById $id 5) }
 function St-Key([string]$tag, [string]$id) {
     if (-not (St-Reach $id)) { Check "A16 $tag`: $id достижим клавиатурой" $false; return }
-    # Рамка меряется у фокуса, пришедшего с клавиатуры: программный может быть без неё.
-    Keys '{TAB}'; Keys '+{TAB}'
-    $b = (St-Now).BoundingRectangle; $lit = [SkAcceptSettings]::Screen($b.X - 5, $b.Y - 5, $b.Width + 10, $b.Height + 10)
-    Keys '{TAB}'; $ring = [SkAcceptSettings]::Differ($lit, [SkAcceptSettings]::Screen($b.X - 5, $b.Y - 5, $b.Width + 10, $b.Height + 10), 40); Keys '+{TAB}'
+    $ring = St-Ring -Fresh
     Check "A16 $tag`: $id клавиатурой, фокус виден" ($ring -ge 40 -and (St-Now).AutomationId -eq $id) "точек $ring"; Keys '{ENTER}'
 }
 function St-Region { Roots | Where-Object { $_.Current.Name -like 'Выделение области*' } | Select-Object -First 1 }
 
 # Крупный текст и контраст: всё нужное на экране, «Стоп» нажимается настоящим щелчком.
 function St-Tour([string]$tag) {
-    function St-Visible([string]$what, [string[]]$ids) { $lost = St-Offscreen $ids; Check "A16 $tag`: $what целиком на экране" (-not $lost) $lost }
+    function St-Visible([string]$what, [string[]]$ids) {
+        $lost = St-Offscreen $ids; Check "A16 $tag`: $what целиком на экране" (-not $lost) $lost
+        $cut = St-Cut '*Тестовая сцена*', '*.mp4*', '*.png*', '*:\*'; Check "A16 $tag`: $what без сокращённых надписей" (-not $cut) $cut
+    }
     Pick-Scene; St-Visible 'панель' 'Source', 'Microphone', 'Speaker', 'Record', 'Camera', 'CameraModes', 'More'; St-Names "панель, $tag"; Shot "A16-$tag-панель"
     Press-Id 'More'; St-Names "меню, $tag"; Keys '{ESC}'
-    Press-Id 'Source'; Press-Id 'SourceTabWindow'; Start-Sleep -Milliseconds 700
-    St-Visible 'выбор источника' 'SourceTabScreen', 'SourceTabWindow', 'SourceTabRegion', 'SourceSummary'; St-Names "выбор источника, $tag"; Shot "A16-$tag-источник"; Keys '{ESC}'
+    Press-Id 'Source'  # у вкладки «Окно» строки — названия чужих окон, поэтому надписи проверяются на двух других
+    foreach ($tab in 'Screen', 'Region') { Press-Id "SourceTab$tab"; Start-Sleep -Milliseconds 500; St-Visible "выбор источника, $tab" 'SourceTabScreen', 'SourceTabWindow', 'SourceTabRegion', 'SourceSummary', 'SourceDone'; Shot "A16-$tag-источник-$tab" }
+    Press-Id 'SourceTabWindow'; Start-Sleep -Milliseconds 700; $lost = St-Offscreen 'SourceSearch', 'SourceSummary', 'SourceDone'; Check "A16 $tag`: список окон целиком на экране" (-not $lost) $lost; St-Names "выбор источника, $tag"; Shot "A16-$tag-источник"; Keys '{ESC}'
     St-Settings 'SettingsNavKeys'; St-Visible 'настройки' 'SettingsTitle', 'SettingsNavData', 'SettingsHotkeystartRecordingChange'
     Shot "A16-$tag-настройки"; St-Close '*Настройки*'; $known = St-Known $script:Files '*.mp4'; Press-Id 'Record'
     Check "A16 $tag`: запись началась" ([bool](ById 'Stop' 10)); St-Names "запись, $tag"
@@ -37,6 +30,27 @@ function St-Tour([string]$tag) {
     Press-Id 'Draw'; St-Visible 'кнопка «Стоп»' 'Stop'; Shot "A16-$tag-стоп"; $stop = ById 'Stop'
     if ($stop) { St-Click $stop }
     Check "A16 $tag`: щелчок по «Стоп» сохраняет запись" ([bool](St-New $script:Files '*.mp4' $known 30)); [void](ById 'Record' 20)
+}
+
+# Панель без источника: готовая надпись видна целиком в обычном виде, у края экрана и после сворачивания.
+function St-Label([string]$tag) {
+    function St-Whole([string]$where) {
+        $title = ById 'SourceTitle' 5; $ok = $title -and $title.Current.Name -eq 'Выбрать источник' -and -not (St-Dotted $title); $cut = St-Cut; $lost = St-Offscreen 'Source', 'Record', 'More'
+        Check "A16 $tag`: «Выбрать источник» целиком $where" ($ok -and -not $cut -and -not $lost) "ширина $(if ($title) { [int]$title.Current.BoundingRectangle.Width }); сокращено: $cut; за краем: $lost"
+    }
+    [void][Native]::SetCursorPos(5, 900); St-Whole 'на панели'; Shot "A16-$tag-без-источника"
+    Front-Window @(St-Root 'Grip')[0]; (ById 'Grip').SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('+{RIGHT 60}'); Start-Sleep -Milliseconds 700; St-Whole 'у правого края'; Shot "A16-$tag-у-края"
+    Press-Id 'More'; Press-Id 'MoreCompact'; [void](ById 'Expand' 5); Press-Id 'Expand'; [void](ById 'Source' 5); Start-Sleep -Milliseconds 500; St-Whole 'после сворачивания'
+}
+# Название окна пользователя сокращается, но полностью доступно по имени. Заодно видно, что проверка надписей умеет находить многоточие.
+function St-LongName([string]$tag) {
+    $long = 'Окно с очень длинным названием, которое на панели целиком не помещается'
+    $extra = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', 'scripts\ci\test-window.ps1', '-Title', "`"$long`"", '-X', '260', '-Y', '200'
+    try {
+        Press-Id 'Source'; Press-Id 'SourceTabWindow'; $row = WaitFor { $r = Search-Like 'SourceWindow' "*$long*"; if (-not $r) { [void](Use-Element (ById 'SourceRefresh' 0.2)) }; $r } 20
+        [void](Use-Element $row); Start-Sleep -Milliseconds 500; [void](Use-Element (ById 'SourceDone' 2)); Start-Sleep -Milliseconds 700; $title = ById 'SourceTitle' 3; Shot "A16-$tag-длинное-имя"
+        Check "A16 $tag`: длинное название сокращено, полное доступно" ($title -and (St-Dotted $title) -and (ById 'Source').Current.Name -like "*$long*" -and -not (St-Offscreen 'Source', 'Record', 'More')) "$((ById 'Source').Current.Name)"
+    } finally { if (-not $extra.HasExited) { $extra.Kill() } }
 }
 
 Section 'A16 · Клавиатура и фокус' {
@@ -151,6 +165,8 @@ Section 'A16 · Редакторы без мыши' {
         [System.Windows.Forms.Clipboard]::Clear(); [void](St-Reach 'ShotCopy'); Keys '{ENTER}'; $clip = WaitFor { [System.Windows.Forms.Clipboard]::GetImage() } 10
         Check 'Снимок без мыши: скопирован' ([bool]$clip); Check 'Фокус: после копирования остался на «Скопировать»' ([bool](WaitFor { (St-Focused) -eq 'ShotCopy' } 4)) (St-Focused)
         $known = St-Known $script:Files '*.png'; [void](St-Reach 'ShotSave'); Keys '{ENTER}'; $saved = St-New $script:Files '*.png' $known; Check 'Снимок без мыши: сохранён' ([bool]$saved)
+        Check 'Фокус: после сохранения остался на «Сохранить»' ([bool](WaitFor { (St-Focused) -eq 'ShotSave' } 4)) (St-Focused); Keys '{ESC}'; Keys '{ESC}'
+        Check 'Снимок без мыши: сохранённый закрыт клавишей Esc без вопроса' ([bool](WaitFor { -not (ById 'ShotCanvas' 0.2) } 5))
         if ($saved) {
             $a = New-Object System.Drawing.Bitmap $original.FullName; $b = New-Object System.Drawing.Bitmap $saved.FullName; $all = $a.Width * $a.Height
             $n = [SkAcceptSettings]::Differ([SkAcceptSettings]::Part($a, 0, 0, $a.Width, $a.Height), [SkAcceptSettings]::Part($b, 0, 0, $b.Width, $b.Height), 24)
@@ -191,11 +207,13 @@ Section 'A16 · Крупный текст 150 %' {
     $key = 'HKCU:\Software\Microsoft\Accessibility'; $prior = (Get-ItemProperty $key -ErrorAction SilentlyContinue).TextScaleFactor
     $done = $false
     try {
-        Set-ItemProperty $key -Name TextScaleFactor -Value 100 -Type DWord -ErrorAction SilentlyContinue; St-Start 'a16t'; St-Settings 'SettingsNavGeneral'
+        Set-ItemProperty $key -Name TextScaleFactor -Value 100 -Type DWord -ErrorAction SilentlyContinue; St-Start 'a16t'; St-Label 'обычный-текст'; St-LongName 'обычный-текст'; St-Settings 'SettingsNavGeneral'
         $small = (ById 'SettingsTitle').Current.BoundingRectangle.Height; St-Close '*Настройки*'; Stop-App
         if (-not (Test-Path $key)) { [void](New-Item $key -Force) }; Set-ItemProperty $key -Name TextScaleFactor -Value 150 -Type DWord; St-Again
         St-Settings 'SettingsNavGeneral'; $large = (ById 'SettingsTitle').Current.BoundingRectangle.Height; St-Close '*Настройки*'
-        Check 'Крупный текст действует на программу' ($large -gt $small * 1.25) "высота заголовка $small -> $large"; St-Tour 'крупный-текст'; Stop-App; $done = $true
+        Check 'Крупный текст действует на программу' ($large -gt $small * 1.25) "высота заголовка $small -> $large"; St-Tour 'крупный-текст'; Stop-App
+        St-Start 'a16t'; St-Label 'крупный-текст'; St-LongName 'крупный-текст'; Stop-App
+        St-Start 'a16t' @{ general = @{ theme = 'dark'; firstRunDone = $true } }; St-Label 'крупный-текст-тёмная'; Stop-App; $done = $true
     } finally {
         St-Clean $done 'A16-крупный-текст'
         if ($prior) { Set-ItemProperty $key -Name TextScaleFactor -Value $prior -Type DWord }
@@ -211,7 +229,7 @@ Section 'A16 · Контрастная тема' {
         Check 'Контрастная тема включена в Windows' (([SkAcceptSettings]::ContrastFlags() -band 1) -eq 1); St-Start 'a16c'
         $b = @(St-Root 'Record')[0].Current.BoundingRectangle; $pixels = [SkAcceptSettings]::Screen($b.X, $b.Y, $b.Width, $b.Height)
         $base = [SkAcceptSettings]::WindowColor(); $share = [SkAcceptSettings]::Like($pixels, $base, 6) / [Math]::Max(1, $pixels.Length)
-        Check 'Панель перешла на системные цвета' ($base -ne 0xFFFFFF -and $share -gt 0.4) ('цвета окна {0:X6} на панели {1:p0}' -f $base, $share); St-Tour 'контраст'; Stop-App; $done = $true
+        Check 'Панель перешла на системные цвета' ($base -ne 0xFFFFFF -and $share -gt 0.4) ('цвета окна {0:X6} на панели {1:p0}' -f $base, $share); St-Label 'контраст'; St-Tour 'контраст'; Stop-App; $done = $true
     } finally {
         St-Clean $done 'A16-контраст'; [void][SkAcceptSettings]::SetContrast($prior); Start-Sleep 3
     }

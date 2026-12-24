@@ -21,7 +21,7 @@ on:
     inputs:
       run: { type: string, required: true, description: 'Номер прогона windows с установщиком' }
       basic: { type: boolean, default: true, description: 'Интерфейс и установщик' }
-      topics: { type: string, default: 'capture,session,settings,keyboard,folders,review,long', description: 'Сценарии приёмки, none — без них' }
+      topics: { type: string, default: 'capture,session,settings,keyboard,editor,folders,review,long', description: 'Сценарии приёмки, none — без них' }
       only: { type: string, default: '', description: 'Начала названий через точку с запятой' }
       scale: { type: string, default: '', description: 'Масштаб экрана в процентах, например 150' }
       minutes: { type: string, default: '', description: 'Длительность темы long в минутах' }

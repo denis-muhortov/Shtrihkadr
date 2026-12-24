@@ -15,7 +15,7 @@
                 <Button x:Name="SourceButton" Style="{StaticResource SkSourceButton}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <local:SkIcon x:Name="SourceIcon" Glyph="monitor"/>
-                        <TextBlock x:Name="SourceTitle" MaxWidth="160" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                        <TextBlock x:Name="SourceTitle" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                                    VerticalAlignment="Center"/>
                         <local:SkIcon Glyph="chevron-down" Size="16"/>
                     </StackPanel>
@@ -25,7 +25,7 @@
                     <local:SkIcon Glyph="countdown" VerticalAlignment="Center"/>
                     <TextBlock x:Name="CountDigit" Style="{StaticResource SkTimer}" FontSize="28" MinWidth="20"
                                TextAlignment="Center" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="CountName" Style="{StaticResource SkText}" MaxWidth="140" TextWrapping="NoWrap"
+                    <TextBlock x:Name="CountName" Style="{StaticResource SkText}" TextWrapping="NoWrap"
                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 </StackPanel>
 
@@ -39,7 +39,7 @@
                         Padding="8,6" Margin="0,0,4,0" VerticalAlignment="Center" Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <local:SkIcon Glyph="pause" Foreground="{ThemeResource SkPauseForeBrush}" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="PauseLabel" Style="{StaticResource SkTextStrong}" MaxWidth="160" TextWrapping="NoWrap"
+                        <TextBlock x:Name="PauseLabel" Style="{StaticResource SkTextStrong}" TextWrapping="NoWrap"
                                    TextTrimming="CharacterEllipsis" Foreground="{ThemeResource SkPauseForeBrush}" VerticalAlignment="Center"/>
                         <TextBlock x:Name="PauseTimer" AutomationProperties.AutomationId="PauseTimer" Style="{StaticResource SkTimer}"
                                    Foreground="{ThemeResource SkPauseForeBrush}" VerticalAlignment="Center"/>
@@ -50,7 +50,7 @@
                             Visibility="Collapsed">
                     <local:SkIcon Glyph="warning" Foreground="{ThemeResource SkPauseForeBrush}" VerticalAlignment="Center"/>
                     <TextBlock x:Name="AttentionText" AutomationProperties.AutomationId="Attention" Style="{StaticResource SkTextStrong}"
-                               MaxWidth="200" MaxLines="3" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                               MaxLines="3" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <StackPanel x:Name="SavingGroup" Spacing="4" Margin="8,0,12,0" VerticalAlignment="Center" Visibility="Collapsed">

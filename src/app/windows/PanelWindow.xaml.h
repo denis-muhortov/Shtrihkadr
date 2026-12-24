@@ -14,8 +14,9 @@ struct PanelWindow : PanelWindowT<PanelWindow> {
 
     void wire(HWND owner);              // команды и меню, один раз
     bool apply(sk::AppChange change);   // true — ширина ряда могла измениться
-    // 0 — всё на месте; 1 — без пера, щита и подписи «Стоп»; 2 — ещё без камеры и звука при «Внимании».
-    void arrange(int overflow);
+    // 0 — всё на месте; 1 — без пера, щита и подписи «Стоп»; 2 — ещё без камеры и звука при «Внимании»,
+    // а длинные надписи ужимаются. textScale — размер текста из параметров Windows, 1–2,25.
+    void arrange(int overflow, double textScale);
     void focusMain();
     void focusCompact();  // кнопка, которой сворачивают и разворачивают панель
 
@@ -25,6 +26,7 @@ private:
     void applyAudio(sk::AudioFlow flow);
     void applyAttention();
     void applyMeter(sk::AudioFlow flow);
+    void limitTexts(int overflow, double textScale);
 
     int overflow_ = 0;
     std::wstring liveSize_;  // длины таймера и отсчёта: от них зависит ширина

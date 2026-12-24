@@ -31,6 +31,12 @@ function Videos { @(Get-ChildItem $script:Files -Filter *.mp4 -File -ErrorAction
 function Pictures { @(Get-ChildItem $script:Files -Filter *.png -Recurse -ErrorAction SilentlyContinue) }
 function Newest-Picture { Pictures | Sort-Object LastWriteTime | Select-Object -Last 1 }
 function Close-Window { Keys '%{F4}' }
+# Закрыть редактор снимка кнопкой окна. $true — закрылся сам, без вопроса о несохранённом.
+function Close-Shot([double]$seconds = 5) {
+    $canvas = New-Object System.Windows.Automation.PropertyCondition $UIA::AutomationIdProperty, 'ShotCanvas'
+    $editor = Roots | Where-Object { $_.FindFirst($Descendants, $canvas) } | Select-Object -First 1; if (-not $editor) { return $false }
+    $editor.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); [bool](WaitFor { -not (ById 'ShotCanvas' 0.2) } $seconds)
+}
 
 function Scene-Element([string]$name) {
     $condition = New-Object System.Windows.Automation.PropertyCondition $UIA::NameProperty, $name
