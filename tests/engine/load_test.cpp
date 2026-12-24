@@ -99,10 +99,10 @@ TEST(load_recording_keeps_sound_and_picture) {
         ++frames;
         return true;
     }));
-    std::printf("      кадров %d, пропущено %lld, наибольший разрыв %.2f с, громкость %.3f, провалов звука %lld, "
-                "сохранение %lld мс\n",
+    std::printf("      кадров %d, пропущено %lld, наибольший разрыв %.2f с, громкость %.3f, провалов звука %lld "
+                "(источник замолкал %d раз), сохранение %lld мс\n",
                 frames, static_cast<long long>(dropped), seconds(gap), usual, static_cast<long long>(holes),
-                savingMs);
+                tone.underruns(), savingMs);
     CHECK_NEAR(seconds(result->duration), 26.0, 1.0);
     CHECK(usual > 0.05);
     CHECK_EQ(static_cast<int>(holes), 0);
