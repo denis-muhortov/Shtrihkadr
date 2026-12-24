@@ -7,6 +7,7 @@
 
 #include "../../core/video/pixel_convert.h"
 #include "../platform/journal.h"
+#include "../platform/precise_wait.h"
 
 namespace sk {
 namespace {
@@ -18,11 +19,10 @@ constexpr int kMaxOutputsPerCall = 1024;
 
 Error timedOut() { return mfError(ErrorCode::EncoderFailed, HRESULT_FROM_WIN32(ERROR_TIMEOUT)); }
 
-// Событие обычно приходит за доли миллисекунды, а Sleep(1) без повышенной точности таймера длится до
-// 16 мс: такая пауза на каждом кадре исказила бы замер и задержала кодирование.
+// Событие обычно приходит за доли миллисекунды: сначала ждём активно, потом короткими паузами.
 void waitForEvent(std::chrono::steady_clock::time_point since) {
-    if (std::chrono::steady_clock::now() - since < std::chrono::milliseconds(4)) ::SwitchToThread();
-    else ::Sleep(1);
+    if (std::chrono::steady_clock::now() - since < std::chrono::milliseconds(1)) ::SwitchToThread();
+    else preciseSleep(kTicksPerMs / 2);
 }
 
 }  // namespace

@@ -16,6 +16,7 @@ struct OptionsState {
     int fontValue = 28;
     bool crop = false, cropPending = false, cropSet = false;
     bool removable = false;
+    bool add = false;  // выбран инструмент маски: участок можно добавить без мыши
     std::optional<MaskKind> maskKind;  // выбранная маска
     bool maskWarning = false;
     std::wstring hint;  // что сделать выбранным инструментом
@@ -25,8 +26,9 @@ struct OptionsActions {
     std::function<void(std::uint32_t)> color;
     std::function<void(int)> width, fontSize;
     std::function<void(bool)> fill;
-    std::function<void()> applyCrop, resetCrop, remove;
+    std::function<void()> applyCrop, resetCrop, remove, add;
     std::function<void(MaskKind)> maskKind;
+    winrt::Microsoft::UI::Xaml::Controls::Control canvas{nullptr};  // сюда уходит фокус с выключаемой кнопки
 };
 
 class OptionsBar : public std::enable_shared_from_this<OptionsBar> {
@@ -46,7 +48,7 @@ private:
     OptionsActions actions_;
     OptionsState state_;
     winrt::Microsoft::UI::Xaml::Controls::Button color_{nullptr}, width_{nullptr}, font_{nullptr}, kind_{nullptr},
-        apply_{nullptr}, reset_{nullptr}, remove_{nullptr};
+        apply_{nullptr}, reset_{nullptr}, remove_{nullptr}, add_{nullptr};
     winrt::Microsoft::UI::Xaml::Controls::Primitives::ToggleButton fill_{nullptr};
     winrt::Microsoft::UI::Xaml::Controls::TextBlock note_{nullptr};
     std::wstring prefix_;

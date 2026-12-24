@@ -9,6 +9,7 @@
 #include "../render/compositor.h"
 #include "../render/scene.h"
 #include "frame_queue.h"
+#include "pipe_meter.h"
 
 namespace sk::record {
 
@@ -24,7 +25,8 @@ public:
     virtual std::shared_ptr<FrameSource> videoSource() = 0;
     virtual Scene videoScene(const SourceFrame& frame) = 0;
     virtual bool videoSameRun(std::uint64_t run) = 0;
-    virtual void videoSkipped(std::int64_t frames) = 0;
+    virtual void videoSkipped(std::int64_t frames, SkipCause cause) = 0;
+    virtual void videoComposed(Ticks spent) = 0;
     virtual void videoFailed(const Error& error) = 0;
 
 protected:

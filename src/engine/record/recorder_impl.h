@@ -168,10 +168,14 @@ private:
     std::shared_ptr<FrameSource> videoSource() override;
     Scene videoScene(const SourceFrame& frame) override;
     bool videoSameRun(std::uint64_t run) override;
-    void videoSkipped(std::int64_t frames) override { dropped_ += frames; }
+    void videoSkipped(std::int64_t frames, SkipCause cause) override {
+        dropped_ += frames;
+        meter_.skipped(frames, cause);
+    }
+    void videoComposed(Ticks spent) override { meter_.composed(spent); }
     void videoFailed(const Error& error) override;
     Ticks encodeDuration() override;
-    void encodeProgress(std::int64_t frames, std::uint64_t bytes) override;
+    void encodeProgress(std::int64_t frames, std::uint64_t bytes, Ticks spent) override;
     void encodeFailed(StopReason reason, const Error& error) override;
 
     const RecorderEvents events_;
@@ -203,6 +207,7 @@ private:
     std::optional<DiskForecast> disk_;
     std::atomic<std::int64_t> frames_{0};
     std::atomic<std::int64_t> dropped_{0};
+    PipeMeter meter_;
     std::atomic<std::uint64_t> written_{0};
     std::atomic<int> composeFailures_{0};  // подряд; сбрасывается закодированным кадром
 

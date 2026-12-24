@@ -196,6 +196,16 @@ void RegionSession::key(WPARAM key) {
         entry_.backspace(!rect ? 0 : entry_.focus == RegionItem::Width ? rect->w : rect->h);
         break;
     }
+    case VK_NEXT:
+    case VK_PRIOR: {
+        const int count = static_cast<int>(screens_.size());
+        if (count < 2 || selection.dragging()) return;
+        activate((active_ + (key == VK_NEXT ? 1 : count - 1)) % count);
+        const HWND window = screens_[static_cast<std::size_t>(active_)].window->hwnd();
+        ::SetForegroundWindow(window);
+        ::SetFocus(window);
+        break;
+    }
     case VK_LEFT: nudge(-1, 0); break;
     case VK_RIGHT: nudge(1, 0); break;
     case VK_UP: nudge(0, -1); break;

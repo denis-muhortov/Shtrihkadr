@@ -110,20 +110,26 @@ void Picker::wire() {
     const std::pair<Controls::RadioButton, Tab> tabs[] = {
         {page_->ScreenTab(), Tab::Screen}, {page_->WindowTab(), Tab::Window}, {page_->RegionTab(), Tab::Region}};
     for (const auto& [button, tab] : tabs) button.Click(life_.wrap([this, tab](auto&&, auto&&) { selectTab(tab); }));
-    page_->Tabs().KeyDown(life_.wrap([this](auto&&, Input::KeyRoutedEventArgs const& args) {
+    // До самих вкладок: RadioButton забирает стрелки себе и переводит только фокус, список под ним остаётся прежним.
+    page_->Tabs().PreviewKeyDown(life_.wrap([this](auto&&, Input::KeyRoutedEventArgs const& args) {
         const auto key = args.Key();
-        if (key != VirtualKey::Left && key != VirtualKey::Right) return;
+        const bool back = key == VirtualKey::Left || key == VirtualKey::Up;
+        if (!back && key != VirtualKey::Right && key != VirtualKey::Down) return;
         args.Handled(true);
-        const int next = std::clamp(static_cast<int>(tab_) + (key == VirtualKey::Left ? -1 : 1), 0, 2);
-        selectTab(static_cast<Tab>(next));
         const Controls::RadioButton buttons[] = {page_->ScreenTab(), page_->WindowTab(), page_->RegionTab()};
+        int from = static_cast<int>(tab_);  // клавиша Tab ведёт фокус по вкладкам и без выбора
+        for (int i = 0; i < 3; ++i)
+            if (ui::holdsFocus(buttons[i])) from = i;
+        const int next = std::clamp(from + (back ? -1 : 1), 0, 2);
+        if (static_cast<Tab>(next) != tab_) selectTab(static_cast<Tab>(next));
         buttons[next].Focus(FocusState::Keyboard);
     }));
 
     page_->SearchBox().TextChanged(life_.wrap([this](auto&&, auto&&) {
         list_->filter(std::wstring{page_->SearchBox().Text()});
     }));
-    page_->SearchBox().KeyDown(life_.wrap([this](auto&&, Input::KeyRoutedEventArgs const& args) {
+    // Поле ввода тоже забирает стрелки: из поиска «вниз» ведёт в список.
+    page_->SearchBox().PreviewKeyDown(life_.wrap([this](auto&&, Input::KeyRoutedEventArgs const& args) {
         if (args.Key() != VirtualKey::Down && args.Key() != VirtualKey::Enter) return;
         args.Handled(true);
         list_->focus();
@@ -221,6 +227,7 @@ void Picker::selectTab(Tab tab) {
 }
 
 void Picker::load() {
+    if (ui::holdsFocus(page_->List())) wantFocus_ = true;  // строка под фокусом сейчас исчезнет
     page_->SearchBox().Text(L"");
     list_->mark(selected());
     switch (tab_) {

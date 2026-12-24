@@ -142,7 +142,7 @@ CardElement buildCard(const CardContent& content, FrameworkElement const& theme,
             ui::describeElement(button, action.title);
             identify(button, L"CardAction-" + tag + L"-" + std::to_wstring(i));
             actions.Children().Append(button);
-            if (i == 0) card.first = button;
+            if (i == 0 || i == content.focus) card.first = button;
         }
         body.Children().Append(actions);
     }

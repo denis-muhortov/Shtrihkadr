@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -37,6 +38,11 @@ RectI plateRect(const Mask& mask, SizeI source);
 
 // Плашка в координатах уменьшенного кадра. Округление всегда наружу, чтобы край не раскрылся.
 RectI plateInOutput(const Mask& mask, SizeI source, const RectI& content);
+
+// Участок, добавленный кнопкой: по центру видимой части, следующий чуть ниже, чтобы они не легли один на другой.
+RectI newMaskRect(const RectI& visible, std::size_t count);
+// Соседний участок по кругу для выбора с клавиатуры; direction: 1 или -1. 0 — участков нет.
+std::uint32_t stepMask(const std::vector<Mask>& masks, std::uint32_t selected, int direction);
 
 // Черновик правки. Пока apply() не вызван, действует прежний набор.
 class MaskEditor {

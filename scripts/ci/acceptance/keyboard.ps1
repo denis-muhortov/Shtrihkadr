@@ -99,6 +99,60 @@ Section 'A16 · Основные действия клавиатурой в об
     }
 }
 
+Section 'A16 · Фокус после действий' {
+    $done = $false; $folder = Join-Path $env:LOCALAPPDATA 'sk-a16-видео'; New-Item -ItemType Directory -Force $folder | Out-Null
+    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $run = { (Get-ItemProperty $key -ErrorAction SilentlyContinue).Shtrihkadr }; $prior = & $run
+    try {
+        St-Start 'a16f' @{ folders = @{ mode = 'separate'; videos = $folder } }; [void][Native]::SetCursorPos(5, 900); St-Recall 'Record'
+        [void](St-Reach 'More'); Keys '{ENTER}'; [void](ById 'MoreCompact' 5)
+        for ($i = 0; $i -lt 20 -and (St-Focused) -ne 'MoreCompact'; $i++) { Keys '{DOWN}' }; Keys '{ENTER}'
+        Check 'Фокус: панель свёрнута, клавиатура на «Развернуть»' ([bool](WaitFor { (St-Focused) -eq 'Expand' } 4)) (St-Focused); Keys '{ENTER}'
+        Check 'Фокус: панель развёрнута, клавиатура на «Ещё»' ([bool](WaitFor { (St-Focused) -eq 'More' } 4)) (St-Focused)
+
+        Pick-Scene; Front-Window $sceneWindow; $scene = $sceneWindow.Current.ProcessId; Keys '^%d'; Check 'Фокус: палитра открыта сочетанием' ([bool](ById 'InkPen' 8))
+        $r = Scene-Rect; Drag ($r.X + 340) ($r.Y + 480) ($r.X + 470) ($r.Y + 540); Keys '{ESC}'; [void](WaitFor { -not (ById 'InkPen' 0.2) } 5)
+        Check 'Фокус: после Esc с рисунком клавиатура снова у программы' ([bool](WaitFor { (St-Now).ProcessId -eq $scene } 4)) "процесс $((St-Now).ProcessId), сцена $scene"
+
+        St-Settings 'SettingsNavStorage'; Front-Window @(St-Root 'SettingsTitle')[0]; [void](St-Reach 'SettingsFolderVideoRestore'); Keys '{ENTER}'
+        Check 'Фокус: после «Вернуть стандартную» клавиатура на «Выбрать»' ([bool](WaitFor { (St-Focused) -eq 'SettingsFolderVideoChoose' } 4)) (St-Focused)
+        Check 'Фокус: стандартная папка возвращена' ([bool](WaitFor { -not (St-Json).folders.videos } 5))
+        Press-Id 'SettingsNavGeneral'; [void](WaitFor { $t = ById 'SettingsAutostart' 1; $t -and $t.Current.IsEnabled } 8); [void](St-Reach 'SettingsAutostart'); Keys ' '
+        Check 'Фокус: пробел включает автозапуск' ([bool](WaitFor { & $run } 8)); Check 'Фокус: переключатель не отпустил клавиатуру' ((St-Focused) -eq 'SettingsAutostart') (St-Focused)
+        Keys ' '; Check 'Фокус: второй пробел выключает автозапуск' ([bool](WaitFor { -not (& $run) } 8)); St-Close '*Настройки*'; Stop-App; $done = $true
+    } finally { St-Clean $done 'A16-после-действий'; Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
+        if (-not $prior) { Remove-ItemProperty $key -Name Shtrihkadr -ErrorAction SilentlyContinue }
+    }
+}
+
+Section 'A16 · Редакторы без мыши' {
+    $done = $false
+    try {
+        St-Start 'a16e'; [void][Native]::SetCursorPos(5, 900); Pick-Scene; Press-Id 'More'; Press-Id 'MoreMasks'
+        if (-not (ById 'MaskCanvas' 10)) { throw 'Редактор масок не открылся' }; Front-Window @(St-Root 'MaskCanvas')[0]
+        $ok = St-Reach 'MaskAdd'; Keys '{ENTER}'; Check 'Маски без мыши: участок добавлен, клавиатура на нём' ($ok -and [bool](WaitFor { (St-Focused) -like 'MaskItem*' } 4)) (St-Focused)
+        Keys '+{DOWN}'; Keys '^+{RIGHT}'; Shot 'A16-маски-клавиатурой'; $ok = St-Reach 'MaskApply'; Keys '{ENTER}'
+        Check 'Маски без мыши: применены' ($ok -and [bool](WaitFor { -not (ById 'MaskCanvas' 0.2) } 8)); Check 'Маски без мыши: щит на панели' ([bool](ById 'Masks' 5))
+        Press-Id 'Record'; [void](ById 'Stop' 10); $known = St-Known $script:Files '*.png'; Press-Id 'Camera'; $original = St-New $script:Files '*.png' $known
+        Check 'Маски без мыши: снимок кадра с плашкой сохранён' ([bool]$original); [void](St-Stop $script:Files); Stop-App
+
+        St-Start 'a16e'; Pick-Scene; Press-Id 'CameraModes'; Press-Id 'ShotCurrent'; $original = St-New $script:Files '*.png' @()
+        if (-not $original) { throw 'Исходный снимок не сохранён' }; Press-Id 'CardAction-shot-1'
+        if (-not (ById 'ShotCanvas' 10)) { throw 'Редактор снимка не открылся' }; Front-Window @(St-Root 'ShotCanvas')[0]
+        $ok = St-Reach 'ShotPlate'; Keys ' '; Check 'Снимок без мыши: плашка выбрана' ($ok -and [bool](ById 'ShotMaskAdd' 4)); $ok = St-Reach 'ShotMaskAdd'; Keys '{ENTER}'
+        Check 'Снимок без мыши: участок добавлен, клавиатура на снимке' ($ok -and [bool](WaitFor { (St-Focused) -eq 'ShotCanvas' } 4)) (St-Focused)
+        Keys '+{DOWN}'; Keys '^+{RIGHT}'; Shot 'A16-снимок-клавиатурой'; if (ById 'ShotReviewed' 0.5) { [void](St-Reach 'ShotReviewed'); Keys ' ' }
+        [System.Windows.Forms.Clipboard]::Clear(); [void](St-Reach 'ShotCopy'); Keys '{ENTER}'; $clip = WaitFor { [System.Windows.Forms.Clipboard]::GetImage() } 10
+        Check 'Снимок без мыши: скопирован' ([bool]$clip); Check 'Фокус: после копирования остался на «Скопировать»' ([bool](WaitFor { (St-Focused) -eq 'ShotCopy' } 4)) (St-Focused)
+        $known = St-Known $script:Files '*.png'; [void](St-Reach 'ShotSave'); Keys '{ENTER}'; $saved = St-New $script:Files '*.png' $known; Check 'Снимок без мыши: сохранён' ([bool]$saved)
+        if ($saved) {
+            $a = New-Object System.Drawing.Bitmap $original.FullName; $b = New-Object System.Drawing.Bitmap $saved.FullName; $all = $a.Width * $a.Height
+            $n = [SkAcceptSettings]::Differ([SkAcceptSettings]::Part($a, 0, 0, $a.Width, $a.Height), [SkAcceptSettings]::Part($b, 0, 0, $b.Width, $b.Height), 24)
+            Check 'Снимок без мыши: плашка закрыла участок и только его' ($n -gt $all * 0.01 -and $n -lt $all * 0.06) "изменено точек $n из $all"; $a.Dispose(); $b.Dispose()
+        }
+        Stop-App; $done = $true
+    } finally { St-Clean $done 'A16-редакторы' }
+}
+
 Section 'A16 · Занятое сочетание' {
     $mine = [SkAcceptSettings]::RegisterHotKey([IntPtr]::Zero, 0x5151, 3, 0x52)  # Ctrl+Alt+R
     $done = $false

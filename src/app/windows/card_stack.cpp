@@ -54,6 +54,7 @@ private:
     void tick();
     bool held(const Card& card) const;  // под указателем или с фокусом
     bool focused(const Card& card) const;
+    void takeFocus(const Card& card);
     void focusNewest();
     void toPanel() const;
     void speak(const Card& card);
@@ -149,7 +150,7 @@ void Stack::show(CardContent content) {
         news = same->content.title != content.title || same->content.text != content.text;
         page_->Cards().Children().SetAt(index, element.root);
         *same = Card{id, std::move(content), element, 0};
-        if (hadFocus && element.first) element.first.Focus(FocusState::Programmatic);
+        if (hadFocus) takeFocus(*same);
         if (news) speak(*same);
     } else {
         page_->Cards().Children().Append(element.root);
@@ -170,10 +171,12 @@ void Stack::show(CardContent content) {
 }
 
 // Лишней становится самая старая справочная карточка: вопросы и ошибки ждут ответа. Карточки с holds
-// не вытесняются, поэтому их может накопиться больше трёх.
+// и карточка под фокусом не вытесняются, поэтому их может накопиться больше трёх.
 void Stack::trim(unsigned keep) {
     while (cards_.size() > kMaxCards) {
-        const auto spare = [keep](const Card& card) { return card.id != keep && !card.content.holds; };
+        const auto spare = [this, keep](const Card& card) {
+            return card.id != keep && !card.content.holds && !focused(card);
+        };
         auto victim = std::find_if(cards_.begin(), cards_.end(), [&spare](const Card& card) {
             return spare(card) && (card.content.kind == CardKind::Info || card.content.kind == CardKind::Success);
         });
@@ -249,8 +252,10 @@ void Stack::emptied() {
 
 void Stack::refill() {
     for (std::size_t i = 0; i < cards_.size(); ++i) {
+        const bool hadFocus = focused(cards_[i]);
         cards_[i].element = build(cards_[i].content, cards_[i].id);
         page_->Cards().Children().SetAt(static_cast<std::uint32_t>(i), cards_[i].element.root);
+        if (hadFocus) takeFocus(cards_[i]);
     }
 }
 
@@ -258,20 +263,21 @@ void Stack::toPanel() const {
     if (app().state().panelVisible) app().windows().showPanel(true);
 }
 
+void Stack::takeFocus(const Card& card) {
+    if (!card.element.first) return;
+    card.element.root.UpdateLayout();  // карточку только что добавили, без раскладки фокус она не примет
+    card.element.first.Focus(FocusState::Programmatic);
+}
+
 void Stack::focusNewest() {
     const auto it =
         std::find_if(cards_.rbegin(), cards_.rend(), [](const Card& c) { return c.element.first != nullptr; });
-    if (it != cards_.rend()) it->element.first.Focus(FocusState::Programmatic);
+    if (it != cards_.rend()) takeFocus(*it);
 }
 
 bool Stack::focused(const Card& card) const {
     if (GetForegroundWindow() != host_->hwnd()) return false;
-    const auto root = page_->Root().XamlRoot();
-    if (!root) return false;
-    auto node = Input::FocusManager::GetFocusedElement(root).try_as<DependencyObject>();
-    const auto wanted = card.element.root.as<DependencyObject>();
-    while (node && node != wanted) node = Media::VisualTreeHelper::GetParent(node);
-    return node != nullptr;
+    return ui::holdsFocus(card.element.root);
 }
 
 bool Stack::held(const Card& card) const {

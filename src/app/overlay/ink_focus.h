@@ -10,6 +10,13 @@ namespace sk {
 inline constexpr wchar_t kInkCanvasTitle[] = L"Штрихкадр · Рисунки";
 inline constexpr wchar_t kPaletteTitle[] = L"Штрихкадр · Палитра";
 
+inline bool isOwnWindow(HWND window, const wchar_t* title) {
+    if (!window || GetWindowThreadProcessId(window, nullptr) != GetCurrentThreadId()) return false;
+    wchar_t text[64]{};
+    GetWindowTextW(window, text, static_cast<int>(std::size(text)));
+    return std::wstring_view{text} == title;
+}
+
 inline void focusOwnWindow(const wchar_t* title) {
     EnumThreadWindows(
         GetCurrentThreadId(),

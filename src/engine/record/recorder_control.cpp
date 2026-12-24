@@ -124,8 +124,9 @@ void RecorderImpl::checkDropped(Session& s) {
     const std::int64_t total = dropped_;
     const std::int64_t fresh = total - s.droppedSeen;
     s.droppedSeen = total;
+    const std::string steps = meter_.take();  // и без потерь: средние считаются за один период
     if (fresh <= 0) return;
-    journal("record.dropped", std::to_string(fresh));
+    journal("record.dropped", std::to_string(fresh) + " " + steps);
     // Заметной считается потеря больше 1 % ожидаемых кадров за период.
     if (fresh * 100 <= kDropPeriod / kTicksPerSecond * s.request.video.fps) return;
     const Ticks time = now();

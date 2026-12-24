@@ -197,3 +197,28 @@ TEST(masks_shot_ambiguous_binding_requires_review) {
         CHECK(d.masks.empty());
     }
 }
+
+TEST(masks_new_rect_is_centred_and_shifted) {
+    const RectI visible{100, 200, 800, 600};
+    CHECK(newMaskRect(visible, 0) == (RectI{400, 350, 200, 60}));
+    CHECK(newMaskRect(visible, 1) == (RectI{400, 418, 200, 60}));
+    CHECK(newMaskRect(visible, 5) == newMaskRect(visible, 0));
+    // Крошечная видимая часть: участок не выходит за неё и не вырождается.
+    const RectI tiny{0, 0, 3, 10};
+    for (std::size_t n = 0; n < 5; ++n) {
+        const RectI rect = newMaskRect(tiny, n);
+        CHECK(!rect.empty());
+        CHECK(tiny.contains(rect));
+    }
+}
+
+TEST(masks_step_cycles_both_ways) {
+    const std::vector<Mask> masks = setOf({{0, 0, 5, 5}, {10, 0, 5, 5}, {20, 0, 5, 5}}, {100, 100}).masks;
+    CHECK(stepMask(masks, 0, 1) == 1u);
+    CHECK(stepMask(masks, 0, -1) == 3u);
+    CHECK(stepMask(masks, 1, 1) == 2u);
+    CHECK(stepMask(masks, 3, 1) == 1u);
+    CHECK(stepMask(masks, 1, -1) == 3u);
+    CHECK(stepMask(masks, 77, 1) == 1u);  // выбранный уже удалён
+    CHECK(stepMask({}, 0, 1) == 0u);
+}

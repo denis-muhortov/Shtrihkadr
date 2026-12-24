@@ -12,7 +12,9 @@
             </Style>
         </Grid.Resources>
         <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                      IsTabStop="True" AutomationProperties.AutomationId="HelpContent" AutomationProperties.Name="Справка">
+                      IsTabStop="True" UseSystemFocusVisuals="True" FocusVisualPrimaryBrush="{ThemeResource SkAccentBrush}"
+                      FocusVisualPrimaryThickness="2" FocusVisualSecondaryThickness="0" FocusVisualMargin="2"
+                      AutomationProperties.AutomationId="HelpContent" AutomationProperties.Name="Справка">
             <StackPanel Padding="28,24,28,28" Spacing="8">
                 <Image x:Name="Logo" Width="222" Height="48" HorizontalAlignment="Left" AutomationProperties.Name="Штрихкадр"/>
                 <TextBlock Style="{StaticResource SkTitle}" Text="Запишите экран. Выделите главное."
@@ -60,7 +62,7 @@
                     </Grid.ColumnDefinitions>
                 </Grid>
                 <TextBlock Style="{StaticResource SkCaption}"
-                           Text="Esc отменяет текущий шаг. F6 на панели переводит к сообщениям рядом с ней."/>
+                           Text="Esc отменяет текущий шаг. F6 на панели переводит к сообщениям рядом с ней. При выделении области Page Down переходит на другой экран."/>
                 <Button x:Name="EditKeys" AutomationProperties.AutomationId="HelpEditHotkeys" Style="{StaticResource SkTextButton}"
                         AutomationProperties.Name="Изменить сочетания" ToolTipService.ToolTip="Открыть настройки клавиш">
                     <StackPanel Orientation="Horizontal" Spacing="8">

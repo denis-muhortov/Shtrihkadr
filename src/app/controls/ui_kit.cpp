@@ -227,6 +227,15 @@ Media::ImageSource toBitmap(const Image& image, int maxSide) {
     return bitmap;
 }
 
+bool holdsFocus(UIElement const& element) {
+    const auto root = element ? element.XamlRoot() : nullptr;
+    if (!root) return false;
+    auto node = Input::FocusManager::GetFocusedElement(root).try_as<DependencyObject>();
+    const auto wanted = element.as<DependencyObject>();
+    while (node && node != wanted) node = Media::VisualTreeHelper::GetParent(node);
+    return node != nullptr;
+}
+
 void announce(UIElement const& element, std::wstring_view message, bool important) {
     using namespace Automation::Peers;
     if (message.empty()) return;

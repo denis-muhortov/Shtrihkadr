@@ -39,6 +39,7 @@
         <Setter Property="Background" Value="{ThemeResource SkDividerBrush}"/>
     </Style>
 
+    <!-- Рамка фокуса двойная: на мятной или зелёной кнопке внешняя сливается с фоном, внутренняя видна. -->
     <Style x:Key="SkIconButton" TargetType="Button">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{ThemeResource SkTextBrush}"/>
@@ -55,7 +56,8 @@
         <Setter Property="UseSystemFocusVisuals" Value="True"/>
         <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource SkAccentBrush}"/>
         <Setter Property="FocusVisualPrimaryThickness" Value="2"/>
-        <Setter Property="FocusVisualSecondaryThickness" Value="0"/>
+        <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SkSurfaceBrush}"/>
+        <Setter Property="FocusVisualSecondaryThickness" Value="2"/>
         <Setter Property="FocusVisualMargin" Value="0"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -300,7 +302,8 @@
         <Setter Property="UseSystemFocusVisuals" Value="True"/>
         <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource SkAccentBrush}"/>
         <Setter Property="FocusVisualPrimaryThickness" Value="2"/>
-        <Setter Property="FocusVisualSecondaryThickness" Value="0"/>
+        <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SkSurfaceBrush}"/>
+        <Setter Property="FocusVisualSecondaryThickness" Value="2"/>
         <Setter Property="FocusVisualMargin" Value="0"/>
         <Setter Property="Template">
             <Setter.Value>

@@ -54,6 +54,10 @@ private:
     void setFontSize(int logical);
     void restyle(const InkStyle& style);
     void applyCrop();
+    void addMask();
+    void cycleMask(int direction);  // Page Up и Page Down
+    bool startCrop();               // рамка обрезки для клавиатуры
+    void placeText();
     std::optional<InkTool> styleTool() const;
 
     bool allowed() const;
@@ -80,6 +84,7 @@ private:
     EditorStyles styles_;
     ReviewGate gate_{ShotRule::ExportNow};
     std::function<void()> closed_;
+    winrt::Microsoft::UI::Xaml::Controls::Control lent_{nullptr};  // фокус, отданный холсту на время экспорта
     std::optional<Error> exportError_;
     std::wstring status_;
     std::uint64_t maskRevision_ = 0;

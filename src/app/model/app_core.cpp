@@ -115,7 +115,10 @@ void AppCore::createServices() {
         state_.tool = ink_->tool();
         notify(AppChange::Drawing);
     };
-    ink_->exitRequested = [this] { setDrawing(false); };
+    ink_->exitRequested = [this] {
+        ink_->returnFocus();
+        setDrawing(false);
+    };
 
     withShots([](ShotService&) {});  // прогреть заранее: первый снимок не должен ждать видеокарту
 

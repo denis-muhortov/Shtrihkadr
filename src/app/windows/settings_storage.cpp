@@ -84,6 +84,7 @@ private:
         TextBlock path{nullptr};
         Warning warning;
         TextBlock info{nullptr};
+        Button choose{nullptr};
         Button restore{nullptr};
         std::filesystem::path checked;
         int generation = 0;
@@ -118,6 +119,7 @@ private:
             app().execute(kind == MediaKind::Video ? Command::OpenVideoFolder : Command::OpenShotFolder);
         });
         block.restore = action(Icon::Restore, L"Вернуть стандартную", prefix + L"Restore", [kind] { restore(kind); });
+        block.choose = choose;
         ui::describeElement(choose, L"Выбрать папку " + lower);
         ui::describeElement(open, L"Открыть папку " + lower);
         ui::describeElement(block.restore, L"Вернуть стандартную папку " + lower);
@@ -137,7 +139,9 @@ private:
             Block& block = blocks_[static_cast<std::size_t>(kind)];
             const auto path = app().folder(kind);
             block.path.Text(winrt::hstring{path.wstring()});
-            block.restore.IsEnabled(!isStandard(kind));
+            const bool standard = isStandard(kind);
+            if (standard && ui::holdsFocus(block.restore)) block.choose.Focus(FocusState::Programmatic);
+            block.restore.IsEnabled(!standard);
             if (!force && path == block.checked) continue;
             block.checked = path;
             const int generation = ++block.generation;

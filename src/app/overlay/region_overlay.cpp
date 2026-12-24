@@ -138,6 +138,7 @@ void RegionSession::refresh() {
             if (entry_.focus) title += L" · " + regionItemName(*entry_.focus);
             if (entry_.field() && !entry_.typed.empty()) title += L": " + entry_.typed;
             if (edgeHint_) title += std::wstring(L" · ") + kOneMonitorHint;
+            else if (screens_.size() > 1 && !screen.selection.rect()) title += L" · Page Down — другой экран";
         }
         screen.window->setTitle(title);
         if (i == active_) screen.window->invalidate();  // остальные мониторы не меняются

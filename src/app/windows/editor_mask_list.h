@@ -2,11 +2,15 @@
 // Список масок: Tab обходит участки, фокус выбирает, стрелки (на уровне окна) двигают выбранный.
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "editor_controls.h"
 
 namespace sk {
+
+// «Участок 2, Плашка, 200 × 40»: имя строки списка и объявление при переборе клавишами.
+std::wstring maskLabel(const std::vector<Mask>& masks, std::uint32_t id);
 
 class MaskList : public std::enable_shared_from_this<MaskList> {
 public:

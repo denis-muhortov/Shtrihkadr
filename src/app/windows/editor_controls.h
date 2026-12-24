@@ -31,6 +31,11 @@ winrt::Microsoft::UI::Xaml::Controls::Primitives::ToggleButton editorToggle(Icon
                                                                            std::function<void()> run);
 winrt::Microsoft::UI::Xaml::Controls::Border editorDivider();
 
+// Кнопку под фокусом сейчас выключат или спрячут (stays — нет): фокус заранее уходит на холст, иначе WinUI отдаст
+// его соседней и повторный Enter нажмёт уже её. Programmatic: рамка видна, только если работали клавиатурой.
+void yieldFocus(winrt::Microsoft::UI::Xaml::Controls::Control const& from, bool stays,
+                winrt::Microsoft::UI::Xaml::Controls::Control const& canvas);
+
 // Подтверждение поверх окна без вложенного цикла сообщений: «Стоп» остаётся доступен.
 // nullptr — в окне уже открыт другой диалог.
 winrt::Microsoft::UI::Xaml::Controls::ContentDialog confirmDialog(

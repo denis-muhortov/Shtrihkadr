@@ -22,6 +22,9 @@ public:
     virtual void setTarget(const CaptureTarget& target) = 0;  // смена источника очищает рисунки
     virtual void setActive(bool active) = 0;   // false: холст пропускает ввод, рисунки остаются
     virtual bool active() const = 0;
+    // Клавиатура уходит с холста или палитры прежнему окну. Только перед выходом по команде пользователя:
+    // если дальше открывается своё окно, Windows уже не пустит его вперёд чужого.
+    virtual void returnFocus() = 0;
     virtual void hideAll() = 0;                // сеанс заблокирован или компьютер спит
     virtual void restore() = 0;                // вернуть скрытое; рисование само не включается
 

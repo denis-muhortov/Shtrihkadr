@@ -54,6 +54,10 @@ private:
     int token_ = 0;
 };
 
+// Фокус клавиатуры на самом элементе или внутри него. Нужен перед отключением, скрытием или заменой элемента:
+// WinUI тогда переводит фокус на соседний, и повторный Enter нажал бы уже его.
+bool holdsFocus(mux::UIElement const& element);
+
 // Кисть темы конкретного элемента: Application.Resources отдаёт кисть темы приложения, а не окна.
 mux::Media::Brush brush(mux::FrameworkElement const& element, std::wstring_view key);
 

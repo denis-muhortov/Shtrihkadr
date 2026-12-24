@@ -114,6 +114,18 @@ void InkSession::focusCanvas() {
     ::SetFocus(canvas_->hwnd());
 }
 
+bool InkSession::drawingWindow(HWND window) const {
+    return (canvas_ && window == canvas_->hwnd()) || isOwnWindow(window, kPaletteTitle);
+}
+
+// Холст с рисунками остаётся на экране и пропускает мышь, поэтому сам клавиатуру не отдаёт.
+void InkSession::returnFocus() {
+    if (!drawingWindow(::GetForegroundWindow())) return;
+    HWND target = previous_;
+    if (!target || !::IsWindowVisible(target) || ::IsIconic(target)) target = target_.window;
+    if (target && ::IsWindowVisible(target) && !::IsIconic(target)) ::SetForegroundWindow(target);
+}
+
 void InkSession::requestExit() {
     if (exitRequested) exitRequested();
 }

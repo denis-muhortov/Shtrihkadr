@@ -1,33 +1,21 @@
 #include "video_pipe.h"
 
-#include <algorithm>
-
 #include "../../core/session/timeline.h"
+#include "../platform/clock.h"
+#include "../platform/precise_wait.h"
 #include "support.h"
-
-#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
-#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
-#endif
 
 namespace sk::record {
 namespace {
 
 constexpr DWORD kIdleWaitMs = 20;
 
-UniqueEvent makeTimer() {
-    // Обычный таймер округляет до ~15 мс, и при 30 к/с кадры пропускались бы.
-    HANDLE timer = ::CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
-                                            TIMER_ALL_ACCESS);
-    if (!timer) timer = ::CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
-    return UniqueEvent(timer);
-}
-
 }  // namespace
 
 VideoPipe::VideoPipe(VideoHost& host, FrameQueue& queue, std::unique_ptr<Compositor> compositor,
                      OutputLayout layout, SizeI source, int fps)
     : host_(host), queue_(queue), compositor_(std::move(compositor)), layout_(layout), source_(source), fps_(fps),
-      wake_(makeEvent()), timer_(makeTimer()) {}
+      wake_(makeEvent()), timer_(makePreciseTimer()) {}
 
 Error VideoPipe::start(SourceFrame first) {
     if (!wake_ || !timer_) return Error{ErrorCode::CaptureFailed, static_cast<std::int32_t>(E_OUTOFMEMORY)};
@@ -56,9 +44,10 @@ OutputLayout VideoPipe::layoutFor(SizeI source) const {
 void VideoPipe::emit(const SourceFrame& frame, std::int64_t number, std::optional<std::uint64_t> run) {
     auto buffer = queue_.acquire(layout_.frame);
     if (!buffer) {
-        host_.videoSkipped(1);
+        host_.videoSkipped(1, SkipCause::Busy);
         return;
     }
+    const Ticks began = now();
     const Error error = guarded(ErrorCode::CaptureFailed, [&]() -> Error {
         const Scene scene = host_.videoScene(frame);
         if (scene.masks && !framePermitted(*scene.masks, frame.geometry)) {
@@ -71,6 +60,7 @@ void VideoPipe::emit(const SourceFrame& frame, std::int64_t number, std::optiona
         host_.videoFailed(error);
         return;
     }
+    host_.videoComposed(now() - began);
     // Пауза или стоп за время сборки: кадр мог захватить уже скрытое содержимое.
     if (run && !host_.videoSameRun(*run)) {
         queue_.release(std::move(*buffer));
@@ -80,9 +70,7 @@ void VideoPipe::emit(const SourceFrame& frame, std::int64_t number, std::optiona
 }
 
 void VideoPipe::sleep(Ticks duration) {
-    LARGE_INTEGER due{};
-    due.QuadPart = -std::max<Ticks>(duration, 1);
-    if (!::SetWaitableTimer(timer_.get(), &due, 0, nullptr, nullptr, FALSE)) {
+    if (!armTimer(timer_, duration)) {
         ::WaitForSingleObject(wake_.get(), 1);
         return;
     }
@@ -110,7 +98,7 @@ void VideoPipe::run(SourceFrame first) {
                 return {};
             }
             if (pacer.skipped() != skipped) {
-                host_.videoSkipped(pacer.skipped() - skipped);
+                host_.videoSkipped(pacer.skipped() - skipped, SkipCause::Late);
                 skipped = pacer.skipped();
             }
             const auto source = host_.videoSource();

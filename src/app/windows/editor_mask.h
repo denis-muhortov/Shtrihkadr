@@ -39,6 +39,7 @@ private:
     void pickKind(MaskKind kind);
     void select(std::uint32_t id);
     void add();
+    void cycleMask(int direction);  // Page Up и Page Down
     void removeSelected();
     void confirmRemoveAll();
     void apply();

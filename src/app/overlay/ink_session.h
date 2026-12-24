@@ -21,6 +21,7 @@ public:
     void setTarget(const CaptureTarget& target) override;
     void setActive(bool active) override;
     bool active() const override { return active_; }
+    void returnFocus() override;
     void hideAll() override;
     void restore() override;
 
@@ -70,6 +71,7 @@ private:
     void passthrough(bool on);
     void requestExit();
     void focusCanvas();
+    bool drawingWindow(HWND window) const;  // холст или палитра
     HCURSOR cursor();
     void pointerDown(PointF at, bool eraserEnd) override;
     void pointerMove(const std::vector<PointF>& path, bool shift) override;
@@ -96,6 +98,7 @@ private:
     ULONGLONG publishedAt_ = 0;
     bool pending_ = false;   // есть изменения, не переданные рекордеру из-за частоты
     std::tuple<bool, bool, bool> reported_{false, false, true};
+    HWND previous_ = nullptr;  // где была клавиатура до рисования
     std::unique_ptr<InkCanvas> canvas_;  // последним: разрушается первым
 };
 

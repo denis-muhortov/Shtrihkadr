@@ -18,7 +18,7 @@ namespace sk::record {
 class EncodeHost {
 public:
     virtual Ticks encodeDuration() = 0;  // длительность ролика на сейчас; на паузе неподвижна
-    virtual void encodeProgress(std::int64_t frames, std::uint64_t bytes) = 0;
+    virtual void encodeProgress(std::int64_t frames, std::uint64_t bytes, Ticks spent) = 0;
     virtual void encodeFailed(StopReason reason, const Error& error) = 0;
 
 protected:

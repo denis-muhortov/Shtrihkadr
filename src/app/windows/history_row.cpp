@@ -165,14 +165,17 @@ StackPanel HistoryRow::buildInfo() {
     input_.KeyDown([weak](auto&&, Input::KeyRoutedEventArgs const& e) {
         const auto self = weak.lock();
         if (!self) return;
-        if (e.Key() == VirtualKey::Enter) {
-            e.Handled(true);
-            self->commitRename();
-        } else if (e.Key() == VirtualKey::Escape) {
-            e.Handled(true);
-            self->endRename();
-            self->more_.Focus(FocusState::Keyboard);
-        }
+        if (e.Key() != VirtualKey::Enter) return;
+        e.Handled(true);
+        self->commitRename();
+    });
+    // Esc отменяет и с кнопок рядом с полем.
+    editor_.KeyDown([weak](auto&&, Input::KeyRoutedEventArgs const& e) {
+        const auto self = weak.lock();
+        if (!self || e.Key() != VirtualKey::Escape) return;
+        e.Handled(true);
+        self->endRename();
+        self->more_.Focus(FocusState::Keyboard);
     });
     display(editor_, false);
     info.Children().Append(editor_);

@@ -6,6 +6,8 @@
 
 #include "../../core/base/text.h"
 #include "../../core/video/pixel_convert.h"
+#include "../platform/clock.h"
+#include "../platform/journal.h"
 #include "mp4_writer.h"
 #include "segments.h"
 
@@ -14,6 +16,9 @@ namespace {
 
 // Предел памяти на один незакрытый фрагмент, если кодировщик перестал давать опорные кадры.
 constexpr std::uint64_t kMaxBuffered = 512ull << 20;
+
+// Запись фрагмента дольше этого попадает в журнал: пока она идёт, кадры ждут в очереди.
+constexpr Ticks kSlowFlush = 50 * kTicksPerMs;
 
 // Первый AAC-блок, начинающийся не раньше кадра.
 std::int64_t unitAt(std::int64_t frame, int fps) {
@@ -134,7 +139,10 @@ private:
             const bool ready = finishing || !manifest_.hasAudio || lastUnit_ >= boundary - 1 ||
                                next_.back().frame - next_.front().frame >= 2 * segmentFrames_;
             if (!ready) return {};
+            const Ticks began = now();
             if (Error error = flush(boundary)) return error;
+            const Ticks spent = now() - began;
+            if (spent > kSlowFlush) journal("record.stall", "ms=" + std::to_string(spent / kTicksPerMs));
             std::vector<VideoPacket> pending = std::exchange(next_, {});
             for (VideoPacket& packet : pending) place(std::move(packet));
         }

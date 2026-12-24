@@ -42,6 +42,7 @@ private:
     std::unique_ptr<ThemeLink> theme_;
     std::unique_ptr<ui::TouchLink> touch_;
     PanelMode mode_ = PanelMode::Ready;
+    bool compact_ = false;
     bool placed_ = false;
     int token_ = 0;
     Lifetime life_;
@@ -79,6 +80,7 @@ Panel::Panel() {
     // Отложенно: сообщение о новом DPI приходит изнутри перемещения окна.
     host_->dpiChanged = life_.wrap([this] { app().post(life_.wrap([this] { relayout(false); })); });
     mode_ = app().state().mode;
+    compact_ = app().state().compact;
     token_ = app().subscribe([this](AppChange change) { changed(change); });
 }
 
@@ -182,7 +184,12 @@ void Panel::changed(AppChange change) {
     if (has(change, AppChange::Display)) placer_->displayChanged();
     if (resized) relayout(true);
     // Кнопка под фокусом могла скрыться вместе с прежним рядом.
-    if (before != mode_ && GetForegroundWindow() == host_->hwnd()) page_->focusMain();
+    const bool front = GetForegroundWindow() == host_->hwnd();
+    if (before != mode_ && front) page_->focusMain();
+    // Отложенно: закрываясь, меню возвращает фокус кнопке, которой в новом виде уже нет.
+    const bool folded = std::exchange(compact_, app().state().compact);
+    if (folded != compact_ && front)
+        app().post(life_.wrap([this] { page_->focusCompact(); }));
 }
 
 }  // namespace

@@ -7,17 +7,9 @@
 #include "help_common.h"
 
 namespace sk::prefs {
-namespace {
 
 using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Microsoft::UI::Xaml::Controls;
-
-// Пока контроллер собирает ролик, повторное нажатие дало бы второй файл.
-void lock(StackPanel const& buttons) {
-    for (const auto& child : buttons.Children()) child.as<Button>().IsEnabled(false);
-}
-
-}  // namespace
 
 void RecoveryList::build(Form& form, HWND window, const FrameworkElement& root) {
     window_ = window;
@@ -32,6 +24,13 @@ void RecoveryList::build(Form& form, HWND window, const FrameworkElement& root) 
     ui::describeElement(refresh, L"Обновить список незавершённых записей");
     refresh.HorizontalAlignment(HorizontalAlignment::Left);
     form.add(refresh);
+    refresh_ = refresh;
+}
+
+// Пока контроллер собирает ролик, повторное нажатие дало бы второй файл.
+void RecoveryList::lock(StackPanel const& buttons) {
+    if (ui::holdsFocus(buttons)) refresh_.Focus(FocusState::Programmatic);
+    for (const auto& child : buttons.Children()) child.as<Button>().IsEnabled(false);
 }
 
 void RecoveryList::reload() {
@@ -44,6 +43,7 @@ void RecoveryList::reload() {
 
 void RecoveryList::show(std::vector<UnfinishedSession> sessions) {
     std::erase_if(sessions, [](const UnfinishedSession& s) { return s.manifest.segments.empty(); });
+    if (ui::holdsFocus(list_)) refresh_.Focus(FocusState::Programmatic);  // строки заменяются вместе с кнопками
     list_.Children().Clear();
     empty_.Text(sessions.empty() ? L"Незавершённых записей нет." : L"Готовые фрагменты сохранились.");
     int number = 0;
@@ -60,8 +60,8 @@ void RecoveryList::append(const UnfinishedSession& session, int number) {
     auto buttons = line(8);
     const std::wstring suffix = std::to_wstring(number);
     const auto weak = weak_from_this();
-    auto restore = action(Icon::Restore, L"Восстановить", L"SettingsRecoveryRestore" + suffix, [session, buttons] {
-        lock(buttons);
+    auto restore = action(Icon::Restore, L"Восстановить", L"SettingsRecoveryRestore" + suffix, [weak, session, buttons] {
+        if (const auto self = weak.lock()) self->lock(buttons);
         app().retryRecovery(session, {});  // пустой путь — папка, где лежат фрагменты
     });
     auto elsewhere = action(Icon::Folder, L"Выбрать папку", L"SettingsRecoveryFolder" + suffix,
@@ -70,7 +70,7 @@ void RecoveryList::append(const UnfinishedSession& session, int number) {
                                 if (!self) return;
                                 const auto chosen = pickFolder(self->window_, app().folder(MediaKind::Video));
                                 if (!chosen) return;
-                                lock(buttons);
+                                self->lock(buttons);
                                 app().retryRecovery(session, *chosen);
                             });
     auto remove = action(Icon::Trash, L"Удалить", L"SettingsRecoveryDelete" + suffix,
@@ -78,8 +78,8 @@ void RecoveryList::append(const UnfinishedSession& session, int number) {
                              const auto self = weak.lock();
                              if (!self) return;
                              help::confirm(self->root_, L"Удалить незавершённую запись?",
-                                           name + L"\nФрагменты попадут в корзину.", L"Удалить", [session, buttons] {
-                                               lock(buttons);
+                                           name + L"\nФрагменты попадут в корзину.", L"Удалить", [weak, session, buttons] {
+                                               if (const auto owner = weak.lock()) owner->lock(buttons);
                                                app().discardRecovery(session);
                                            });
                          });

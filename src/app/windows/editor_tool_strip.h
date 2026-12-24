@@ -12,6 +12,7 @@ namespace sk {
 struct StripActions {
     std::function<void(EditorTool)> pick;
     std::function<void()> undo, redo, clear;
+    winrt::Microsoft::UI::Xaml::Controls::Control canvas{nullptr};  // сюда уходит фокус с выключаемой кнопки
 };
 
 class ToolStrip : public std::enable_shared_from_this<ToolStrip> {

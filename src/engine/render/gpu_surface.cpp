@@ -4,12 +4,15 @@
 
 #include "../capture/gpu_lock.h"
 #include "../platform/clock.h"
+#include "../platform/precise_wait.h"
 
 namespace sk {
 namespace {
 
 constexpr Ticks kReadTimeout = 2 * kTicksPerSecond;
-constexpr Ticks kSpinTime = 4 * kTicksPerMs;  // Sleep(1) без повышенной точности таймера длится до 15 мс
+// Копия обычно готова за доли миллисекунды. Дольше ждать активно нельзя: без видеокарты ту же работу делает процессор.
+constexpr Ticks kSpinTime = kTicksPerMs;
+constexpr Ticks kReadPause = kTicksPerMs / 2;
 
 D3D11_TEXTURE2D_DESC describe(SizeI size) {
     D3D11_TEXTURE2D_DESC desc{};
@@ -80,7 +83,7 @@ Error Readback::fetch(const GraphicsDevice& device, Image& output) {
         const Ticks waited = now() - started;
         if (waited > kReadTimeout) return hrError(ErrorCode::CaptureFailed, HRESULT_FROM_WIN32(ERROR_TIMEOUT));
         if (waited < kSpinTime) ::SwitchToThread();
-        else ::Sleep(1);
+        else preciseSleep(kReadPause);
     }
     // Отображённую staging-текстуру никто больше не трогает: копирование идёт без замка.
     const auto* data = static_cast<const std::uint8_t*>(mapped.pData);

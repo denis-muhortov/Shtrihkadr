@@ -36,7 +36,8 @@ public:
     void validateSelection();  // объект мог исчезнуть после отмены или удаления
     std::optional<RectI> selectionRect() const;
     bool removeSelected();
-    bool nudge(int dx, int dy, bool resize);
+    bool nudge(int dx, int dy, bool resize);  // выбранный объект, а у «Обрезки» — её рамку
+    bool startCrop(const RectI& visible);     // начальная рамка для клавиатуры; false — она уже есть или не нужна
 
     std::optional<RectI> maskDraft() const;  // плашка, которую сейчас обводят
     std::optional<RectI> cropDraft() const { return cropDraft_; }

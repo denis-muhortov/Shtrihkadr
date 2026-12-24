@@ -41,14 +41,19 @@ void ShotSession::refreshOptions() {
     state.cropPending = gesture.cropPending();
     state.cropSet = model.crop().has_value();
     state.removable = shape || mask;
+    state.add = isMaskTool(tool);
     if (mask) state.maskKind = mask->kind;
     state.maskWarning = tool == EditorTool::Blur || tool == EditorTool::Pixelate ||
                         (mask && mask->kind != MaskKind::Plate);
-    if (tool == EditorTool::Crop) state.hint = L"Обведите нужную часть и примените обрезку";
-    else if (tool == EditorTool::Text) state.hint = L"Щелчок ставит подпись, Ctrl+Enter завершает ввод";
-    else if (tool == EditorTool::Plate) state.hint = L"Обведите участок, который нужно скрыть";
+    if (tool == EditorTool::Crop)
+        state.hint = L"Обведите часть или двигайте рамку стрелками (Ctrl — размер) и примените";
+    else if (tool == EditorTool::Text) state.hint = L"Щелчок или Enter на снимке ставит подпись, Ctrl+Enter завершает";
+    else if (tool == EditorTool::Plate)
+        state.hint = L"Обведите участок, который нужно скрыть, или добавьте его кнопкой";
     else if (tool == EditorTool::Eraser) state.hint = L"Ластик убирает пояснения, маски он не затрагивает";
-    else if (tool == EditorTool::Select && !shape && !mask) state.hint = L"Щёлкните по объекту, чтобы изменить его";
+    else if (tool == EditorTool::Select && !shape && !mask)
+        state.hint = model.masks().empty() ? L"Щёлкните по объекту, чтобы изменить его"
+                                           : L"Щёлкните по объекту или выберите участок клавишами Page Up и Page Down";
     options_->show(state);
 }
 
@@ -92,6 +97,8 @@ void ShotSession::refresh() {
     else if (exportError_) error = renderErrorText(*exportError_);
     const bool failed = !error.empty();
     const bool shown = page_->ErrorBanner().Visibility() == mux::Visibility::Visible;
+    const winrt::Microsoft::UI::Xaml::Controls::Control canvas = surface_->canvas().element();
+    yieldFocus(page_->Retry(), failed, canvas);
     page_->ErrorBanner().Visibility(failed ? mux::Visibility::Visible : mux::Visibility::Collapsed);
     if (failed) {
         const std::wstring text = error + L" Сохранение и копирование недоступны.";
@@ -99,8 +106,11 @@ void ShotSession::refresh() {
         if (!shown) ui::announce(page_->ErrorText(), text, true);
     }
 
-    page_->Save().IsEnabled(!busy_ && allowed());
-    page_->Copy().IsEnabled(!busy_ && allowed());
+    const bool can = !busy_ && allowed();
+    yieldFocus(page_->Save(), can, canvas);
+    yieldFocus(page_->Copy(), can, canvas);
+    page_->Save().IsEnabled(can);
+    page_->Copy().IsEnabled(can);
     page_->ZoomFit().Content(winrt::box_value(hstring{surface_->canvas().zoomText()}));
 
     std::wstring footer = status_;
@@ -110,6 +120,12 @@ void ShotSession::refresh() {
         else footer = std::wstring(L"Инструмент: ") + editorToolName(surface_->tool());
     }
     page_->Status().Text(hstring{footer});
+
+    // Экспорт кончился: фокус возвращается нажатой кнопке, если с холста его никуда не уводили.
+    if (!busy_ && lent_ && lent_.IsEnabled()) {
+        const auto back = std::exchange(lent_, nullptr);
+        if (canvas.FocusState() != mux::FocusState::Unfocused) back.Focus(mux::FocusState::Programmatic);
+    }
 }
 
 }  // namespace sk

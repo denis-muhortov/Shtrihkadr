@@ -336,7 +336,8 @@ Ticks RecorderImpl::encodeDuration() {
     return timeline_.duration(now());
 }
 
-void RecorderImpl::encodeProgress(std::int64_t frames, std::uint64_t bytes) {
+void RecorderImpl::encodeProgress(std::int64_t frames, std::uint64_t bytes, Ticks spent) {
+    meter_.encoded(spent);
     frames_ = frames;
     written_ = bytes;
     composeFailures_ = 0;

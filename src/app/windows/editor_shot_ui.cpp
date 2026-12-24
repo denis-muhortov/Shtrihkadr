@@ -2,6 +2,7 @@
 #include "editor_shot.h"
 
 #include "../model/app_controller.h"
+#include "editor_mask_list.h"
 #include "editor_text.h"
 
 namespace sk {
@@ -33,6 +34,7 @@ void ShotSession::wireChrome() {
     strip.undo = [weak] { if (const auto self = weak.lock()) self->history(false); };
     strip.redo = [weak] { if (const auto self = weak.lock()) self->history(true); };
     strip.clear = [weak] { if (const auto self = weak.lock()) self->clearDrawings(); };
+    strip.canvas = surface_->canvas().element();
     strip_ = ToolStrip::create(page_->Tools(), std::move(strip));
 
     OptionsActions options;
@@ -54,6 +56,8 @@ void ShotSession::wireChrome() {
         self->surface_->model().setMaskKind(self->surface_->gesture().selectedMask(), kind);
         self->surface_->update();
     };
+    options.add = [weak] { if (const auto self = weak.lock()) self->addMask(); };
+    options.canvas = surface_->canvas().element();
     options_ = OptionsBar::create(page_->Options(), L"Shot", std::move(options));
 
     ui::describeElement(page_->ZoomIn(), L"Увеличить. Ctrl и колесо мыши");
@@ -95,7 +99,12 @@ void ShotSession::wireChrome() {
 void ShotSession::wireSurface() {
     const auto weak = weak_from_this();
     surface_->events.changed = [weak] { if (const auto self = weak.lock()) self->refresh(); };
-    surface_->events.pressed = [weak] { if (const auto self = weak.lock()) self->entry_->commit(); };
+    surface_->events.pressed = [weak] {
+        const auto self = weak.lock();
+        if (!self) return;
+        self->lent_ = nullptr;  // пользователь работает с холстом: фокус остаётся на нём
+        self->entry_->commit();
+    };
     surface_->events.textRequested = [weak](PointF at) {
         const auto self = weak.lock();
         if (self) self->entry_->begin(at, self->styles_.style(InkTool::Text));
@@ -117,6 +126,7 @@ void ShotSession::wireSurface() {
 
 bool ShotSession::key(VirtualKey code) {
     const bool control = down(VK_CONTROL), shift = down(VK_SHIFT);
+    if (code == VirtualKey::Tab) lent_ = nullptr;  // пользователь сам ведёт фокус дальше
     if (control && code == VirtualKey::S) {
         if (!entry_->active()) exportShot(false);
         else  // поле ввода убирается не посреди разбора его же клавиши
@@ -153,10 +163,21 @@ bool ShotSession::key(VirtualKey code) {
         escape();
         return true;
     }
-    // Enter и стрелки действуют только на холсте: на кнопках они остаются обычной клавиатурой.
+    // Enter, стрелки и Page Up/Down действуют только на холсте: на кнопках они остаются обычной клавиатурой.
     if (busy_ || surface_->canvas().element().FocusState() == mux::FocusState::Unfocused) return false;
-    if (code == VirtualKey::Enter && surface_->tool() == EditorTool::Crop && surface_->gesture().cropPending()) {
-        applyCrop();
+    const EditorTool tool = surface_->tool();
+    if (code == VirtualKey::Enter && tool == EditorTool::Text) {
+        placeText();
+        return true;
+    }
+    if (code == VirtualKey::Enter && tool == EditorTool::Crop) {
+        if (surface_->gesture().cropPending()) applyCrop();
+        else startCrop();
+        return true;
+    }
+    // У «Обрезки» перебор выключен: смена инструмента сбросила бы непринятую рамку.
+    if ((code == VirtualKey::PageUp || code == VirtualKey::PageDown) && tool != EditorTool::Crop) {
+        cycleMask(code == VirtualKey::PageUp ? -1 : 1);
         return true;
     }
     const int step = shift ? 10 : 1;
@@ -166,6 +187,7 @@ bool ShotSession::key(VirtualKey code) {
     else if (code == VirtualKey::Up) dy = -step;
     else if (code == VirtualKey::Down) dy = step;
     else return false;
+    if (startCrop()) return true;  // рамки ещё нет: первая стрелка только показывает её
     if (surface_->gesture().nudge(dx, dy, control)) surface_->update();
     return true;
 }
@@ -189,6 +211,48 @@ void ShotSession::pick(EditorTool tool) {
     entry_->commit();
     status_.clear();
     surface_->setTool(tool);
+    if (tool != EditorTool::Crop) return;
+    const auto focused = muxi::FocusManager::GetFocusedElement(page_->Root().XamlRoot()).try_as<muxc::Control>();
+    if (!focused || focused.FocusState() != mux::FocusState::Keyboard) return;
+    // Обрезка выбрана с клавиатуры: сразу есть что двигать стрелками.
+    surface_->canvas().focus();
+    startCrop();
+}
+
+bool ShotSession::startCrop() {
+    if (!surface_->gesture().startCrop(surface_->canvas().visibleArea())) return false;
+    surface_->update();
+    say(L"Рамка обрезки: стрелки двигают, Ctrl меняет размер, Enter применяет");
+    return true;
+}
+
+void ShotSession::placeText() {
+    const RectI area = surface_->canvas().visibleArea();
+    surface_->events.textRequested({area.x + area.w / 2.0f, area.y + area.h / 2.0f});
+}
+
+void ShotSession::addMask() {
+    if (!open_ || busy_ || !isMaskTool(surface_->tool())) return;
+    entry_->commit();
+    surface_->gesture().cancel();
+    EditorModel& model = surface_->model();
+    const RectI rect = newMaskRect(surface_->canvas().visibleArea(), model.masks().size());
+    const std::uint32_t id = model.addMask(maskKindOf(surface_->tool()), rect);
+    if (id == 0) return;
+    surface_->gesture().selectMask(id);
+    surface_->canvas().focus();
+    surface_->update();  // новая ревизия масок снимает «Проверено»
+    say(maskLabel(model.masks(), id) + L". Стрелки двигают, Ctrl меняет размер");
+}
+
+void ShotSession::cycleMask(int direction) {
+    const std::uint32_t id = stepMask(surface_->model().masks(), surface_->gesture().selectedMask(), direction);
+    if (id == 0) return;
+    // У инструментов рисования выделения участка нет: перебор переводит в «Выделить объект».
+    if (!isMaskTool(surface_->tool())) surface_->setTool(EditorTool::Select);
+    surface_->gesture().selectMask(id);
+    surface_->update();
+    say(maskLabel(surface_->model().masks(), id));
 }
 
 void ShotSession::history(bool redo) {

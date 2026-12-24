@@ -162,7 +162,10 @@ void AppCore::execute(Command command) {
         return;
     case Command::ToggleMicrophone: toggleMicrophone(); return;
     case Command::ToggleSpeaker: toggleSpeaker(); return;
-    case Command::ToggleDrawing: setDrawing(!state_.drawing); return;
+    case Command::ToggleDrawing:
+        if (state_.drawing) ink_->returnFocus();
+        setDrawing(!state_.drawing);
+        return;
     case Command::EditMasks: editMasks(); return;
     case Command::RemoveMasks: confirmRemoveMasks(); return;
     case Command::CheckFrame: checkFrame(true, true); return;

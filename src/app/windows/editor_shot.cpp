@@ -67,7 +67,9 @@ void ShotSession::build() {
     options.size = {1000, 720};
     options.minimum = {760, 520};
     window_ = std::make_unique<StandardWindow>(*page_, L"Разметка снимка", options);
-    surface_ = EditorSurface::create(L"ShotCanvas", L"Снимок. Стрелки двигают выбранное, Delete удаляет");
+    surface_ = EditorSurface::create(L"ShotCanvas",
+                                     L"Снимок. Стрелки двигают выбранное, Ctrl меняет размер, Delete удаляет, "
+                                     L"Page Up и Page Down выбирают участок");
     page_->CanvasHost().Child(surface_->canvas().element());
     entry_ = TextEntry::create(surface_, L"ShotTextInput");
     wireChrome();
@@ -92,6 +94,7 @@ void ShotSession::open(PendingShot shot, std::function<void()> closed) {
     captured_ = shot.source != TargetKind::None;  // «Разметить копию»: исходный файл уже на диске
     exported_ = busy_ = false;
     exportError_.reset();
+    lent_ = nullptr;
     status_.clear();
     gate_ = ReviewGate(shot.rule);
     maskRevision_ = seenRevision_ = 0;
@@ -151,6 +154,7 @@ void ShotSession::finish() {
     open_ = false;
     ++generation_;
     cover_.forget();
+    lent_ = nullptr;
     dismissQuestion();
     entry_->cancel();
     surface_->unload();  // кадр освобождается

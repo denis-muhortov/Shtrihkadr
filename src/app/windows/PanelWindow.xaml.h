@@ -17,6 +17,7 @@ struct PanelWindow : PanelWindowT<PanelWindow> {
     // 0 — всё на месте; 1 — без пера, щита и подписи «Стоп»; 2 — ещё без камеры и звука при «Внимании».
     void arrange(int overflow);
     void focusMain();
+    void focusCompact();  // кнопка, которой сворачивают и разворачивают панель
 
 private:
     void applyState();

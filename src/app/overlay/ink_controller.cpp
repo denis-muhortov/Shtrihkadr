@@ -173,6 +173,7 @@ void InkSession::setActive(bool active) {
         refreshCanvas();
         if (canvas_) {
             canvas_->setPassthrough(false);
+            if (const HWND front = ::GetForegroundWindow(); front && !drawingWindow(front)) previous_ = front;
             canvas_->takeFocus();
         }
     } else {

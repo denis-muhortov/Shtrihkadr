@@ -37,6 +37,14 @@ void ShotSession::exportShot(bool copy) {
     }
     setBusy(true);
     ++attempt_;
+    // До refresh(): он выключит кнопки, и фокус достался бы соседней. refresh() вернёт его после экспорта.
+    const winrt::Microsoft::UI::Xaml::Controls::Control canvas = surface_->canvas().element();
+    const auto held = winrt::Microsoft::UI::Xaml::Input::FocusManager::GetFocusedElement(page_->Root().XamlRoot())
+                          .try_as<winrt::Microsoft::UI::Xaml::Controls::Control>();
+    if (held && held != canvas) {
+        lent_ = held;
+        canvas.Focus(winrt::Microsoft::UI::Xaml::FocusState::Programmatic);
+    }
     say(copy ? L"Копируем…" : L"Сохраняем…");
     refresh();
     const EditorModel& model = surface_->model();
@@ -91,6 +99,7 @@ void ShotSession::sent(bool ok, bool copy, std::uint64_t revision, std::uint64_t
 
 void ShotSession::retry() {
     exportError_.reset();
+    lent_ = nullptr;
     status_.clear();
     surface_->retry();
 }

@@ -66,6 +66,9 @@ void OptionsBar::build(muxc::StackPanel const& host, std::wstring_view idPrefix)
         if (self->actions_.fill) self->actions_.fill(on);
     });
     font_ = button(Icon::Text, L"Размер текста", L"FontSize", [](OptionsBar& self) { self.openFontSizes(); });
+    add_ = button(Icon::Plus, L"Добавить участок", L"MaskAdd",
+                  [](OptionsBar& self) { if (self.actions_.add) self.actions_.add(); });
+    ui::describeElement(add_, L"Добавить участок");
     kind_ = button(Icon::Mask, L"Плашка", L"MaskKind", [](OptionsBar& self) { self.openKinds(); });
     apply_ = button(Icon::Check, L"Применить обрезку", L"CropApply",
                     [](OptionsBar& self) { if (self.actions_.applyCrop) self.actions_.applyCrop(); });
@@ -80,13 +83,26 @@ void OptionsBar::build(muxc::StackPanel const& host, std::wstring_view idPrefix)
 
     const auto children = host.Children();
     for (const mux::UIElement& element : {mux::UIElement(color_), mux::UIElement(width_), mux::UIElement(fill_),
-                                          mux::UIElement(font_), mux::UIElement(kind_), mux::UIElement(apply_),
-                                          mux::UIElement(reset_), mux::UIElement(remove_), mux::UIElement(note_)})
+                                          mux::UIElement(font_), mux::UIElement(add_), mux::UIElement(kind_),
+                                          mux::UIElement(apply_), mux::UIElement(reset_), mux::UIElement(remove_),
+                                          mux::UIElement(note_)})
         children.Append(element);
 }
 
 void OptionsBar::show(const OptionsState& state) {
     state_ = state;
+    const bool canReset = state.cropPending || state.cropSet;
+    const auto keep = [this](muxc::Control const& button, bool stays) { yieldFocus(button, stays, actions_.canvas); };
+    keep(color_, state.color);
+    keep(width_, state.width);
+    keep(fill_, state.fill);
+    keep(font_, state.fontSize);
+    keep(add_, state.add);
+    keep(kind_, state.maskKind.has_value());
+    keep(apply_, state.crop && state.cropPending);
+    keep(reset_, state.crop && canReset);
+    keep(remove_, state.removable);
+    reveal(add_, state.add);
     reveal(color_, state.color);
     reveal(width_, state.width);
     reveal(fill_, state.fill);
@@ -116,7 +132,7 @@ void OptionsBar::show(const OptionsState& state) {
         relabel(kind_, maskKindIcon(*state.maskKind), name, L"Вид выбранной маски: " + name);
     }
     apply_.IsEnabled(state.cropPending);
-    reset_.IsEnabled(state.cropPending || state.cropSet);
+    reset_.IsEnabled(canReset);
 
     const std::wstring note = state.maskWarning ? std::wstring(kMaskWarning) : state.hint;
     note_.Text(hstring{note});

@@ -12,6 +12,18 @@ using winrt::hstring;
 
 }  // namespace
 
+std::wstring maskLabel(const std::vector<Mask>& masks, std::uint32_t id) {
+    for (std::size_t i = 0; i < masks.size(); ++i) {
+        const Mask& mask = masks[i];
+        if (mask.id != id) continue;
+        std::wstring name = L"Участок " + std::to_wstring(i + 1) + L", " + maskKindName(mask.kind) + L", " +
+                            sizeText({mask.rect.w, mask.rect.h});
+        if (mask.kind != MaskKind::Plate) name += std::wstring(L". ") + kMaskWarning;
+        return name;
+    }
+    return {};
+}
+
 std::shared_ptr<MaskList> MaskList::create(muxc::StackPanel const& host, std::function<void(std::uint32_t)> pick) {
     auto list = std::shared_ptr<MaskList>(new MaskList(std::move(pick)));
     list->host_ = host;
@@ -89,9 +101,7 @@ void MaskList::show(const std::vector<Mask>& masks, std::uint32_t selected) {
         if (row.icon.Glyph() != glyph) row.icon.Glyph(glyph);
         row.button.IsChecked(chosen);
         row.mark.Opacity(chosen ? 1.0 : 0.0);
-        std::wstring name = L"Участок " + std::to_wstring(i + 1) + L", " + maskKindName(mask.kind) + L", " + size;
-        if (mask.kind != MaskKind::Plate) name += std::wstring(L". ") + kMaskWarning;
-        ui::describeElement(row.button, name);
+        ui::describeElement(row.button, maskLabel(masks, mask.id));
     }
 }
 

@@ -306,4 +306,10 @@ void PanelWindow::focusMain() {
     target.Focus(FocusState::Programmatic);
 }
 
+void PanelWindow::focusCompact() {
+    const Control target = sk::app().state().compact ? Control(ExpandButton()) : Control(MoreButton());
+    Card().UpdateLayout();  // кнопку только что показали, без раскладки фокус она не примет
+    if (target.Visibility() != Visibility::Visible || !target.Focus(FocusState::Programmatic)) focusMain();
+}
+
 }  // namespace winrt::Shtrihkadr::implementation

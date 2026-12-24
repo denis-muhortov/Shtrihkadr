@@ -15,8 +15,15 @@ namespace sk::record {
 
 class FrameQueue {
 public:
-    // Вместе с кадром у композитора и кадром у кодировщика: больше память не растёт.
-    static constexpr int kCapacity = 4;
+    // Вместе с кадром у композитора и кадром у кодировщика: больше память не растёт. Запас нужен на
+    // время записи фрагмента на диск: раз в 5 с поток кодировщика занят ею и кадры не разбирает.
+    static constexpr int kCapacity = 8;
+    static constexpr int kLargeCapacity = 4;                    // для кадров крупнее 4K
+    static constexpr std::int64_t kLargeFrame = 3840LL * 2160;  // пикселей
+
+    static constexpr int capacity(SizeI size) {
+        return static_cast<std::int64_t>(size.w) * size.h > kLargeFrame ? kLargeCapacity : kCapacity;
+    }
 
     struct Item {
         Image image;
@@ -27,7 +34,7 @@ public:
     std::optional<Image> acquire(SizeI size) {
         {
             const std::lock_guard lock(mutex_);
-            if (inFlight_ >= kCapacity) return std::nullopt;
+            if (inFlight_ >= capacity(size)) return std::nullopt;
             ++inFlight_;
             if (!free_.empty()) {
                 Image image = std::move(free_.back());

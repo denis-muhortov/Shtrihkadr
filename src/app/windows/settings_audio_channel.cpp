@@ -174,8 +174,8 @@ void AudioChannel::sync() {
     // Проба с паузы не переживает паузу, даже если запись оборвалась сразу в готовность.
     if (!allowed || (app().state().mode == PanelMode::Ready) != probeReady_) stopProbe();
     if (!allowed) showLevel(0, blockedHint(), false);
-    else if (!probeButton_.IsEnabled() && !starting_) showLevel(0, kProbeHint, false);
-    probeButton_.IsEnabled(allowed && !starting_);
+    else if (!probeButton_.IsEnabled()) showLevel(0, kProbeHint, false);
+    probeButton_.IsEnabled(allowed);
 }
 
 void AudioChannel::toggleProbe() {
@@ -191,7 +191,7 @@ void AudioChannel::startProbe() {
     starting_ = true;
     probeReady_ = app().state().mode == PanelMode::Ready;
     const int generation = ++generation_;
-    probeButton_.IsEnabled(false);
+    // Кнопка остаётся доступной: у отключённой фокус ушёл бы на соседний переключатель. Повтор отсекает starting_.
     problem_.show(L"");
     showLevel(0, L"Подключаем устройство…", false);
     const auto result = std::make_shared<Started>();
@@ -206,7 +206,6 @@ void AudioChannel::startProbe() {
             const auto self = weak.lock();
             if (!self || generation != self->generation_) return;  // проба остановлена, пока запускалась
             self->starting_ = false;
-            self->probeButton_.IsEnabled(true);
             if (!result->probe) {
                 self->showLevel(0, L"", false);
                 if (result->error.code == ErrorCode::AudioAccessDenied) self->showAccess(true);

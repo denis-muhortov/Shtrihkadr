@@ -60,7 +60,9 @@ void MaskSession::build() {
     options.size = {1040, 700};
     options.minimum = {760, 520};
     window_ = std::make_unique<StandardWindow>(*page_, L"Скрыть участок", options);
-    surface_ = EditorSurface::create(L"MaskCanvas", L"Кадр источника. Стрелки двигают участок, Ctrl меняет размер");
+    surface_ = EditorSurface::create(L"MaskCanvas",
+                                     L"Кадр источника. Стрелки двигают участок, Ctrl меняет размер, "
+                                     L"Page Up и Page Down выбирают участок");
     page_->CanvasHost().Child(surface_->canvas().element());
     const auto weak = weak_from_this();
     list_ = MaskList::create(page_->Items(), [weak](std::uint32_t id) {

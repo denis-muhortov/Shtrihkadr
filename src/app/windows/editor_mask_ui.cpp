@@ -1,8 +1,6 @@
 #include "pch.h"
 #include "editor_mask.h"
 
-#include <algorithm>
-
 namespace sk {
 namespace {
 
@@ -86,6 +84,10 @@ bool MaskSession::key(VirtualKey code) {
     }
     const bool onCanvas = surface_->canvas().element().FocusState() != mux::FocusState::Unfocused;
     if (!onCanvas && !list_->hasFocus()) return false;
+    if (code == VirtualKey::PageUp || code == VirtualKey::PageDown) {
+        cycleMask(code == VirtualKey::PageUp ? -1 : 1);
+        return true;
+    }
     const int step = down(VK_SHIFT) ? 10 : 1;
     int dx = 0, dy = 0;
     if (code == VirtualKey::Left) dx = -step;
@@ -129,15 +131,21 @@ void MaskSession::add() {
     if (!surface_->loaded()) return;
     surface_->gesture().cancel();
     EditorModel& model = surface_->model();
-    const RectI area = surface_->canvas().visibleArea();
-    const int w = std::clamp(area.w / 4, 1, area.w), h = std::clamp(area.h / 10, std::min(24, area.h), area.h);
-    // Следующий участок чуть ниже предыдущего, чтобы они не легли один на другой.
-    const int shift = static_cast<int>(model.masks().size() % 5) * (h + 8);
-    const RectI rect{area.x + (area.w - w) / 2, std::min(area.y + area.h / 4 + shift, area.y + area.h - h), w, h};
+    const RectI rect = newMaskRect(surface_->canvas().visibleArea(), model.masks().size());
     const std::uint32_t id = model.addMask(maskKindOf(surface_->tool()), rect);
     if (id == 0) return;
     select(id);
     list_->focus(id);
+}
+
+void MaskSession::cycleMask(int direction) {
+    const auto& masks = surface_->model().masks();
+    const std::uint32_t id = stepMask(masks, surface_->gesture().selectedMask(), direction);
+    if (id == 0) return;
+    const bool fromList = list_->hasFocus();
+    select(id);
+    if (fromList) list_->focus(id);  // строку объявит сам фокус
+    else ui::announce(page_->Status(), maskLabel(masks, id));
 }
 
 void MaskSession::removeSelected() {
@@ -150,8 +158,9 @@ void MaskSession::removeSelected() {
 
 void MaskSession::confirmRemoveAll() {
     if (dialog_ || !surface_->loaded() || surface_->model().masks().empty()) return;
+    const bool held = page_->RemoveAll().FocusState() != mux::FocusState::Unfocused;
     dialog_ = confirmDialog(page_->Root(), L"Снять все маски?", L"Скрытые участки станут видны в следующих кадрах.",
-                            L"Снять все", [weak = weak_from_this(), question = ++question_](bool yes) {
+                            L"Снять все", [weak = weak_from_this(), question = ++question_, held](bool yes) {
                                 const auto self = weak.lock();
                                 if (!self || self->question_ != question || !self->done_) return;
                                 self->dialog_ = nullptr;
@@ -160,6 +169,8 @@ void MaskSession::confirmRemoveAll() {
                                 self->surface_->gesture().clearSelection();
                                 self->surface_->model().removeAllMasks();
                                 self->surface_->update();
+                                // Диалог вернул фокус выключенной теперь кнопке.
+                                if (held) self->surface_->canvas().focus();
                             });
 }
 
@@ -182,6 +193,9 @@ void MaskSession::refresh() {
     page_->Blur().IsChecked(kind == MaskKind::Blur);
     page_->Pixelate().IsChecked(kind == MaskKind::Pixelate);
     reveal(page_->Warning(), kind != MaskKind::Plate);
+    const winrt::Microsoft::UI::Xaml::Controls::Control canvas = surface_->canvas().element();
+    yieldFocus(page_->Remove(), mask != nullptr, canvas);
+    yieldFocus(page_->RemoveAll(), !model.masks().empty(), canvas);
     page_->Remove().IsEnabled(mask != nullptr);
     page_->RemoveAll().IsEnabled(!model.masks().empty());
     list_->show(model.masks(), selected);
@@ -196,6 +210,8 @@ void MaskSession::refresh() {
     }
 
     const bool failed = surface_->renderError().has_value();
+    yieldFocus(page_->Retry(), failed, canvas);
+    yieldFocus(page_->Apply(), !failed, canvas);
     if (failed) {
         const std::wstring text = renderErrorText(*surface_->renderError()) + L" Применить маски нельзя.";
         const bool shown = page_->ErrorBanner().Visibility() == mux::Visibility::Visible;

@@ -98,7 +98,7 @@ Section 'A20 · Общая и раздельные папки' {
         Check 'Молча в другое место не сохранено' ($now -eq $count) "было $count, стало $now"; Shot 'A20-диск'; Disk-Attach
         Check 'Диск подключён обратно под той же буквой' ([bool](WaitFor { Test-Path "${letter}:\" } 20))
         Press-Id 'CardAction-folder-shot-0'; Check '«Повторить» сохраняет тот же снимок' ([bool](St-New "${letter}:\снимки" '*.png' @()))
-        Disk-Detach; $known = St-Known $standard '*.png'; St-Monitor-Shot; [void](ById 'CardAction-folder-shot-1' 10)
+        Disk-Detach; Check 'Диск снова отключён' ([bool](WaitFor { -not (Test-Path "${letter}:\") } 10)); $known = St-Known $standard '*.png'; St-Monitor-Shot; [void](ById 'CardAction-folder-shot-1' 10)
         Press-Id 'CardAction-folder-shot-1'; $file = St-New $standard '*.png' $known
         Check '«Вернуть стандартную» по команде сохраняет снимок' ([bool]$file) "$($file.FullName)"
         Check 'Настройка вернулась к стандартной' ([bool](WaitFor { -not (St-Json).folders.shots } 5)); Stop-App

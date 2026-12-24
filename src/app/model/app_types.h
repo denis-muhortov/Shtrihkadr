@@ -61,6 +61,7 @@ struct CardContent {
     std::wstring title;
     std::wstring text;
     std::vector<CardAction> actions;  // до 4
+    std::size_t focus = 0;            // действие, на которое встаёт клавиатура; у опасных вопросов — «Отмена»
     Image picture;                    // обложка или миниатюра; может быть пустой
     int autoHideMs = 0;               // 0 — до закрытия пользователем
     std::string tag;                  // карточка с тем же тегом заменяется, а не добавляется

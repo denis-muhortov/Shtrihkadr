@@ -127,6 +127,7 @@ void AppCore::confirmRemoveMasks() {
                 std::wstring(active() ? L"Запись встанет на паузу для проверки." : L"");
     card.actions.push_back({L"Снять маски", Icon::Trash, [this] { removeMasks(); }, true});
     card.actions.push_back({L"Отмена", Icon::Close, {}});
+    card.focus = 1;
     windows_->showCard(std::move(card));
 }
 

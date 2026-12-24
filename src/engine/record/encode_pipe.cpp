@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "../platform/clock.h"
 #include "../platform/journal.h"
 #include "support.h"
 
@@ -72,6 +73,7 @@ void EncodePipe::writeAll(std::vector<AudioPacket>& packets) {
 
 void EncodePipe::encodeFrame(const FrameQueue::Item& item) {
     if (encoderBroken_ || writerBroken_) return;
+    const Ticks began = now();
     std::vector<VideoPacket> packets;
     const Error e = parts_.video->encode(item.image, item.number, parts_.writer->wantsKey(item.number), packets);
     if (e) {
@@ -82,7 +84,7 @@ void EncodePipe::encodeFrame(const FrameQueue::Item& item) {
     lastFrame_ = item.number;
     ++frames_;
     writeAll(packets);
-    host_.encodeProgress(frames_, parts_.writer->bytesWritten());
+    host_.encodeProgress(frames_, parts_.writer->bytesWritten(), now() - began);
 }
 
 void EncodePipe::mixUpTo(std::int64_t target, bool last) {

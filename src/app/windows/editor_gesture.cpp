@@ -242,17 +242,25 @@ bool EditorGesture::removeSelected() {
 
 bool EditorGesture::nudge(int dx, int dy, bool resize) {
     if (mode_ != Mode::None) return false;
-    if (const Mask* m = model_.mask(mask_)) {
-        RectI r = m->rect;
+    // Рамка остаётся внутри снимка; side — меньшая сторона при изменении размера.
+    const auto moved = [this, dx, dy, resize](RectI r, int side) {
         const SizeI size = model_.size();
         if (resize) {
-            r.w = std::clamp(r.w + dx, 1, std::max(1, size.w - r.x));
-            r.h = std::clamp(r.h + dy, 1, std::max(1, size.h - r.y));
+            r.w = std::clamp(r.w + dx, side, std::max(side, size.w - r.x));
+            r.h = std::clamp(r.h + dy, side, std::max(side, size.h - r.y));
         } else {
             r.x = std::clamp(r.x + dx, 0, std::max(0, size.w - r.w));
             r.y = std::clamp(r.y + dy, 0, std::max(0, size.h - r.h));
         }
-        model_.updateMask(mask_, r);
+        return r;
+    };
+    if (tool_ == EditorTool::Crop) {
+        if (!cropDraft_) return false;
+        cropDraft_ = moved(*cropDraft_, RegionEditor::kMinSide);
+        return true;
+    }
+    if (const Mask* m = model_.mask(mask_)) {
+        model_.updateMask(mask_, moved(m->rect, 1));
         return true;
     }
     const InkShape* s = model_.shape(shape_);
@@ -267,6 +275,13 @@ bool EditorGesture::nudge(int dx, int dy, bool resize) {
         model_.moveBy(static_cast<float>(dx), static_cast<float>(dy));
     }
     model_.endTransform();
+    return true;
+}
+
+bool EditorGesture::startCrop(const RectI& visible) {
+    if (tool_ != EditorTool::Crop || cropDraft_ || mode_ != Mode::None) return false;
+    const int dx = visible.w / 10, dy = visible.h / 10;  // поля, чтобы рамку было видно
+    cropDraft_ = RectI{visible.x + dx, visible.y + dy, visible.w - 2 * dx, visible.h - 2 * dy};
     return true;
 }
 

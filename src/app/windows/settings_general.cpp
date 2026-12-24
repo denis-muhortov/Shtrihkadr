@@ -71,6 +71,7 @@ private:
     }
 
     void readAutostart() {
+        if (writing_) return;  // запись сама прочтёт состояние
         const int generation = ++generation_;
         const auto state = std::make_shared<AutostartState>(AutostartState::Off);
         app().background([state] { *state = autostartState(); },
@@ -80,9 +81,11 @@ private:
                          });
     }
 
+    // На время записи переключатель не отключается: фокус клавиатуры ушёл бы на соседний элемент.
     void writeAutostart(bool on) {
+        if (writing_) return;
+        writing_ = true;
         const int generation = ++generation_;
-        autostart_.IsEnabled(false);
         const auto state = std::make_shared<AutostartState>(AutostartState::Off);
         const auto error = std::make_shared<Error>();
         app().background(
@@ -90,9 +93,14 @@ private:
                 *error = setAutostart(on);
                 *state = autostartState();
             },
-            [weak = weak_from_this(), state, error, generation] {
+            [weak = weak_from_this(), state, error, generation, on] {
                 const auto self = weak.lock();
-                if (self && generation == self->generation_) self->showAutostart(*state, *error);
+                if (!self) return;
+                self->writing_ = false;
+                if (generation != self->generation_) return;
+                // Переключили ещё раз, пока писали: последнее решение важнее.
+                if (self->autostart_.IsOn() != on) self->writeAutostart(!on);
+                else self->showAutostart(*state, *error);
             });
     }
 
@@ -111,6 +119,7 @@ private:
     Warning problem_;
     Button openStartup_{nullptr};
     int generation_ = 0;
+    bool writing_ = false;
 };
 
 }  // namespace

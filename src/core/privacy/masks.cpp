@@ -26,6 +26,24 @@ bool framePermitted(const MaskSet& set, const GeometryKey& frame) {
     return !set.active() || set.verified == frame;
 }
 
+RectI newMaskRect(const RectI& visible, std::size_t count) {
+    if (visible.empty()) return {};
+    const int w = std::clamp(visible.w / 4, 1, visible.w);
+    const int h = std::clamp(visible.h / 10, std::min(24, visible.h), visible.h);
+    const int shift = static_cast<int>(count % 5) * (h + 8);
+    return {visible.x + (visible.w - w) / 2, std::min(visible.y + visible.h / 4 + shift, visible.y + visible.h - h),
+            w, h};
+}
+
+std::uint32_t stepMask(const std::vector<Mask>& masks, std::uint32_t selected, int direction) {
+    if (masks.empty()) return 0;
+    const std::size_t n = masks.size();
+    const auto it = std::find_if(masks.begin(), masks.end(), [selected](const Mask& m) { return m.id == selected; });
+    if (it == masks.end()) return direction < 0 ? masks.back().id : masks.front().id;
+    const std::size_t at = static_cast<std::size_t>(it - masks.begin());
+    return masks[(at + (direction < 0 ? n - 1 : 1)) % n].id;
+}
+
 RectI plateRect(const Mask& mask, SizeI source) { return withMargin(mask.rect, sourceBounds(source)); }
 
 RectI plateInOutput(const Mask& mask, SizeI source, const RectI& content) {

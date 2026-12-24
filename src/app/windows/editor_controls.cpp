@@ -56,6 +56,11 @@ muxc::Border editorDivider() {
     return line;
 }
 
+void yieldFocus(muxc::Control const& from, bool stays, muxc::Control const& canvas) {
+    if (stays || from.FocusState() == mux::FocusState::Unfocused) return;
+    canvas.Focus(mux::FocusState::Programmatic);
+}
+
 muxc::ContentDialog confirmDialog(mux::FrameworkElement const& root, std::wstring_view title, std::wstring_view text,
                                   std::wstring_view primary, std::function<void(bool)> done) {
     muxc::ContentDialog dialog;

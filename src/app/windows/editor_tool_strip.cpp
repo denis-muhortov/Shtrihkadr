@@ -73,6 +73,9 @@ void ToolStrip::show(EditorTool current, bool canUndo, bool canRedo, bool canCle
         entry.button.IsChecked(entry.tool == current);
         entry.button.IsEnabled(enabled);
     }
+    yieldFocus(undo_, enabled && canUndo, actions_.canvas);
+    yieldFocus(redo_, enabled && canRedo, actions_.canvas);
+    yieldFocus(clear_, enabled && canClear, actions_.canvas);
     undo_.IsEnabled(enabled && canUndo);
     redo_.IsEnabled(enabled && canRedo);
     clear_.IsEnabled(enabled && canClear);

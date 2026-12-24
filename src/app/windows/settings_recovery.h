@@ -16,9 +16,11 @@ public:
 private:
     void show(std::vector<UnfinishedSession> sessions);
     void append(const UnfinishedSession& session, int number);
+    void lock(winrt::Microsoft::UI::Xaml::Controls::StackPanel const& buttons);
 
     winrt::Microsoft::UI::Xaml::Controls::StackPanel list_{nullptr};
     winrt::Microsoft::UI::Xaml::Controls::TextBlock empty_{nullptr};
+    winrt::Microsoft::UI::Xaml::Controls::Button refresh_{nullptr};
     mux::FrameworkElement root_{nullptr};
     HWND window_ = nullptr;
     int generation_ = 0;

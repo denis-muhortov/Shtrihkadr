@@ -19,7 +19,8 @@
                 <Setter Property="UseSystemFocusVisuals" Value="True"/>
                 <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource SkAccentBrush}"/>
                 <Setter Property="FocusVisualPrimaryThickness" Value="2"/>
-                <Setter Property="FocusVisualSecondaryThickness" Value="0"/>
+                <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SkSurfaceBrush}"/>
+                <Setter Property="FocusVisualSecondaryThickness" Value="2"/>
                 <Setter Property="FocusVisualMargin" Value="0"/>
                 <Setter Property="Template">
                     <Setter.Value>
@@ -28,7 +29,7 @@
                                 <Border x:Name="Selection" Background="{ThemeResource SkTabSelectedBrush}" CornerRadius="10" Opacity="0"/>
                                 <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
                                                   HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
-                                <Border x:Name="Mark" Width="24" Height="2" Margin="0,0,0,2" VerticalAlignment="Bottom"
+                                <Border x:Name="Mark" Width="24" Height="2" Margin="0,0,0,5" VerticalAlignment="Bottom"
                                         Background="{TemplateBinding Foreground}" Opacity="0"/>
                                 <VisualStateManager.VisualStateGroups>
                                     <VisualStateGroup x:Name="CommonStates">
