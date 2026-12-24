@@ -74,10 +74,7 @@ void describeElement(Control const& control, std::wstring_view title, std::wstri
     if (!keys.empty()) tip.append(L" · ").append(keys);
     Automation::AutomationProperties::SetName(control, hstring{title});
     if (!keys.empty()) Automation::AutomationProperties::SetAcceleratorKey(control, hstring{keys});
-    // Подсказка пересоздаётся только при смене текста: иначе открытая мигает на каждом обновлении.
-    const auto current = ToolTipService::GetToolTip(control).try_as<winrt::Windows::Foundation::IPropertyValue>();
-    if (!current || current.Type() != winrt::Windows::Foundation::PropertyType::String || current.GetString() != tip)
-        ToolTipService::SetToolTip(control, winrt::box_value(hstring{tip}));
+    setTip(control, tip);
 }
 
 void refreshCommand(Primitives::ButtonBase const& button, Command command, double iconSize) {
@@ -96,13 +93,6 @@ void bindCommand(Primitives::ButtonBase const& button, Command command, std::wst
     Automation::AutomationProperties::SetAutomationId(button, hstring{automationId});
     button.Click([command](auto&&, auto&&) { app().execute(command); });
     refreshCommand(button, command);
-}
-
-MenuFlyout makeMenu() {
-    MenuFlyout menu;
-    menu.ShouldConstrainToRootBounds(false);
-    menu.AreOpenCloseAnimationsEnabled(!app().state().reducedMotion);
-    return menu;
 }
 
 MenuFlyoutItem menuItem(Icon icon, std::wstring_view title, std::function<void()> run, bool enabled) {

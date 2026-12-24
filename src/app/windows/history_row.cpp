@@ -135,7 +135,7 @@ StackPanel HistoryRow::buildInfo() {
     title_ = ui::text(name_, L"SkTextStrong");
     title_.TextWrapping(TextWrapping::NoWrap);
     title_.TextTrimming(TextTrimming::CharacterEllipsis);
-    ToolTipService::SetToolTip(title_, winrt::box_value(winrt::hstring{pathFromUtf8(item_.path).wstring()}));
+    ui::setTip(title_, pathFromUtf8(item_.path).wstring());
     info.Children().Append(title_);
 
     editor_ = Grid();
@@ -203,7 +203,9 @@ void HistoryRow::buildActions() {
         iconButton(Icon::Copy, L"Копировать файл", L"HistoryCopy", name_, [path] { app().copyFile(path); }));
     actions_.Children().Append(iconButton(Icon::FolderOpen, L"Показать в папке", L"HistoryReveal", name_,
                                           [path] { app().revealFile(path); }));
-    more_ = moreButton();
+    more_ = iconButton(Icon::More, L"Ещё действия", L"HistoryMore", name_, [weak = weak_from_this()] {
+        if (const auto self = weak.lock()) self->openMore();
+    });
     actions_.Children().Append(more_);
 
     recovery_ = strip(8);
@@ -223,9 +225,8 @@ void HistoryRow::buildActions() {
     display(recovery_, false);
 }
 
-Button HistoryRow::moreButton() {
-    auto button = iconButton(Icon::More, L"Ещё действия", L"HistoryMore", name_, {});
-    auto menu = ui::makeMenu();
+void HistoryRow::openMore() {
+    const auto menu = ui::makeMenu(more_, L"HistoryMore");
     const auto weak = weak_from_this();
     const std::string path = item_.path;
     const auto add = [&menu](Icon icon, std::wstring_view title, std::wstring_view id, std::function<void()> run) {
@@ -244,8 +245,7 @@ Button HistoryRow::moreButton() {
     add(Icon::Trash, L"В корзину", L"HistoryTrash", [root = context_.root, name = name_, path] {
         help::confirm(root, L"Переместить в корзину?", name, L"В корзину", [path] { app().recycleFile(path); });
     });
-    button.Flyout(menu);
-    return button;
+    menu.ShowAt(more_);
 }
 
 void HistoryRow::update(const HistoryItem& item) {

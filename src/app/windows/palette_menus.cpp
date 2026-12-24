@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 #include "../controls/ui_kit.h"
 #include "../model/app_controller.h"
@@ -28,8 +29,11 @@ constexpr std::array<Swatch, 8> kSwatches{{
 void open(MenuFlyout const& menu, FrameworkElement const& anchor, HWND owner) {
     const HWND before = GetForegroundWindow();
     SetForegroundWindow(owner);  // без этого меню не закрывается щелчком мимо
-    menu.Closed([before, owner](auto&&, auto&&) {
+    // Меню служит повторно, а окно для возврата каждый раз своё: обработчик снимает себя сам.
+    const auto token = std::make_shared<winrt::event_token>();
+    *token = menu.Closed([token, before, owner](auto&& sender, auto&&) {
         if (before && before != owner && IsWindow(before) && IsWindowVisible(before)) SetForegroundWindow(before);
+        sender.template as<MenuFlyout>().Closed(*token);
     });
     menu.ShowAt(anchor);
 }
@@ -71,14 +75,14 @@ Media::SolidColorBrush colorBrush(std::uint32_t argb) {
 }
 
 void showBrushes(FrameworkElement const& anchor, HWND owner) {
-    const auto menu = ui::makeMenu();
+    const auto menu = ui::makeMenu(anchor, L"Brushes");
     addTool(menu, InkTool::Pen);
     addTool(menu, InkTool::Marker);
     open(menu, anchor, owner);
 }
 
 void showShapes(FrameworkElement const& anchor, HWND owner) {
-    const auto menu = ui::makeMenu();
+    const auto menu = ui::makeMenu(anchor, L"Shapes");
     for (const InkTool tool : {InkTool::Arrow, InkTool::Line, InkTool::Rectangle, InkTool::Ellipse})
         addTool(menu, tool);
     menu.Items().Append(ui::menuSeparator());
@@ -89,7 +93,7 @@ void showShapes(FrameworkElement const& anchor, HWND owner) {
 }
 
 void showColors(FrameworkElement const& anchor, HWND owner) {
-    const auto menu = ui::makeMenu();
+    const auto menu = ui::makeMenu(anchor, L"Colors");
     const std::uint32_t current = app().ink().style().color;
     for (std::size_t i = 0; i < kSwatches.size(); ++i) {
         const Swatch& swatch = kSwatches[i];
@@ -102,7 +106,7 @@ void showColors(FrameworkElement const& anchor, HWND owner) {
 }
 
 void showWidths(FrameworkElement const& anchor, HWND owner) {
-    const auto menu = ui::makeMenu();
+    const auto menu = ui::makeMenu(anchor, L"Widths");
     const long current = std::lround(app().ink().style().width);
     const std::pair<int, const wchar_t*> widths[] = {{2, L"Тонкая, 2"}, {4, L"Средняя, 4"}, {8, L"Толстая, 8"}};
     for (const auto& [width, title] : widths) {
@@ -114,7 +118,7 @@ void showWidths(FrameworkElement const& anchor, HWND owner) {
 }
 
 void showSizes(FrameworkElement const& anchor, HWND owner) {
-    const auto menu = ui::makeMenu();
+    const auto menu = ui::makeMenu(anchor, L"Sizes");
     const long current = std::lround(app().ink().style().fontSize);
     for (const int size : {16, 20, 28, 36, 48, 64}) {
         add(menu, ui::menuToggle(Icon::Text, L"Размер " + std::to_wstring(size), current == size,

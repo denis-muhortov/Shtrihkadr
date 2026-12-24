@@ -36,11 +36,10 @@ void setText(TextBlock const& block, std::wstring_view value) {
 }
 
 // Подсказка и имя для того, что само не получает фокус; пустая строка убирает их.
-void explain(UIElement const& element, std::wstring_view text) {
-    const auto current = ToolTipService::GetToolTip(element).try_as<winrt::Windows::Foundation::IPropertyValue>();
-    if (current ? std::wstring_view{current.GetString()} == text : text.empty()) return;
+void explain(FrameworkElement const& element, std::wstring_view text) {
+    if (std::wstring_view{Automation::AutomationProperties::GetName(element)} == text) return;
     Automation::AutomationProperties::SetName(element, hstring{text});
-    ToolTipService::SetToolTip(element, text.empty() ? nullptr : box_value(hstring{text}));
+    sk::ui::setTip(element, text);
 }
 
 void identify(DependencyObject const& element, std::wstring_view id) {

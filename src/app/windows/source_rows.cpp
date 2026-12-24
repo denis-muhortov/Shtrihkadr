@@ -84,7 +84,7 @@ SourceRow makeRow(const RowSpec& spec, FrameworkElement const& theme) {
     row.button.Content(grid);
     row.button.IsEnabled(spec.enabled);
     Automation::AutomationProperties::SetAutomationId(row.button, hstring{spec.id});
-    ToolTipService::SetToolTip(row.button, winrt::box_value(hstring{row.name}));
+    ui::setTip(row.button, row.name);
     markRow(row, false, theme);
     return row;
 }

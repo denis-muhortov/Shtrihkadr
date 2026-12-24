@@ -47,19 +47,18 @@ void colorPicker(Form& form, const Label& label, std::function<std::uint32_t()> 
     content.Children().Append(makeIcon(Icon::ChevronDown, 16));
     button.Content(content);
 
-    auto menu = ui::makeMenu();
-    menu.Opening([get, set](auto&& sender, auto&&) {
-        const auto flyout = sender.template as<MenuFlyout>();
-        flyout.Items().Clear();
+    button.Click([get, set](auto&& sender, auto&&) {
+        const auto anchor = sender.template as<FrameworkElement>();
+        const auto menu = ui::makeMenu(anchor, L"Color");
         const std::uint32_t current = get();
         for (const Swatch& swatch : kPalette) {
             auto item = ui::menuToggle(Icon::Color, swatch.name, swatch.argb == current,
                                        [set, argb = swatch.argb] { set(argb); });
             item.Icon().Foreground(solid(swatch.argb));
-            flyout.Items().Append(item);
+            menu.Items().Append(item);
         }
+        menu.ShowAt(anchor);
     });
-    button.Flyout(menu);
     form.row(label, button);
 
     const std::wstring title(label.title);

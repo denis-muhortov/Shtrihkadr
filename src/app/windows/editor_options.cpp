@@ -140,7 +140,7 @@ void OptionsBar::show(const OptionsState& state) {
 }
 
 void OptionsBar::openColors() {
-    const auto menu = ui::makeMenu();
+    const auto menu = ui::makeMenu(color_, prefix_ + L"Color");
     for (const SwatchColor& swatch : kSwatches) {
         const auto item = ui::menuToggle(Icon::Color, swatch.name, swatch.argb == state_.argb,
                                          [weak = weak_from_this(), argb = swatch.argb] {
@@ -155,7 +155,7 @@ void OptionsBar::openColors() {
 }
 
 void OptionsBar::openWidths() {
-    const auto menu = ui::makeMenu();
+    const auto menu = ui::makeMenu(width_, prefix_ + L"Width");
     for (const int width : kWidths) {
         const auto item = ui::menuToggle(Icon::StrokeWidth, widthName(width), width == state_.widthValue,
                                          [weak = weak_from_this(), width] {
@@ -169,7 +169,7 @@ void OptionsBar::openWidths() {
 }
 
 void OptionsBar::openFontSizes() {
-    const auto menu = ui::makeMenu();
+    const auto menu = ui::makeMenu(font_, prefix_ + L"FontSize");
     for (const int size : kFontSizes) {
         const auto item = ui::menuToggle(Icon::Text, std::to_wstring(size), size == state_.fontValue,
                                          [weak = weak_from_this(), size] {
@@ -183,7 +183,7 @@ void OptionsBar::openFontSizes() {
 }
 
 void OptionsBar::openKinds() {
-    const auto menu = ui::makeMenu();
+    const auto menu = ui::makeMenu(kind_, prefix_ + L"MaskKind");
     for (const MaskKind kind : {MaskKind::Plate, MaskKind::Blur, MaskKind::Pixelate}) {
         std::wstring title = maskKindName(kind);
         if (kind != MaskKind::Plate) title += std::wstring(L". ") + kMaskWarning;

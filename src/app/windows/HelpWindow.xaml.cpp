@@ -17,6 +17,8 @@ using namespace Microsoft::UI::Xaml::Controls;
 
 void HelpWindow::init() {
     Version().Text(hstring{L"Версия " + sk::help::versionText()});
+    sk::ui::setTip(EditKeys(), L"Открыть настройки клавиш");
+    sk::ui::setTip(Diagnostics(), L"Открыть отчёт в настройках");
     EditKeys().Click([](auto&&, auto&&) { sk::app().execute(sk::Command::OpenHotkeySettings); });
     Diagnostics().Click([](auto&&, auto&&) {
         sk::app().windows().showSettings(static_cast<int>(sk::SettingsSection::Data));

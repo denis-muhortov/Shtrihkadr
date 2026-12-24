@@ -23,8 +23,19 @@ void bindCommand(mux::Controls::Primitives::ButtonBase const& button, Command co
 // Сочетание команды для подсказки, «» если отключено или занято.
 std::wstring hotkeyOf(Command command);
 
-// Меню: пункт со значком, подписью и сочетанием. Меню раскрывается отдельным окном и не обрезается панелью.
-mux::Controls::MenuFlyout makeMenu();
+// Подсказка при наведении и фокусе клавиатуры; пустая строка убирает. ToolTipService не использовать: см. ui_tip.cpp.
+void setTip(mux::FrameworkElement const& element, std::wstring_view value);
+
+// Пустое меню окна, в котором стоит anchor: одно на вид (kind), его надо заполнить и показать. Раскрывается отдельным
+// окном и не обрезается панелью. Обработчики самого меню не копить: оно то же самое при следующем вызове.
+// nested получает прежние вложенные меню для nestedMenu: они тоже раскрываются окнами и служат повторно.
+mux::Controls::MenuFlyout makeMenu(mux::FrameworkElement const& anchor, std::wstring_view kind,
+                                   std::vector<mux::Controls::MenuFlyoutSubItem>* nested = nullptr);
+mux::Controls::MenuFlyoutSubItem nestedMenu(const std::vector<mux::Controls::MenuFlyoutSubItem>& nested, Icon icon,
+                                            std::wstring_view title, std::wstring_view automationId);
+mux::Controls::Flyout makeFlyout(mux::FrameworkElement const& anchor, std::wstring_view kind,
+                                 mux::UIElement const& content);
+// Пункт меню со значком, подписью и сочетанием.
 mux::Controls::MenuFlyoutItem menuItem(Command command);
 mux::Controls::MenuFlyoutItem menuItem(Icon icon, std::wstring_view title, std::function<void()> run,
                                        bool enabled = true);

@@ -27,14 +27,6 @@ void add(MenuFlyout const& menu, Item const& item, std::wstring_view id) {
     menu.Items().Append(item);
 }
 
-MenuFlyoutSubItem subMenu(Icon icon, std::wstring_view title, std::wstring_view id) {
-    MenuFlyoutSubItem item;
-    item.Text(hstring{title});
-    item.Icon(makeIcon(icon, 16));
-    Automation::AutomationProperties::SetAutomationId(item, hstring{id});
-    return item;
-}
-
 MenuFlyoutItem commandItem(Command command, std::wstring_view title) {
     const auto info = describe(command, app().state());
     auto item = ui::menuItem(info.icon, title, [command] { app().execute(command); }, app().canExecute(command));
@@ -61,8 +53,8 @@ void appendShotModes(Items const& items) {
     }
 }
 
-MenuFlyoutSubItem pointerMenu() {
-    auto menu = subMenu(Icon::Cursor, L"Курсор и нажатия", L"MorePointer");
+MenuFlyoutSubItem pointerMenu(const std::vector<MenuFlyoutSubItem>& nested) {
+    auto menu = ui::nestedMenu(nested, Icon::Cursor, L"Курсор и нажатия", L"MorePointer");
     const PointerSettings& pointer = app().settings().pointer;
     const auto toggle = [&menu](Command command, Icon icon, const wchar_t* title, bool on, const wchar_t* id) {
         const auto item = ui::menuToggle(icon, title, on, [command] { app().execute(command); });
@@ -100,17 +92,13 @@ void showVolume(FrameworkElement const& anchor, AudioFlow flow) {
     content.Children().Append(ui::text(L"Меняет только файл. 100 % — без изменения.", L"SkCaption"));
 
     ui::applyTouch(content);
-    Flyout flyout;
-    flyout.Content(content);
-    flyout.ShouldConstrainToRootBounds(false);
-    flyout.AreOpenCloseAnimationsEnabled(!app().state().reducedMotion);
-    flyout.ShowAt(anchor);
+    ui::makeFlyout(anchor, L"Volume", content).ShowAt(anchor);
 }
 
 void showDevices(FrameworkElement const& anchor, HWND owner, AudioFlow flow, const std::vector<AudioDevice>& devices) {
     const bool input = flow == AudioFlow::Input;
     const std::string current = input ? app().settings().audio.inputDevice : app().settings().audio.outputDevice;
-    auto menu = ui::makeMenu();
+    auto menu = ui::makeMenu(anchor, input ? L"Microphone" : L"Speaker");
 
     const auto device = [&](std::wstring_view title, const std::string& id) {
         RadioMenuFlyoutItem item;
@@ -149,7 +137,7 @@ void showDevices(FrameworkElement const& anchor, HWND owner, AudioFlow flow, con
 }  // namespace
 
 void showCameraMenu(FrameworkElement const& anchor, HWND owner) {
-    auto menu = ui::makeMenu();
+    auto menu = ui::makeMenu(anchor, L"Camera");
     appendShotModes(menu.Items());
     open(menu, anchor, owner);
 }
@@ -169,7 +157,8 @@ void showAudioMenu(FrameworkElement const& anchor, HWND owner, AudioFlow flow) {
 void showMoreMenu(FrameworkElement const& anchor, HWND owner, int overflow) {
     const AppState& state = app().state();
     const bool ready = state.mode == PanelMode::Ready;
-    auto menu = ui::makeMenu();
+    std::vector<MenuFlyoutSubItem> nested;
+    auto menu = ui::makeMenu(anchor, L"More", &nested);
 
     // Состояние записи и то, что не поместилось на панели.
     if (!ready && overflow >= 1) add(menu, commandItem(Command::ToggleDrawing, L"Рисовать"), L"MoreDraw");
@@ -180,11 +169,11 @@ void showMoreMenu(FrameworkElement const& anchor, HWND owner, int overflow) {
                          state.mode == PanelMode::Attention;
     if (session) add(menu, ui::menuItem(Command::CheckFrame), L"MoreCheckFrame");
     if (overflow >= 2) {
-        const auto shots = subMenu(Icon::Screenshot, L"Снимок", L"MoreShots");
+        const auto shots = ui::nestedMenu(nested, Icon::Screenshot, L"Снимок", L"MoreShots");
         appendShotModes(shots.Items());
         menu.Items().Append(shots);
     }
-    menu.Items().Append(pointerMenu());
+    menu.Items().Append(pointerMenu(nested));
     menu.Items().Append(ui::menuSeparator());
 
     add(menu, ui::menuItem(Command::ToggleCompact), L"MoreCompact");

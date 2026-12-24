@@ -37,7 +37,7 @@ private:
     mux::Controls::Grid buildPicture();
     mux::Controls::StackPanel buildInfo();
     void buildActions();
-    mux::Controls::Button moreButton();
+    void openMore();
     void find();
     void startRename();
     void commitRename();

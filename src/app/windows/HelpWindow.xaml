@@ -64,7 +64,7 @@
                 <TextBlock Style="{StaticResource SkCaption}"
                            Text="Esc отменяет текущий шаг. F6 на панели переводит к сообщениям рядом с ней. При выделении области Page Down переходит на другой экран."/>
                 <Button x:Name="EditKeys" AutomationProperties.AutomationId="HelpEditHotkeys" Style="{StaticResource SkTextButton}"
-                        AutomationProperties.Name="Изменить сочетания" ToolTipService.ToolTip="Открыть настройки клавиш">
+                        AutomationProperties.Name="Изменить сочетания">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <local:SkIcon Glyph="hotkey"/>
                         <TextBlock Text="Изменить сочетания" VerticalAlignment="Center"/>
@@ -107,7 +107,7 @@
                     </StackPanel>
                 </StackPanel>
                 <Button x:Name="Diagnostics" AutomationProperties.AutomationId="HelpDiagnostics" Style="{StaticResource SkTextButton}"
-                        AutomationProperties.Name="Диагностика" ToolTipService.ToolTip="Открыть отчёт в настройках">
+                        AutomationProperties.Name="Диагностика">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <local:SkIcon Glyph="info"/>
                         <TextBlock Text="Диагностика" VerticalAlignment="Center"/>

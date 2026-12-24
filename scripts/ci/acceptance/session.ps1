@@ -321,3 +321,42 @@ Section 'Стабильность: 50 циклов записи' { Ses-Guard 'ц
     Ses-At $clock 3; $clip = Probe (Ses-Stop).FullName '--tone', '440'; $levels = @(Ses-Levels $clip '440')
     Check 'Стабильность: после циклов звук по-прежнему пишется' (Ses-Heard $levels) (Ses-Range $levels)
 } }
+
+# WinUI оставляет Windows по паре объектов с каждого нового окна-всплывашки: меню и подсказка обязаны служить повторно.
+Section 'Стабильность: меню и подсказки' { Ses-Guard 'меню' {
+    Ses-Start 'menus' @{ audio = (Ses-Audio $false $false) }; Pick-Scene; $camera = ById 'Camera' 5; $box = $camera.Current.BoundingRectangle
+    $away = { [void][Native]::SetCursorPos(5, 900); Start-Sleep -Milliseconds 500 }
+    $hover = { [void][Native]::SetCursorPos($box.X + 9, $box.Y + 9); Start-Sleep -Milliseconds 100; [void][Native]::SetCursorPos($box.X + 14, $box.Y + 14) }
+    & $away; & $hover; $tip = ById 'Tip' 4; $text = $(if ($tip) { $tip.Current.Name }); $at = $(if ($tip) { $tip.Current.BoundingRectangle }); Shot 'подсказка'
+    Check 'Подсказка при наведении называет действие' ($text -and $text.StartsWith($camera.Current.Name)) "«$text»"
+    Check 'Подсказка не закрывает свою кнопку' ($at -and -not $at.IntersectsWith($box)) "подсказка $at, кнопка $box"
+    & $away; Check 'Подсказка исчезает, когда указатель ушёл' (-not (ById 'Tip' 0.3))
+    & $hover; [void](ById 'Tip' 4); Ses-Hot '^% '; Start-Sleep -Milliseconds 700
+    Check 'Подсказка исчезает вместе со скрытой панелью' (-not (ById 'Tip' 0.3) -and @([Native]::Affinity($script:App.Id) | Where-Object { $_ -like '*Popup*' }).Count -eq 0) ([Native]::Affinity($script:App.Id) -join ', ')
+    & $away; Ses-Hot '^% '; [void](ById 'Camera' 5)
+    $steps = [ordered]@{
+        'меню снимка' = { Press-Id 'CameraModes'; [void](Ses-Wait 'ShotMonitor' 5); Keys '{ESC}'; Start-Sleep -Milliseconds 400 }
+        'меню «Ещё» с вложенным' = { Press-Id 'More'; Press-Id 'MorePointer'; [void](Ses-Wait 'PointerHalo' 5); Keys '{ESC}'; Keys '{ESC}'; Start-Sleep -Milliseconds 400 }
+        'подсказка' = { & $hover; [void](ById 'Tip' 4); & $away }
+    }
+    foreach ($name in $steps.Keys) {
+        1..3 | ForEach-Object { & $steps[$name] }; & $away; Start-Sleep 3; $before = [HandleTypes]::Count($script:App.Handle)
+        1..15 | ForEach-Object { & $steps[$name] }; & $away; Start-Sleep 3; $after = [HandleTypes]::Count($script:App.Handle)
+        Check "Стабильность: $name, 15 раз без роста дескрипторов" ($after['Composition'] - $before['Composition'] -le 4 -and $after['Event'] - $before['Event'] -le 8) ([HandleTypes]::Growth($before, $after))
+    }
+} }
+
+Section 'Стабильность: занятый процессор' { Ses-Guard 'нагрузка' {
+    Ses-Start 'load' @{ audio = (Ses-Audio $true $false) }; Pick-Scene; Start-Tone 440; $load = @(); $clock = Ses-Record
+    try {
+        $load = @(1..[Environment]::ProcessorCount | ForEach-Object { Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'while ($true) { }' })
+        Ses-At $clock 45
+    } finally { foreach ($p in $load) { if (-not $p.HasExited) { $p.Kill() } } }
+    $wall = $clock.Elapsed.TotalSeconds; $clip = Probe (Ses-Stop).FullName '--tone', '440'; $levels = @(Ses-Levels $clip '440'); $middle = ($levels | Sort-Object)[[int]($levels.Count / 2)]
+    $holes = @($levels | Where-Object { $_ -lt 0.5 * $middle }).Count
+    Check 'Стабильность: под нагрузкой звук без провалов' ($levels.Count -ge 400 -and $middle -gt 0.02 -and $holes -eq 0) "провалов $holes, $(Ses-Range $levels)"
+    Check 'Стабильность: под нагрузкой картинка не замирает' ($clip.maxGap -lt 1) "наибольший разрыв $($clip.maxGap) с, кадров $($clip.frames)"
+    Check 'Стабильность: под нагрузкой ролик той же длины' ([Math]::Abs($clip.duration - $wall) -lt 1.5) ('ролик {0:n2} с, по часам {1:n2} с' -f $clip.duration, $wall)
+    $journal = @(Get-ChildItem "$($script:Data)\logs" -Filter *.log -Recurse | Get-Content -Encoding UTF8 | Where-Object { $_ -match 'record\.(stall|flush|dropped)' })
+    Write-Host "Журнал: $($journal -join ' | ')"
+} }
