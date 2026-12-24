@@ -339,11 +339,16 @@ Section 'Стабильность: меню и подсказки' { Ses-Guard '
     $halo = { Press-Id 'More'; Press-Id 'MorePointer'; $item = Ses-Wait 'PointerHalo' 5; $item.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
     $was = & $halo; Press-Id 'PointerHalo'; Start-Sleep -Milliseconds 500; $now = & $halo; Press-Id 'PointerHalo'; Start-Sleep -Milliseconds 500; $again = & $halo
     Check 'Вложенное меню при новом открытии показывает новое состояние' ($was -ne $now -and $was -eq $again) "$was -> $now -> $again"
-    Keys '{ESC}'; Keys '{ESC}'; Start-Sleep -Milliseconds 400; [void](Use-Element (ById 'CameraModes')); [void](Ses-Wait 'ShotMonitor' 5)
+    Keys '{ESC}'; Keys '{ESC}'; Start-Sleep -Milliseconds 400
+    # Подменю «Снимок» есть и на широкой панели, но скрыто: стрелки не должны на нём спотыкаться.
+    Press-Id 'More'; $path = @(1..6 | ForEach-Object { Keys '{DOWN}'; $UIA::FocusedElement.Current.AutomationId }); $stop = [array]::IndexOf($path, 'MorePointer')
+    Check 'Стрелки проходят «Ещё» без пустых остановок' ($stop -ge 0 -and 'MoreShots' -notin $path -and '' -notin $path -and @($path | Select-Object -Unique).Count -eq $path.Count) ($path -join ' > ')
+    Keys '{ESC}'; Start-Sleep -Milliseconds 400; [void](Use-Element (ById 'CameraModes')); [void](Ses-Wait 'ShotMonitor' 5)
     Ses-Hot '{ESC}'; Start-Sleep -Milliseconds 40; [void](Use-Element (ById 'CameraModes')); Start-Sleep -Milliseconds 600
     Check 'Меню открывается и сразу после закрытия' ([bool](Ses-Wait 'ShotMonitor' 3)); Keys '{ESC}'; Start-Sleep -Milliseconds 400
     $steps = [ordered]@{
         'меню снимка' = { Press-Id 'CameraModes'; [void](Ses-Wait 'ShotMonitor' 5); Keys '{ESC}'; Start-Sleep -Milliseconds 400 }
+        'меню, закрытое щелчком мимо' = { Press-Id 'CameraModes'; [void](Ses-Wait 'ShotMonitor' 5); [Native]::Hover(5, 900); [Native]::Press(); Start-Sleep -Milliseconds 40; [Native]::Release(); Start-Sleep -Milliseconds 500 }
         'меню «Ещё» с вложенным' = { Press-Id 'More'; Press-Id 'MorePointer'; [void](Ses-Wait 'PointerHalo' 5); Keys '{ESC}'; Keys '{ESC}'; Start-Sleep -Milliseconds 400 }
         'подсказка' = { if (& $hover) { $script:Tips++ }; & $away }
     }; $script:Tips = 0
