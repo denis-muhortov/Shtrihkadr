@@ -159,3 +159,28 @@ Section 'Диаг4 · анимация и прозрачность' { Ses-Guard 
         Stop-App; $script:App = $null
     }
 } }
+
+# Стеки, создавшие неосвобождённые дескрипторы: трассировку включает и читает отладчик из Windows SDK.
+Section 'Диаг5 · стеки дескрипторов' { Ses-Guard 'диаг-стеки' {
+    $cdb = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+    Check 'Диаг5 отладчик найден' ($null -ne $cdb) "$($cdb.FullName)"; if (-not $cdb) { return }
+    $folder = New-Item -ItemType Directory -Force "$out\стеки"; $symbols = "$((Resolve-Path build\symbols).Path);srv*$env:TEMP\symbols*https://msdl.microsoft.com/download/symbols"
+    $debug = { param($name, $command) & $cdb.FullName -p $script:App.Id -y $symbols -logo "$($folder.FullName)\$name.txt" -c $command | Out-Null; Start-Sleep 2 }
+    foreach ($kind in 'menu', 'record') {
+        Ses-Start "diag5-$kind" @{ audio = (Ses-Audio $true $false) }; Pick-Scene; $box = (ById 'CameraModes' 5).Current.BoundingRectangle; $load = @()
+        $step = if ($kind -eq 'menu') { {
+            [void][Native]::SetCursorPos($box.X + $box.Width / 2, $box.Y + $box.Height / 2); Start-Sleep -Milliseconds 80; [Native]::Press(); Start-Sleep -Milliseconds 40; [Native]::Release()
+            Start-Sleep -Milliseconds 700; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 700
+        } } else { { Ses-Hot '^%r'; [void](Ses-Wait 'Stop' 30); Start-Sleep -Milliseconds 600; Ses-Hot '^%s'; [void](Ses-Wait 'Record' 60) } }
+        1..5 | ForEach-Object { & $step }; [void][Native]::SetCursorPos(5, 900); Start-Sleep 4
+        & $debug "$kind-start" '!htrace -enable 40000; qd'
+        $before = [HandleTypes]::Count($script:App.Handle)
+        if ($kind -eq 'record') { $load = @(Diag-Load); Start-Sleep 3 }
+        try { 1..12 | ForEach-Object { & $step } } finally { foreach ($p in $load) { if (-not $p.HasExited) { $p.Kill() } } }
+        [void][Native]::SetCursorPos(5, 900); Start-Sleep 5
+        Check "Диаг5 $kind 12 раз" $true ([HandleTypes]::Growth($before, [HandleTypes]::Count($script:App.Handle)))
+        & $debug "$kind-end" '!htrace; .echo ==HANDLES==; !handle 0 1; qd'
+        Check "Диаг5 $kind стеки сняты" ((Get-Item "$($folder.FullName)\$kind-end.txt").Length -gt 100KB) "$((Get-Item "$($folder.FullName)\$kind-end.txt").Length) байт"
+        Stop-App; $script:App = $null
+    }
+} }
