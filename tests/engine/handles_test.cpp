@@ -95,7 +95,7 @@ TEST(handles_check_and_pause_are_released) {
         const auto result = stopAndWait(h);
         h.rec->waitFinished();
         return result && !result->error;
-    }));
+    }, 20));
 }
 
 TEST(handles_pointer_hooks_are_released) {

@@ -86,7 +86,8 @@ inline int printGrowth(const char* what, const Counts& before, const Counts& aft
     return growth;
 }
 
-// Прогреть, повторить и убедиться, что прирост меньше одного дескриптора на цикл. Тело сообщает, удалась ли
+// Прогреть, повторить и убедиться, что прирост меньше одного дескриптора на цикл, а в долгом ряду — меньше
+// половины: запас системных потоков колеблется в пределах десятка и на коротком ряду похож на утечку. Тело сообщает, удалась ли
 // операция: одни отказы тоже ничего не копят, но рабочий путь этим не проверен.
 template <class F>
 bool steady(const char* what, F&& body, int cycles = 8, int warmup = 3) {
@@ -102,7 +103,7 @@ bool steady(const char* what, F&& body, int cycles = 8, int warmup = 3) {
         std::printf("    удалось только %d из %d\n", done, cycles);
         return false;
     }
-    return total(before) > 0 && growth < cycles;
+    return total(before) > 0 && growth < (cycles >= 20 ? cycles / 2 : cycles);
 }
 
 }  // namespace handletest
