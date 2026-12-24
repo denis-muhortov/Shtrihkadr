@@ -132,3 +132,30 @@ Section 'Диаг3 · кто держит меню' { Ses-Guard 'диаг-мен
         Check "Диаг3 $name" $true ("окон Popup $windows -> $middle -> $([PopupWindows]::Count($id)); прирост: $([HandleTypes]::Growth($before, $after)); после сборки мусора сценария: $([HandleTypes]::Growth($before, $clean))")
     }
 } }
+
+# Анимация, прозрачность или что-то третье удерживает по паре Composition и Event.
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class DiagMotion {
+    [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint action, uint size, IntPtr value, uint flags);
+    public static bool Animate(bool on) { return SystemParametersInfo(0x1043, 0, (IntPtr)(on ? 1 : 0), 2); }
+}
+'@
+Section 'Диаг4 · анимация и прозрачность' { Ses-Guard 'диаг-вид' {
+    $personal = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+    foreach ($mode in 'обычно', 'без анимаций', 'без прозрачности') {
+        [void][DiagMotion]::Animate($mode -ne 'без анимаций'); Set-ItemProperty $personal EnableTransparency ([int]($mode -ne 'без прозрачности')) -Type DWord -Force; Start-Sleep 2
+        Ses-Start "diag4-$($mode.Length)" @{ audio = (Ses-Audio $true $false) }; Pick-Scene; $box = (ById 'CameraModes' 5).Current.BoundingRectangle
+        $menu = {
+            [void][Native]::SetCursorPos($box.X + $box.Width / 2, $box.Y + $box.Height / 2); Start-Sleep -Milliseconds 80; [Native]::Press(); Start-Sleep -Milliseconds 40; [Native]::Release()
+            Start-Sleep -Milliseconds 700; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 700
+        }
+        $record = { Ses-Hot '^%r'; [void](Ses-Wait 'Stop' 30); Start-Sleep -Milliseconds 600; Ses-Hot '^%s'; [void](Ses-Wait 'Record' 60) }
+        1..5 | ForEach-Object { & $menu }; 1..3 | ForEach-Object { & $record }; [void][Native]::SetCursorPos(5, 900); Start-Sleep 4
+        $before = [HandleTypes]::Count($script:App.Handle); 1..15 | ForEach-Object { & $menu }; [void][Native]::SetCursorPos(5, 900); Start-Sleep 4
+        $after = [HandleTypes]::Count($script:App.Handle); Check "Диаг4 ${mode}: меню 15 раз" $true ([HandleTypes]::Growth($before, $after))
+        $load = @(Diag-Load); Start-Sleep 3; try { 1..15 | ForEach-Object { & $record } } finally { foreach ($p in $load) { if (-not $p.HasExited) { $p.Kill() } } }; Start-Sleep 5
+        Check "Диаг4 ${mode}: записи под нагрузкой 15 раз" $true ([HandleTypes]::Growth($after, [HandleTypes]::Count($script:App.Handle)))
+        Stop-App; $script:App = $null
+    }
+} }
