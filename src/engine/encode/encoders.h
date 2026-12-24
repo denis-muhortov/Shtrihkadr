@@ -52,6 +52,7 @@ struct EncoderCheck {
     double msPerFrame = 0;
     bool realtime = true;  // укладывается в 70% интервала кадра
     Error hardware;        // почему выбран не аппаратный
+    const char* hardwareStep = "";  // на чём он остановился; пусто — не открылся
 };
 Result<EncoderCheck> checkEncoder(const EncodeProfile& profile, std::optional<EncoderKind> only = std::nullopt);
 

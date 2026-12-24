@@ -8,18 +8,20 @@
 #   scripts\check-handles.ps1 -Series software,hardware    # та же запись, но вид кодировщика задан (с версии 1.0.1)
 #   scripts\check-handles.ps1 -Series system       # операции Windows по одной, без программы
 #
-# Итог: artifacts\handles\отчёт.txt, measurements.csv, types.txt, trace.txt. В них нет путей, заголовков окон и кадров.
+# Итог в папке -Out: отчёт.txt, measurements.csv, types.txt, trace.txt. В них нет путей, заголовков окон и кадров.
 param(
     [string]$Exe = '',      # Shtrihkadr.exe; по умолчанию собранный, иначе установленный
     [string]$Probe = '',    # media_probe.exe: разбирает каждый ролик; без него проверяется только длина файла
     [ValidateSet('uia', 'hotkey', 'quiet', 'menu', 'trace', 'noPause', 'noCheck', 'screenshots', 'lightQuiet', 'software', 'hardware', 'system')]
     [string[]]$Series = @('uia', 'hotkey', 'quiet', 'menu'),
     [ValidateRange(10, 500)][int]$Cycles = 50,
-    [int[]]$After = @(4, 8, 30)
+    [int[]]$After = @(4, 8, 30),  # через сколько секунд после серии посчитать ещё раз
+    [string]$Out = 'artifacts\handles'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+$reports = $Out  # ui-lib.ps1 заводит свою $out, а регистр в именах PowerShell не различает
 $local = Join-Path $env:LOCALAPPDATA 'Programs\Shtrihkadr\Shtrihkadr.exe'
 if (-not $Exe) { $Exe = @("$root\build\bin\Release\Shtrihkadr\Shtrihkadr.exe", $local) | Where-Object { Test-Path $_ } | Select-Object -First 1 }
 if (-not $Exe -or -not (Test-Path $Exe)) { throw 'Не найден Shtrihkadr.exe: соберите программу или укажите -Exe' }
@@ -30,7 +32,7 @@ if (Get-Process Shtrihkadr -ErrorAction SilentlyContinue) { throw 'Штрихк�
 . "$PSScriptRoot\ci\ui-lib.ps1"
 . "$PSScriptRoot\handles\types.ps1"
 . "$PSScriptRoot\handles\growth.ps1"
-$out = (New-Item -ItemType Directory -Force artifacts\handles).FullName
+$Out = (New-Item -ItemType Directory -Force $reports).FullName
 Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
 public static class OwnWindow {
@@ -214,7 +216,8 @@ try {
     if (-not (WaitFor { $UIA::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $owner) } 30)) { throw 'Тестовое окно не появилось' }
     $system = Get-CimInstance Win32_OperatingSystem; $script:Report += "Windows $($system.Version), $($system.Caption)"
     foreach ($card in Get-CimInstance Win32_VideoController) { $script:Report += "Видеокарта: $($card.Name), драйвер $($card.DriverVersion)" }
-    $script:Report += "SHA-256 программы: $((Get-FileHash $Exe).Hash)"
+    $version = (Get-Item $Exe).VersionInfo.FileVersion; $script:Report += "Программа $version, SHA-256: $((Get-FileHash $Exe).Hash)"
+    if (($Series -contains 'software' -or $Series -contains 'hardware') -and [version]$version -lt [version]'1.0.1') { throw "Вид кодировщика задаётся с версии 1.0.1, а проверяется $version" }
     foreach ($name in $Series) {
         Write-Host "== $name"; $script:Report += "== $name"
         if ($name -eq 'system') { . "$PSScriptRoot\handles\operations.ps1"; Measure-Operations 50 | ForEach-Object { Write-Host $_; $script:Report += $_ }; continue }
@@ -240,5 +243,5 @@ try {
     [IO.File]::WriteAllLines("$out\measurements.csv", [string[]]$rows.ToArray())
     [IO.File]::WriteAllLines("$out\types.txt", [string[]]$typeLines.ToArray())
 }
-Write-Host "Со сбоями: $script:Failed. Отчёт: artifacts\handles"
+Write-Host "Со сбоями: $script:Failed. Отчёт: $Out"
 exit [Math]::Min($script:Failed, 1)

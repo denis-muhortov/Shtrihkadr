@@ -14,16 +14,19 @@ public static bool Show() { var k = new Keys(); k.size = 28; Spi(0x36, 28, ref k
 if (-not [Sk.Pointer]::Show()) { Write-Host 'Указатель с клавиатуры не включился' }
 New-Item -ItemType Directory -Force (Split-Path $Report) | Out-Null
 $failed = 0; $all = @()
+function Run-Pointer([string]$title, [string]$test) {
+    $text = & $Exe $test 2>&1 | ForEach-Object { "$_" }; $code = $LASTEXITCODE
+    if ($code -ne 0) { $script:failed++ }; $script:all += "== $title, код $code"; $script:all += $text
+}
 foreach ($percent in 100, 150) {
     try { & (Join-Path $PSScriptRoot 'set-scale.ps1') -Percent $percent } catch { Write-Host "ПРОПУСК масштаба $percent %: $_"; continue }
     foreach ($size in 32, 48, 80, 128) {
         # Тот же вызов делает ползунок «Размер указателя» в параметрах Windows.
         [void][Sk.Pointer]::SystemParametersInfoW(0x2029, 0, [IntPtr]$size, 3); Start-Sleep -Milliseconds 700
         [Sk.Pointer]::mouse_event(1, 2, 0, 0, [IntPtr]::Zero)
-        $out = & $Exe pointer_is_as_large 2>&1 | ForEach-Object { "$_" }
-        if ($LASTEXITCODE -ne 0) { $failed++ }
-        $all += "== масштаб $percent %, размер $size, код $LASTEXITCODE"; $all += $out
+        Run-Pointer "масштаб $percent %, размер $size" 'pointer_is_as_large'
     }
+    $env:SK_TEST_POINTER = '1'; try { Run-Pointer "масштаб $percent %, размер меняется на ходу" 'pointer_follows_new_size' } finally { $env:SK_TEST_POINTER = $null }
 }
 $all | Out-File $Report -Encoding utf8; $all | ForEach-Object { Write-Host $_ }
 if ($failed) { throw "Размер указателя расходится: $failed" }

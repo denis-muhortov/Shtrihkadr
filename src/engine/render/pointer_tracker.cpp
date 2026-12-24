@@ -10,6 +10,7 @@
 #include "../platform/journal.h"
 #include "../platform/window_list.h"
 #include "cursor_image.h"
+#include "cursor_scheme.h"
 #include "pointer_hooks.h"
 
 namespace sk {
@@ -20,6 +21,7 @@ constexpr Ticks kHintTime = 1500 * kTicksPerMs;
 constexpr Ticks kHintFade = 300 * kTicksPerMs;
 constexpr std::size_t kMaxClicks = 16;
 constexpr std::size_t kMaxCursors = 32;
+constexpr Ticks kSchemeTime = 300 * kTicksPerMs;  // как часто перечитывать размер указателя
 
 struct Click {
     POINT point{};
@@ -118,6 +120,7 @@ public:
             state.inside = true;
             state.at = {static_cast<float>(screen.x - desktop.x), static_cast<float>(screen.y - desktop.y)};
             const std::lock_guard lock(mutex_);
+            refreshScheme(at);
             state.image = cursorImage(info.hCursor);
         } catch (const std::bad_alloc&) {
             journal("pointer.sample.memory");
@@ -150,12 +153,22 @@ private:
         }
     }
 
+    // Размер, цвет и схему указателя меняют и посреди записи, а дескриптор системного курсора остаётся прежним.
+    void refreshScheme(Ticks at) {
+        if (schemeAt_ != 0 && at - schemeAt_ < kSchemeTime) return;
+        schemeAt_ = at;
+        const CursorSettings fresh = cursorSettings();
+        if (fresh == scheme_) return;
+        scheme_ = fresh;
+        cursors_.clear();
+    }
+
     std::shared_ptr<const CursorImage> cursorImage(HCURSOR cursor) {
         if (!cursor) return nullptr;
         const auto found = cursors_.find(cursor);
         if (found != cursors_.end()) return found->second;
         if (cursors_.size() >= kMaxCursors) cursors_.clear();
-        auto image = loadCursorImage(cursor);
+        auto image = loadCursorImage(cursor, scheme_.base / 32.0);
         if (image) cursors_.emplace(cursor, image);
         return image;
     }
@@ -207,6 +220,8 @@ private:
     std::wstring hint_;
     Ticks hintAt_ = 0;
     std::map<HCURSOR, std::shared_ptr<const CursorImage>> cursors_;
+    CursorSettings scheme_;
+    Ticks schemeAt_ = 0;
     std::unique_ptr<HookThread> hooks_;  // последним: поток останавливается до разрушения остальных полей
 };
 

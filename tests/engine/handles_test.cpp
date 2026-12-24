@@ -7,6 +7,7 @@
 #include "../../src/engine/shot/shot_service.h"
 #include "handle_count.h"
 #include "record_harness.h"
+#include "stand.h"
 
 using namespace sk;
 using namespace rectest;
@@ -58,22 +59,24 @@ TEST(handles_encoders_are_released) {
 // Аппаратный кодировщик активирует драйвер видеокарты: программный о нём ничего не говорит.
 TEST(handles_hardware_encoder_is_released) {
     const EncodeProfile profile = record::encodeProfile({1204, 680}, VideoSettings{});
-    std::string name;
+    {
+        const auto first = VideoEncoder::create(profile, EncoderKind::Hardware);
+        if (!first) {
+            std::printf("  ПРОПУСК: аппаратный кодировщик не открывается, код %d, 0x%08X\n",
+                        static_cast<int>(first.error().code), static_cast<unsigned>(first.error().native));
+            return;
+        }
+        std::printf("  %s\n", first.value()->identity().name.c_str());
+    }
     const auto once = [&](int frames) {
         auto encoder = VideoEncoder::create(profile, EncoderKind::Hardware);
         if (!encoder) return false;
-        name = encoder.value()->identity().name;
         std::vector<VideoPacket> packets;
         Image frame({1204, 680});
         for (int i = 0; i < frames; ++i) (void)encoder.value()->encode(frame, i, i == 0, packets);
         (void)encoder.value()->drain(packets);
         return frames == 0 || !packets.empty();
     };
-    if (!once(5)) {
-        std::printf("  ПРОПУСК: аппаратного кодировщика нет\n");
-        return;
-    }
-    std::printf("  %s\n", name.c_str());
     CHECK(steady("аппаратный кодировщик: открыть и закрыть", [&] { return once(0); }, 20));
     CHECK(steady("аппаратный кодировщик: пять кадров", [&] { return once(5); }, 20));
 }
@@ -98,6 +101,7 @@ TEST(handles_recording_cycles_are_released) {
 
 // Программа проверяет источник и звук перед каждой записью и ставит её на паузу: это отдельные пути.
 TEST(handles_check_and_pause_are_released) {
+    if (!sktest::microphoneAllowed()) return;
     const Dirs dirs("handles-check");
     TestWindow window(80, 80, 480, 360);
     Harness h;

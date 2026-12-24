@@ -61,6 +61,7 @@ jobs:
         timeout-minutes: 15
         env:
           FILTER: ${{ inputs.filter }}
+          SK_TEST_MICROPHONE: '1'
         run: scripts/run-engine-tests.ps1 -Filter "$env:FILTER" -TimeoutSeconds $(if ($env:FILTER) { 600 } else { 90 })
 
       # Последним: меняет размер указателя и масштаб экрана. Эталон — указатель, который рисует сама Windows.

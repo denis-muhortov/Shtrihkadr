@@ -32,7 +32,10 @@ Result<EncoderChoice> chooseEncoder(const EncodeProfile& profile, std::optional<
     const EncoderKind wanted = forced.value_or(checked.kind);
     std::string reason;
     if (forced) reason = "forced";
-    else if (wanted == EncoderKind::Software) reason = "check:" + reasonText(checked.hardware);
+    else if (wanted == EncoderKind::Software) {
+        const std::string step = checked.hardwareStep;
+        reason = "check:" + (step.empty() ? step : step + ":") + reasonText(checked.hardware);
+    }
 
     auto encoder = open(profile, wanted);
     if (!encoder && !forced && wanted == EncoderKind::Hardware) {

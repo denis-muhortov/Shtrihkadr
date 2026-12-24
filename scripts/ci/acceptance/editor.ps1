@@ -31,9 +31,10 @@ function Ed-Review {
 }
 function Ed-Asks { [bool](ById 'PrimaryButton' 5) }
 # «Отмена» в вопросе о закрытии: он уходит, а клавиатура снова работает в редакторе без щелчка мышью.
+# Ctrl+Z при открытом вопросе достаётся вопросу: правка должна уцелеть, это видно по следующему файлу.
 function Ed-Stay {
-    Keys '{ESC}'; $edGone = [bool](WaitFor { -not (ById 'PrimaryButton' 0.2) } 5); Check 'D3: Esc убирает вопрос о закрытии' $edGone
-    $edOn = WaitFor { $f = St-Focused; if ($f -like 'Shot*' -or $f -like 'Tool*') { $f } } 5
+    Keys '^z'; Keys '{ESC}'; $edGone = [bool](WaitFor { -not (ById 'PrimaryButton' 0.2) } 5); Check 'D3: Esc убирает вопрос о закрытии' $edGone
+    $edOn = WaitFor { $f = St-Focused; if ($f -match '^(Shot|Tool|Mask)') { $f } } 5
     Check 'D3: после отказа фокус в редакторе' ([bool]$edOn) "$(St-Now | ForEach-Object { "$($_.ControlType.ProgrammaticName) $($_.AutomationId) $($_.ClassName)" })"
 }
 
@@ -109,6 +110,17 @@ Section 'D3 · Копия и поздняя запись' {
         Check 'D3: скопированная правка не выдана за сохранённую в файл' ($late.Count -eq 1 -and (Ed-Says 'Сохранён прежний вариант*')) (Ed-Status)
         Check 'D3: отданный в буфер вариант закрывается без вопроса' (Close-Shot); Stop-App; $done = $true
     } finally { St-Clean $done 'D3-копия' }
+}
+
+# Вопрос у обоих редакторов общий, поэтому и клавиши в нём должны работать одинаково.
+Section 'D3 · Вопрос в редакторе масок' {
+    $done = $false
+    try {
+        St-Start 'd3m'; [void][Native]::SetCursorPos(5, 900); Pick-Scene; Draw-Mask; $window = @(St-Root 'MaskCanvas')[0]
+        $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close(); Check 'D3: редактор масок спрашивает о несохранённом' (Ed-Asks)
+        Ed-Stay; $apply = ById 'MaskApply' 3; Check 'D3: участок остался после отказа' ($apply -and $apply.Current.IsEnabled); Press-Id 'MaskCancel'
+        Check 'D3: «Отмена» закрывает редактор масок' ([bool](WaitFor { -not (ById 'MaskCanvas' 0.2) } 5)); Stop-App; $done = $true
+    } finally { St-Clean $done 'D3-маски' }
 }
 
 Section 'D3 · Редактор во время записи' {

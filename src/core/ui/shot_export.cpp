@@ -15,6 +15,7 @@ ExportNote ShotExport::answer(const Reply& reply, std::uint64_t revision, bool e
     if (reply.ok) {
         done_ = true;
         exported_ = std::max(exported_, reply.revision);
+        if (!reply.copy) filed_ = std::max(filed_, reply.revision);
     }
     if (busy_) return ExportNote::None;  // скажет ответ следующего экспорта
     if (!reply.ok) {
@@ -25,7 +26,7 @@ ExportNote ShotExport::answer(const Reply& reply, std::uint64_t revision, bool e
         // В буфере всегда последний ответ, а не самый свежий вариант.
         return reply.revision == revision && !editing ? ExportNote::Copied : ExportNote::CopiedOlder;
     }
-    return !unsaved(revision) && !editing ? ExportNote::Saved : ExportNote::SavedOlder;
+    return filed_ == revision && !editing ? ExportNote::Saved : ExportNote::SavedOlder;
 }
 
 }  // namespace sk

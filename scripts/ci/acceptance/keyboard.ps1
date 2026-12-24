@@ -47,6 +47,8 @@ function St-LongName([string]$tag) {
     $long = 'Окно с очень длинным названием, которое на панели целиком не помещается'
     $extra = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', 'scripts\ci\test-window.ps1', '-Title', "`"$long`"", '-X', '260', '-Y', '200'
     try {
+        # Новое окно забирает ввод, и открытый раньше выбор источника закрылся бы.
+        $byProcess = St-Condition $UIA::ProcessIdProperty $extra.Id; [void](WaitFor { $UIA::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $byProcess) } 20); Start-Sleep -Milliseconds 700
         Press-Id 'Source'; Press-Id 'SourceTabWindow'; $row = WaitFor { $r = Search-Like 'SourceWindow' "*$long*"; if (-not $r) { [void](Use-Element (ById 'SourceRefresh' 0.2)) }; $r } 20
         [void](Use-Element $row); Start-Sleep -Milliseconds 500; [void](Use-Element (ById 'SourceDone' 2)); Start-Sleep -Milliseconds 700; $title = ById 'SourceTitle' 3; Shot "A16-$tag-длинное-имя"
         Check "A16 $tag`: длинное название сокращено, полное доступно" ($title -and (St-Dotted $title) -and (ById 'Source').Current.Name -like "*$long*" -and -not (St-Offscreen 'Source', 'Record', 'More')) "$((ById 'Source').Current.Name)"

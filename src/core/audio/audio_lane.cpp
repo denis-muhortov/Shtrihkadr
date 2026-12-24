@@ -138,6 +138,11 @@ void AudioLane::push(const float* stereo, std::size_t frames, Ticks captureTime)
     }
 }
 
+std::int64_t AudioLane::openedAt(const Segment& segment) const {
+    const std::int64_t span = nearestSample(timeline_.spans()[segment.span].mediaBegin);
+    return segment.gate == 0 ? span : std::max(span, mediaSampleOf(gates_[segment.gate - 1].at));
+}
+
 void AudioLane::append(const Segment& segment, const float* stereo, std::size_t frames) {
     const std::int64_t difference = segment.media - writePos_;
     // Через паузу и переключение канала склеивать нельзя: там известна точная граница.
@@ -194,6 +199,12 @@ void AudioLane::append(const Segment& segment, const float* stereo, std::size_t 
         gluable_ = false;
         return;
     }
+    // Включение и продолжение открывают устройство заново, а это дольше команды: первый звук ложится позже границы,
+    // порой посреди сигнала. К началу ролика устройство уже открыто.
+    if (segment.span != lastSpan_ || segment.gate != lastGate_) {
+        const std::int64_t opened = openedAt(segment);
+        if (opened > 0 && position > opened) entrances_.push_back(position);
+    }
     place(position, scratch_.data(), count);
     // Дальше вместимости ничего не лежит, поэтому и склеивать следующий кусок не с чем.
     writePos_ = std::min(position + static_cast<std::int64_t>(count), readPos_ + kCapacitySamples);
@@ -228,6 +239,7 @@ void AudioLane::clearRange(std::int64_t from, std::int64_t to) {
 void AudioLane::cut(std::int64_t mediaSample) {
     if (writePos_ <= mediaSample) return;
     clearRange(std::max(mediaSample, readPos_), writePos_);
+    std::erase_if(entrances_, [mediaSample](std::int64_t at) { return at >= mediaSample; });
     writePos_ = mediaSample;
     gluable_ = false;
 }
@@ -235,6 +247,7 @@ void AudioLane::cut(std::int64_t mediaSample) {
 void AudioLane::reset() {
     std::fill(ring_.begin(), ring_.end(), 0.0f);
     readPos_ = writePos_ = 0;
+    entrances_.clear();
     gluable_ = false;
     error_ = 0;
     dropped_ = 0;
@@ -274,6 +287,8 @@ void AudioLane::mixInto(std::int64_t start, float* out, std::size_t frames) {
             else if (at > 0) fadeIn.push_back(at);
         }
     }
+    std::erase_if(entrances_, [&](std::int64_t edge) { return edge < start - kFadeSamples; });
+    fadeIn.insert(fadeIn.end(), entrances_.begin(), entrances_.end());
     const auto unrelated = [&](std::int64_t edge) { return edge < start - kFadeSamples || edge > end + kFadeSamples; };
     std::erase_if(fadeOut, unrelated);
     std::erase_if(fadeIn, unrelated);

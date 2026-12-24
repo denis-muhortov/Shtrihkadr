@@ -2,6 +2,7 @@
 // Искусственное окно для тестов: сетка клеток известных цветов и бегущая полоса снизу. Живёт в своём
 // потоке с циклом сообщений, всегда поверх обычных окон. Рамки нет, поэтому прямоугольник окна,
 // клиентская область и кадр захвата совпадают пиксель в пиксель.
+#include <atomic>
 #include <cstdint>
 #include <future>
 #include <memory>
@@ -29,6 +30,7 @@ struct TestWindow {
     void minimize();
     void restore();
     void close();
+    void recolor(std::uint32_t rgb);  // новый цвет Solid, сразу и без ожидания композиции
     bool excludeFromCapture();  // WDA_EXCLUDEFROMCAPTURE; false — Windows отказала, см. GetLastError
     void settle() const;        // дать изменениям дойти до композиции
 
@@ -47,7 +49,7 @@ private:
     static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 
     const Surface surface_;
-    const std::uint32_t rgb_;
+    std::atomic<std::uint32_t> rgb_;
     HWND hwnd_ = nullptr;
     DWORD threadId_ = 0;
     bool painted_ = true;

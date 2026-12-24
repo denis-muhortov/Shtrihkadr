@@ -252,6 +252,11 @@ void TestWindow::close() {
     hwnd_ = nullptr;
 }
 
+void TestWindow::recolor(std::uint32_t rgb) {
+    rgb_ = rgb;
+    ::RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
+}
+
 bool TestWindow::excludeFromCapture() {
     if (!::SetWindowDisplayAffinity(hwnd_, kExcludeFromCapture)) return false;
     DWORD current = 0;

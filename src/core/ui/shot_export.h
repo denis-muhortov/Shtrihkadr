@@ -36,7 +36,8 @@ public:
 
 private:
     std::uint64_t attempt_ = 0;
-    std::uint64_t exported_ = 0;
+    std::uint64_t exported_ = 0;  // самая новая отданная ревизия: в файл или в буфер
+    std::uint64_t filed_ = 0;     // самая новая ревизия, которая лежит в файле
     bool busy_ = false;
     bool done_ = false;
 };

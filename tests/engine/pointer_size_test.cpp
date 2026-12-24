@@ -8,6 +8,7 @@
 #include "../../src/engine/render/gpu_surface.h"
 #include "../../src/engine/render/pointer_tracker.h"
 #include "capture_checks.h"
+#include "stand.h"
 
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Graphics.DirectX.h>
@@ -107,45 +108,59 @@ DWORD pointerSetting() {
     return size;
 }
 
-}  // namespace
-
-TEST(pointer_is_as_large_as_on_the_screen) {
-    const auto device = captureDevice();
-    if (!device) return;
-    TestWindow window(60, 60, kSide, kSide, TestWindow::Surface::Solid, kPaper);
-    REQUIRE(window.ready());
-    const auto monitor = monitorOf(window.hwnd());
-    REQUIRE(monitor.has_value());
-    const RectI paper{placeOn(window, *monitor).x, placeOn(window, *monitor).y, kSide, kSide};
-    const PointerGuard guard;
-    const auto tracker = PointerTracker::create();
-    tracker->setTarget(CaptureTarget::ofWindow(window.hwnd()));
-    std::printf("      размер указателя в Windows %lu, масштаб экрана %u%%\n", pointerSetting(),
-                monitor->dpi * 100 / 96);
-
-    const std::pair<const char*, LPCWSTR> shapes[] = {
-        {"стрелка", IDC_ARROW}, {"текст", IDC_IBEAM},        {"рука", IDC_HAND},
-        {"крест", IDC_CROSS},   {"край окна", IDC_SIZENWSE},
-    };
-    for (const auto& [name, id] : shapes) {
-        ::SetClassLongPtrW(window.hwnd(), GCLP_HCURSOR, reinterpret_cast<LONG_PTR>(::LoadCursorW(nullptr, id)));
-        const PointI tip{paper.x + kSide / 2, paper.y + kSide / 2};
-        ::SetCursorPos(monitor->bounds.x + tip.x - 9, monitor->bounds.y + tip.y);
-        std::this_thread::sleep_for(std::chrono::milliseconds(60));
-        ::SetCursorPos(monitor->bounds.x + tip.x, monitor->bounds.y + tip.y);
-        PointerState state;
-        if (!until([&] { return state = tracker->sample(window.bounds(), now()), state.image != nullptr; })) {
-            std::printf("  ПРОПУСК: Windows не показывает указатель\n");
-            return;
+// Указатель программы, а не Windows: чёрный прямоугольник с белой каймой, острие в (side/4, side/4).
+HCURSOR ownCursor(int side) {
+    std::vector<std::uint32_t> bgra(static_cast<std::size_t>(side) * static_cast<std::size_t>(side));
+    for (int y = side / 4; y < side; ++y) {
+        for (int x = side / 4; x < side * 3 / 4; ++x) {
+            const bool edge = y < side / 4 + 2 || y >= side - 2 || x < side / 4 + 2 || x >= side * 3 / 4 - 2;
+            bgra[static_cast<std::size_t>(y * side + x)] = edge ? 0xFFFFFFFF : 0xFF000000;
         }
-        const auto screen = screenWithPointer(*device, *monitor);
-        REQUIRE(screen.has_value());
-        const RectI real = drawnOnScreen(*screen, paper, tip), ours = drawnByUs(*state.image);
+    }
+    const HBITMAP color = ::CreateBitmap(side, side, 1, 32, bgra.data());
+    const HBITMAP mask = ::CreateBitmap(side, side, 1, 1, nullptr);
+    ICONINFO info{FALSE, static_cast<DWORD>(side / 4), static_cast<DWORD>(side / 4), mask, color};
+    const HCURSOR cursor = ::CreateIconIndirect(&info);
+    ::DeleteObject(color);
+    ::DeleteObject(mask);
+    return cursor;
+}
+
+// Окно с ровным фоном, над которым указатель сравнивают с кадром Windows.
+class PointerScene {
+public:
+    PointerScene() : window_(60, 60, kSide, kSide, TestWindow::Surface::Solid, kPaper), tracker_(PointerTracker::create()) {
+        tracker_->setTarget(CaptureTarget::ofWindow(window_.hwnd()));
+        monitor_ = monitorOf(window_.hwnd());
+        if (!monitor_) return;
+        paper_ = {placeOn(window_, *monitor_).x, placeOn(window_, *monitor_).y, kSide, kSide};
+        std::printf("      размер указателя в Windows %lu, масштаб экрана %u%%\n", pointerSetting(),
+                    monitor_->dpi * 100 / 96);
+    }
+    bool ready() const { return window_.ready() && monitor_.has_value(); }
+
+    // false — Windows указателя не показывает, сравнивать не с чем.
+    bool compare(const GraphicsDevice& device, const char* name, HCURSOR cursor) {
+        ::SetClassLongPtrW(window_.hwnd(), GCLP_HCURSOR, reinterpret_cast<LONG_PTR>(cursor));
+        const PointI tip{paper_.x + kSide / 2, paper_.y + kSide / 2};
+        ::SetCursorPos(monitor_->bounds.x + tip.x - 9, monitor_->bounds.y + tip.y);
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        ::SetCursorPos(monitor_->bounds.x + tip.x, monitor_->bounds.y + tip.y);
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        PointerState state;
+        if (!until([&] { return state = tracker_->sample(window_.bounds(), now()), state.image != nullptr; })) {
+            std::printf("  ПРОПУСК: Windows не показывает указатель\n");
+            return false;
+        }
+        const auto screen = screenWithPointer(device, *monitor_);
+        CHECK(screen.has_value());
+        if (!screen) return false;
+        const RectI real = drawnOnScreen(*screen, paper_, tip), ours = drawnByUs(*state.image);
         std::printf("      %s: на экране %dx%d от (%d, %d), у нас %dx%d от (%d, %d), картинка %dx%d\n", name, real.w,
                     real.h, real.x, real.y, ours.w, ours.h, ours.x, ours.y, state.image->size.w, state.image->size.h);
         if (real.w == 0) {
             std::printf("  ПРОПУСК: указателя нет в кадре Windows\n");
-            return;
+            return false;
         }
         // Картинку масштабируют разные фильтры, поэтому край может отличаться на точку-две.
         const int slack = 2 + std::max(real.w, real.h) / 16;
@@ -153,5 +168,49 @@ TEST(pointer_is_as_large_as_on_the_screen) {
         CHECK(std::abs(real.y - ours.y) <= slack);
         CHECK(std::abs(real.right() - ours.right()) <= slack);
         CHECK(std::abs(real.bottom() - ours.bottom()) <= slack);
+        return true;
+    }
+
+private:
+    const PointerGuard guard_;
+    TestWindow window_;
+    std::unique_ptr<PointerTracker> tracker_;
+    std::optional<MonitorInfo> monitor_;
+    RectI paper_;
+};
+
+}  // namespace
+
+TEST(pointer_is_as_large_as_on_the_screen) {
+    const auto device = captureDevice();
+    if (!device) return;
+    PointerScene scene;
+    REQUIRE(scene.ready());
+    const std::pair<const char*, LPCWSTR> shapes[] = {
+        {"стрелка", IDC_ARROW}, {"текст", IDC_IBEAM},        {"рука", IDC_HAND},
+        {"крест", IDC_CROSS},   {"край окна", IDC_SIZENWSE},
+    };
+    for (const auto& [name, id] : shapes) {
+        if (!scene.compare(*device, name, ::LoadCursorW(nullptr, id))) return;
+    }
+    // Освобождать эти два незачем: класс окна держит последний, а процесс теста на этом кончается.
+    (void)scene.compare(*device, "свой 32", ownCursor(32));
+    (void)scene.compare(*device, "свой 64", ownCursor(64));
+}
+
+// Размер меняют посреди записи: дескриптор стрелки остаётся прежним, а рисунок должен стать новым.
+// Меняет параметр Windows, поэтому только на стенде: SK_TEST_POINTER=1 ставит scripts/ci/pointer-size.ps1.
+TEST(pointer_follows_new_size) {
+    if (!sktest::onStand(L"SK_TEST_POINTER", "размер указателя меняется только на стенде")) return;
+    const auto device = captureDevice();
+    if (!device) return;
+    PointerScene scene;
+    REQUIRE(scene.ready());
+    for (const int size : {32, 96, 48}) {
+        ::SystemParametersInfoW(0x2029, 0, reinterpret_cast<void*>(static_cast<INT_PTR>(size)),
+                                SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+        std::this_thread::sleep_for(std::chrono::milliseconds(700));
+        std::printf("      теперь размер %d\n", size);
+        if (!scene.compare(*device, "стрелка", ::LoadCursorW(nullptr, IDC_ARROW))) return;
     }
 }

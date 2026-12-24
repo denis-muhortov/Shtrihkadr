@@ -79,6 +79,17 @@ TEST(shot_export_older_answer_keeps_newer_result) {
     CHECK(shot.answer(copied(first, 1), 4, false) == ExportNote::CopiedOlder);
 }
 
+TEST(shot_export_copy_does_not_make_an_older_file_current) {
+    ShotExport shot;
+    const auto first = shot.begin();
+    CHECK(shot.answer(saved(first, 1, false), 1, false) == ExportNote::SaveFailed);
+    CHECK(shot.answer(copied(shot.begin(), 2), 2, false) == ExportNote::Copied);
+    // Повтор первой записи: в файле вариант без последней правки, хотя сама она уже в буфере.
+    CHECK(shot.answer(saved(first, 1), 2, false) == ExportNote::SavedOlder);
+    CHECK(!shot.unsaved(2));
+    CHECK(shot.answer(saved(shot.begin(), 2), 2, false) == ExportNote::Saved);
+}
+
 TEST(shot_export_failure_and_abort_keep_edits_unsaved) {
     ShotExport shot;
     CHECK(shot.answer(copied(shot.begin(), 3, false), 3, false) == ExportNote::CopyFailed);

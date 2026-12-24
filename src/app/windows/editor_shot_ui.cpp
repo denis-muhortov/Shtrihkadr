@@ -92,7 +92,8 @@ void ShotSession::wireChrome() {
 
     page_->Root().PreviewKeyDown([weak](auto&&, muxi::KeyRoutedEventArgs const& args) {
         const auto self = weak.lock();
-        if (!self || !self->open_) return;
+        // Вопрос о закрытии разбирает клавиши сам: иначе его Esc, а с ним и Ctrl+Z с Delete, достались бы снимку.
+        if (!self || !self->open_ || self->dialog_) return;
         // Удержание Enter или Ctrl+S — один запрос, а не вереница одинаковых файлов.
         const bool held = args.KeyStatus().WasKeyDown && self->holdsExportKey(args.Key());
         if (held || self->key(args.Key())) args.Handled(true);

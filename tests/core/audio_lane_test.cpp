@@ -161,6 +161,48 @@ TEST(audio_reenable_starts_exactly_with_fade_in) {
     CHECK(allNear(out, 1240, 1920, 0.5f));
 }
 
+// Канал включили через 37 мс после начала импульса, устройство открылось ещё через 150 мс. Импульс 50–250 мс.
+TEST(audio_pulse_cut_by_reopening_stays_in_place) {
+    Lane l;
+    l.lane.setEnabled(false, at(0));
+    l.lane.setEnabled(true, at(1776));
+    for (std::int64_t from = 8976; from < 12000; from += 432) pushConst(l.lane, at(from), 432, 0.5f);
+    for (std::int64_t from = 12000; from < 14400; from += 480) pushConst(l.lane, at(from), 480, 0.0f);
+    const auto out = mix(l.lane, 0, 14400);
+    CHECK(allNear(out, 0, 8977, 0.0f));  // начала импульса нет, и ничего не придумано
+    CHECK_NEAR(left(out, 9096), 0.25f, 0.01);  // первый звук нарастает, а не щёлкает
+    CHECK(allNear(out, 9216, 12000, 0.5f));
+    CHECK(allNear(out, 12000, 14400, 0.0f));  // конец импульса там же, где был в источнике
+    CHECK_EQ(l.lane.droppedSamples(), 0);
+}
+
+TEST(audio_late_device_after_pause_fades_in) {
+    Lane l;
+    Timeline t = running();
+    pushConst(l.lane, at(0), 4800, 0.5f);
+    t.pause(at(4800));
+    l.lane.setTimeline(t);
+    t.resume(at(48000));
+    l.lane.setTimeline(t);
+    pushConst(l.lane, at(48000 + 2400), 2400, 0.5f);
+    const auto out = mix(l.lane, 0, 9600);
+    CHECK(allNear(out, 4800, 7201, 0.0f));
+    CHECK_NEAR(left(out, 7320), 0.25f, 0.01);
+    CHECK(allNear(out, 7440, 9600, 0.5f));
+}
+
+// Быстрое выключение до первого звука не оставляет лишнего провала на том же месте.
+TEST(audio_forgotten_entrance_does_not_dip) {
+    Lane l;
+    l.lane.setEnabled(false, at(0));
+    l.lane.setEnabled(true, at(1000));
+    pushConst(l.lane, at(3000), 480, 0.5f);
+    l.lane.setEnabled(false, at(2000));
+    l.lane.setEnabled(true, at(2500));
+    pushConst(l.lane, at(2500), 2400, 0.5f);
+    CHECK(allNear(mix(l.lane, 0, 4900), 2740, 4900, 0.5f));
+}
+
 TEST(audio_gain_and_level) {
     Lane l;
     l.lane.setGain(0.5f);

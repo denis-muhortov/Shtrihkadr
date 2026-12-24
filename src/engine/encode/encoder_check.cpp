@@ -126,9 +126,11 @@ private:
     winrt::com_ptr<IMFTransform> mft_;
 };
 
-Result<EncoderCheck> tryKind(const EncodeProfile& profile, EncoderKind kind) {
+// step — что проверяется сейчас: по одному коду ошибки не видно, чем кодировщик не подошёл.
+Result<EncoderCheck> tryKind(const EncodeProfile& profile, EncoderKind kind, const char*& step) {
     auto created = VideoEncoder::create(profile, kind);
     if (!created) return created.error();
+    step = "encode";
     VideoEncoder& encoder = *created.value();
 
     const Image frames[2] = {testFrame(profile.frame, 0), testFrame(profile.frame, 1)};
@@ -145,16 +147,18 @@ Result<EncoderCheck> tryKind(const EncodeProfile& profile, EncoderKind kind) {
     bool forced = false;
     for (const VideoPacket& p : packets) forced = forced || (p.key && p.frame == kForcedKey);
     // Аппаратный путь без кадра по требованию не годится: фрагменты не закрывались бы вовремя.
-    if (packets.empty() || !packets.front().key || packets.front().frame != 0 ||
-        (kind == EncoderKind::Hardware && !forced)) {
-        return Error{ErrorCode::EncoderFailed};
-    }
+    step = "packets";
+    if (packets.empty() || !packets.front().key || packets.front().frame != 0) return Error{ErrorCode::EncoderFailed};
+    step = "forcedkey";
+    if (kind == EncoderKind::Hardware && !forced) return Error{ErrorCode::EncoderFailed};
 
+    step = "decode";
     FirstFrameDecoder decoder;
     Image decoded;
     HRESULT hr = decoder.open(encoder.format());
     if (SUCCEEDED(hr)) hr = decoder.decode(packets, encoder.format(), decoded);
     if (FAILED(hr)) return mfError(ErrorCode::EncoderFailed, hr);
+    step = "colors";
     if (!colorsMatch(decoded, profile.frame)) return Error{ErrorCode::EncoderFailed};
 
     EncoderCheck result;
@@ -172,15 +176,21 @@ Result<EncoderCheck> checkEncoder(const EncodeProfile& profile, std::optional<En
         if (env.error()) return env.error();
         Error last{ErrorCode::EncoderUnavailable};
         Error hardware;
+        const char* hardwareStep = "";
         for (const EncoderKind kind : {EncoderKind::Hardware, EncoderKind::Software}) {
             if (only && *only != kind) continue;
-            auto result = tryKind(profile, kind);
+            const char* step = "";
+            auto result = tryKind(profile, kind, step);
             if (result) {
                 result.value().hardware = hardware;
+                result.value().hardwareStep = hardwareStep;
                 return result;
             }
             last = result.error();
-            if (kind == EncoderKind::Hardware) hardware = last;
+            if (kind == EncoderKind::Hardware) {
+                hardware = last;
+                hardwareStep = step;
+            }
         }
         return last;
     });

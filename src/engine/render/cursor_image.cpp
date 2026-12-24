@@ -1,12 +1,16 @@
 #include "cursor_image.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <vector>
+
+#include "cursor_scheme.h"
 
 namespace sk {
 namespace {
 
-constexpr int kMaxCursorSide = 256;
+constexpr int kMaxCursorSide = 512;  // увеличенный указатель при крупном масштабе экрана
 
 struct BitmapTraits {
     using Handle = HBITMAP;
@@ -37,9 +41,7 @@ std::vector<std::uint8_t> pixelsOf(HDC dc, HBITMAP bitmap, int width, int height
 
 bool anyColor(const std::uint8_t* pixel) { return pixel[0] != 0 || pixel[1] != 0 || pixel[2] != 0; }
 
-}  // namespace
-
-std::shared_ptr<const CursorImage> loadCursorImage(HCURSOR cursor) {
+std::shared_ptr<const CursorImage> readCursor(HCURSOR cursor) {
     static std::atomic<std::uint64_t> nextKey{0};
     if (!cursor) return nullptr;
     ICONINFOEXW info{};
@@ -92,6 +94,21 @@ std::shared_ptr<const CursorImage> loadCursorImage(HCURSOR cursor) {
     }
     image->key = ++nextKey;
     return image;
+}
+
+}  // namespace
+
+std::shared_ptr<const CursorImage> loadCursorImage(HCURSOR cursor, double scale) {
+    const auto plain = readCursor(cursor);
+    if (!plain) return nullptr;
+    const auto grown = [scale](int side) {
+        return std::clamp(static_cast<int>(std::lround(side * scale)), 1, kMaxCursorSide);
+    };
+    const SizeI wanted{grown(plain->size.w), grown(plain->size.h)};
+    if (wanted == plain->size) return plain;
+    const UniqueCursor copy = cursorOfSize(cursor, wanted);
+    const auto image = copy ? readCursor(copy.get()) : nullptr;
+    return image ? image : plain;
 }
 
 }  // namespace sk

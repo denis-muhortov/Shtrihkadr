@@ -20,6 +20,7 @@
 #include "../../src/engine/audio/wasapi_stream.h"
 #include "../../src/engine/platform/clock.h"
 #include "../check.h"
+#include "stand.h"
 #include "tone_player.h"
 
 using namespace sk;
@@ -196,6 +197,7 @@ TEST(audio_loopback_tone) {
 }
 
 TEST(audio_input_stream) {
+    if (!sktest::microphoneAllowed()) return;
     if (audioDevices(AudioFlow::Input).empty()) {
         std::printf("  ПРОПУСК: нет устройства ввода\n");
         return;

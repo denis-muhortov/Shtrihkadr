@@ -30,6 +30,13 @@ struct Dirs {
         video = root / "video";
         app = root / "app";
     }
+    // Ролики не остаются: в них мог попасть звук компьютера, на котором запущены тесты.
+    ~Dirs() {
+        std::error_code ec;
+        std::filesystem::remove_all(video.parent_path(), ec);
+    }
+    Dirs(const Dirs&) = delete;
+    Dirs& operator=(const Dirs&) = delete;
 };
 
 inline std::size_t countFiles(const std::filesystem::path& folder, const char* extension = nullptr) {

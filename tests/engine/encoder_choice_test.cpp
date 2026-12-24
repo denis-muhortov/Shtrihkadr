@@ -75,6 +75,13 @@ TEST(encoder_choice_explains_software) {
     CHECK_EQ(checked->note, "software name=Soft reason=check:EncoderUnavailable:0xC00D5212");
     CHECK_EQ(bench.asked.size(), std::size_t{1});
 
+    // Открылся, но проверку не прошёл: по коду ошибки этого не понять.
+    EncoderCheck colors = checkedAs(EncoderKind::Software, Error{ErrorCode::EncoderFailed});
+    colors.hardwareStep = "colors";
+    const auto failed = chooseEncoder({}, std::nullopt, colors, bench.opener());
+    REQUIRE(failed.ok());
+    CHECK_EQ(failed->note, "software name=Soft reason=check:colors:EncoderFailed:0x00000000");
+
     // Проверку прошёл, а при старте отказал.
     Bench late;
     late.hardware = false;
@@ -104,6 +111,17 @@ TEST(encoder_choice_note_fits_journal) {
     REQUIRE(choice.ok());
     CHECK(choice->note.size() <= 160);
     CHECK(choice->note.ends_with(kId));
+
+    record::EncoderOpener software = [](const EncodeProfile&, EncoderKind kind) -> Result<std::unique_ptr<VideoEncoder>> {
+        return std::unique_ptr<VideoEncoder>(
+            std::make_unique<FakeEncoder>(kind, EncoderIdentity{std::string(90, 'S'), "", kId, 0, {}}));
+    };
+    EncoderCheck longest = checkedAs(EncoderKind::Software, kBroken);
+    longest.hardwareStep = "forcedkey";
+    const auto fallback = chooseEncoder({}, std::nullopt, longest, software);
+    REQUIRE(fallback.ok());
+    CHECK(fallback->note.size() <= 160);
+    CHECK(fallback->note.ends_with(kId));
 }
 
 // Проверка до записи в журнал ничего не пишет: строка появляется один раз и только у начатой записи.

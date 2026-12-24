@@ -40,8 +40,9 @@ void EditorSurface::build(std::wstring_view automationId, std::wstring_view name
     CanvasEvents handlers;
     handlers.press = [weak](PointF p, bool shift) {
         const auto self = weak.lock();
-        if (!self || !self->loaded() || self->locked_) return;
-        if (self->events.pressed) self->events.pressed();
+        if (!self || !self->loaded()) return;
+        if (self->events.pressed) self->events.pressed();  // и при экспорте: пользователь выбрал холст
+        if (self->locked_) return;
         if (self->tool() == EditorTool::Text) {
             if (self->events.textRequested) self->events.textRequested(p);
             return;

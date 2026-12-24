@@ -68,7 +68,8 @@ void MaskSession::wireChrome() {
     };
     page_->Root().PreviewKeyDown([weak](auto&&, muxi::KeyRoutedEventArgs const& args) {
         const auto self = weak.lock();
-        if (self && self->done_ && self->key(args.Key())) args.Handled(true);
+        if (!self || !self->done_ || self->dialog_) return;  // у открытого вопроса свои клавиши
+        if (self->key(args.Key())) args.Handled(true);
     });
 }
 

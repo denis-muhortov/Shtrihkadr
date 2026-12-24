@@ -61,6 +61,7 @@ private:
     void reset();
     void clearRange(std::int64_t from, std::int64_t to);
     std::int64_t mediaSampleOf(Ticks clock) const;  // внутри паузы — точка склейки
+    std::int64_t openedAt(const Segment& segment) const;  // граница, с которой кусок имел право звучать
     float fadeAt(std::int64_t sample, const std::vector<std::int64_t>& fadeOut,
                  const std::vector<std::int64_t>& fadeIn) const;
 
@@ -75,6 +76,7 @@ private:
     Ticks heardUntil_ = 0;              // конец последнего полученного блока
     std::int64_t dropped_ = 0;
     std::size_t lastSpan_ = 0, lastGate_ = 0;  // чьё продолжение можно приклеить
+    std::vector<std::int64_t> entrances_;      // где звук начался позже включения или продолжения: нужно нарастание
     bool gluable_ = false;
     double error_ = 0;                 // сглаженное расхождение метки и склейки, сэмплы
     std::vector<float> scratch_;       // кусок после громкости и подгонки длины

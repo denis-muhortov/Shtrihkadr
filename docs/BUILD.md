@@ -34,12 +34,30 @@ scripts\run-engine-tests.ps1 -Filter recorder
 python tools\check-assets.py --write
 
 # Приложение вместе с установщиком
-scripts\build-installer.ps1 -Version 1.0.0
+scripts\build-installer.ps1
 ```
 
 Результаты появляются в `build\bin\Release\Shtrihkadr\Shtrihkadr.exe` и `build\installer\Shtrihkadr-Setup-<версия>-x64.exe`. Решение `Shtrihkadr.sln` открывается в Visual Studio, запускаемый проект — `Shtrihkadr`.
 
 Тесты движка открывают свои окна с цветными клетками, проигрывают тихий тон и на несколько секунд занимают рабочий стол. Чужие окна, микрофон и файлы пользователя они не записывают на диск. Без звукового устройства или Media Foundation часть тестов печатает `ПРОПУСК`.
+
+Готовые тесты запускаются и без сборки: `scripts\run-engine-tests.ps1 -Exe build\probe\engine_tests.exe -Filter handles`. Программа тестов лежит в артефакте `engine` прогона.
+
+## Рост дескрипторов
+
+`scripts\check-handles.ps1` повторяет «Запись → Пауза → Продолжить → Стоп» и считает дескрипторы процесса, их типы и память. Он работает только со своей копией программы, своим окном и своей папкой, поэтому годится и для рабочего компьютера. Штрихкадр на это время нужно закрыть.
+
+| Серия | Что меняется |
+| --- | --- |
+| `uia`, `hotkey` | Команды через кнопки панели и через сообщения горячих клавиш. По 50 циклов, звук выключен |
+| `quiet`, `lightQuiet` | Между командами дерево интерфейса не читается, тёмная и светлая тема |
+| `menu` | 30 открытий меню без записи, контрольный ряд |
+| `noPause`, `noCheck`, `screenshots` | Без паузы, без предварительной проверки, с видимыми для захвата окнами |
+| `software`, `hardware` | Вид кодировщика задан, запасного нет |
+| `system` | Операции Windows по одной, без Штрихкадра: Media Foundation, MMCSS, Direct3D 11 на каждой видеокарте |
+| `trace` | Стеки кода, открывшего оставшиеся дескрипторы. Замедляет программу, поэтому порогов нет |
+
+Ряд из 50 замеров сводится к пяти уровням: это медианы пяти соседних циклов, начиная с 6-го, 16-го, 26-го, 36-го и 46-го. Пороги: типичный прирост между уровнями меньше 5, между последним и первым меньше 40, память с 5-го по 50-й цикл выросла не больше чем на 60 МиБ. При меньшем числе циклов вывод о росте не делается. Итоги лежат в `artifacts\handles`: `отчёт.txt`, `measurements.csv`, `types.txt`, `trace.txt`. Имён файлов, путей и заголовков окон в них нет.
 
 Логику ядра можно проверить и в Linux: `tools/test-core.sh` собирает её `g++` с проверкой памяти.
 
@@ -49,6 +67,7 @@ scripts\build-installer.ps1 -Version 1.0.0
 | --- | --- |
 | `SK_DATA_DIR` | Другая папка вместо `%LOCALAPPDATA%\Shtrihkadr`: настройки, история, журнал, фрагменты |
 | `SK_UI_SCREENSHOTS=1` | Не исключать окна программы из захвата. Нужна для снимков интерфейса, для записи не подходит |
+| `SK_TEST_MICROPHONE=1` | Разрешить тестам движка включать микрофон. Ставит только CI: на рабочем компьютере эти тесты пропускаются |
 | `SK_ENCODER=software` или `hardware` | Записывать только этим видом кодировщика, без запасного. Нужна для замеров, при обычной работе не задаётся |
 | `SK_TOUCH=1` | Крупные кнопки 44 × 44, как в планшетном режиме Windows |
 | `SK_TRACE_ERRORS=1` | Писать текст ошибок запуска в `logs\errors.txt`. В обычном журнале остаётся только код |
@@ -84,7 +103,7 @@ gh workflow run windows.yml -f engine=true -f filter=handles
 # Интерфейс, установщик и все сценарии приёмки
 gh workflow run checks.yml -f run=<номер прогона windows>
 
-# Только сценарии: темы capture, session, settings, keyboard, folders, review, long
+# Только сценарии: темы capture, session, settings, keyboard, editor, folders, review, long
 gh workflow run checks.yml -f run=<номер> -f basic=false -f topics=session
 
 # Отдельные сценарии по началу названия
@@ -92,6 +111,9 @@ gh workflow run checks.yml -f run=<номер> -f basic=false -f only="A11;Ис�
 
 # A04 при масштабе экрана 150 %
 gh workflow run checks.yml -f run=<номер> -f basic=false -f topics=capture -f only=A04 -f scale=150
+
+# Только серии дескрипторов на готовой сборке, без сценариев (пустое значение GitHub заменяет исходным, поэтому none)
+gh workflow run checks.yml -f run=<номер> -f basic=false -f topics=none -f handles=uia,hotkey -f cycles=50
 
 # Длинная запись: 120 минут вместо трёх, 10 пауз и 30 снимков
 gh workflow run checks.yml -f run=<номер> -f basic=false -f topics=long -f minutes=120
