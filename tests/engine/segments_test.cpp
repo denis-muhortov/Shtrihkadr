@@ -140,6 +140,7 @@ TEST(SegmentsBackgroundFailureIsVisibleWithoutNewPackets) {
     manifest.outputName = "test.mp4";
     manifest.frame = kFrame;
     manifest.fps = kFps;
+    manifest.hasAudio = false;  // иначе фрагмент ждал бы звук
     auto created = sk::SegmentWriter::create(temp.path, manifest, {});
     REQUIRE(created.ok());
     sk::SegmentWriter& writer = *created.value();

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../../core/base/time.h"
+#include "../platform/file_io.h"
 
 namespace sk {
 
@@ -52,11 +53,11 @@ public:
     MfPriority& operator=(const MfPriority&) = delete;
 };
 
+// code — общее название сбоя. Если Windows назвала причину сама (нет места, нет доступа, диск пропал), вернее она.
 inline Error mfError(ErrorCode code, HRESULT hr) {
-    if (hr == HRESULT_FROM_WIN32(ERROR_DISK_FULL) || hr == HRESULT_FROM_WIN32(ERROR_HANDLE_DISK_FULL)) {
-        code = ErrorCode::DiskFull;
-    } else if (hr == E_ACCESSDENIED) {
-        code = ErrorCode::AccessDenied;
+    if (HRESULT_FACILITY(hr) == FACILITY_WIN32) {
+        const ErrorCode known = fileError(static_cast<DWORD>(HRESULT_CODE(hr))).code;
+        if (known != ErrorCode::FileFailed) code = known;
     }
     return hrError(code, hr);
 }

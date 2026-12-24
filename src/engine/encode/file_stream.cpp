@@ -25,6 +25,12 @@ HRESULT FileStream::open(const std::filesystem::path& file) {
     return error_;
 }
 
+HRESULT FileStream::flush() {
+    const std::lock_guard lock(mutex_);
+    if (usable() && !::FlushFileBuffers(file_.get())) failed();
+    return error_;
+}
+
 HRESULT FileStream::error() const {
     const std::lock_guard lock(mutex_);
     return error_;
@@ -64,8 +70,9 @@ HRESULT FileStream::Write(const void* data, ULONG size, ULONG* done) noexcept {
     if (usable() && size) {
         OVERLAPPED place = at(position_);
         DWORD count = 0;
-        ::SetLastError(ERROR_SUCCESS);
-        if (!::WriteFile(file_.get(), data, size, &count, &place) || count != size) failed();
+        const bool written = ::WriteFile(file_.get(), data, size, &count, &place) != FALSE;
+        if (written && count != size) ::SetLastError(ERROR_DISK_FULL);  // записана только часть: места больше нет
+        if (!written || count != size) failed();
     }
     position_ += size;
     size_ = (std::max)(size_, position_);

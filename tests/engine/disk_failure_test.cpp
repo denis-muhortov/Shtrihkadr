@@ -40,14 +40,17 @@ struct Clip {
         REQUIRE(SUCCEEDED(sk::makeH264Type(video.value()->format(), type)));
     }
 
+    // Кадр с любым номером: после последнего ролик повторяется.
+    HRESULT write(sk::Mp4Writer& writer, std::size_t number) const {
+        const auto& data = packets[number % packets.size()].data;
+        winrt::com_ptr<IMFSample> sample;
+        const HRESULT hr = sk::makeSample(data.data(), data.size(), sk::frameToTicks(static_cast<std::int64_t>(number), kFps),
+                                          sk::frameToTicks(1, kFps), sample);
+        return SUCCEEDED(hr) ? writer.writeVideo(sample.get()) : hr;
+    }
     HRESULT write(sk::Mp4Writer& writer, std::size_t from, std::size_t to) const {
         HRESULT hr = S_OK;
-        for (std::size_t i = from; i < to && SUCCEEDED(hr); ++i) {
-            winrt::com_ptr<IMFSample> sample;
-            hr = sk::makeSample(packets[i].data.data(), packets[i].data.size(),
-                                sk::frameToTicks(packets[i].frame, kFps), sk::frameToTicks(1, kFps), sample);
-            if (SUCCEEDED(hr)) hr = writer.writeVideo(sample.get());
-        }
+        for (std::size_t i = from; i < to && SUCCEEDED(hr); ++i) hr = write(writer, i);
         return hr;
     }
 };
@@ -79,8 +82,15 @@ TEST(disk_failure_in_the_middle_of_a_file) {
     REQUIRE(SUCCEEDED(clip.write(writer, 0, 20)));
     REQUIRE(lock.take(file));
     const sk::Ticks began = sk::now();
-    const HRESULT written = clip.write(writer, 20, 60);
-    CHECK(SUCCEEDED(written) || written == kLocked);  // о самой записи становится известно не сразу
+    // Пишут рабочие потоки Media Foundation, поэтому отказ виден не на том же кадре, но ещё до конца ролика.
+    HRESULT written = S_OK;
+    std::size_t number = 20;
+    for (; SUCCEEDED(written) && number < 20'000 && sk::now() - began < kSoon; ++number) {
+        written = clip.write(writer, number);
+        if (number % 30 == 0) ::Sleep(1);
+    }
+    std::printf("      отказ виден через %zu кадров\n", number - 20);
+    CHECK_EQ(written, kLocked);
     CHECK_EQ(writer.finalize(), kLocked);
     CHECK(sk::now() - began < kSoon);
 
@@ -96,6 +106,18 @@ TEST(disk_failure_in_the_middle_of_a_file) {
     CHECK_NEAR(info->duration, 2 * sk::kTicksPerSecond, sk::kTicksPerSecond / 4);
 }
 
+TEST(disk_failure_keeps_its_real_name) {
+    const auto name = [](DWORD code) { return sk::mfError(sk::ErrorCode::MuxFailed, HRESULT_FROM_WIN32(code)).code; };
+    CHECK_EQ(name(ERROR_DISK_FULL), sk::ErrorCode::DiskFull);
+    CHECK_EQ(name(ERROR_DISK_QUOTA_EXCEEDED), sk::ErrorCode::DiskFull);
+    CHECK_EQ(name(ERROR_ACCESS_DENIED), sk::ErrorCode::AccessDenied);
+    CHECK_EQ(name(ERROR_WRITE_PROTECT), sk::ErrorCode::AccessDenied);
+    CHECK_EQ(name(ERROR_DEVICE_NOT_CONNECTED), sk::ErrorCode::FolderUnavailable);
+    CHECK_EQ(name(ERROR_LOCK_VIOLATION), sk::ErrorCode::Busy);
+    CHECK_EQ(name(ERROR_CRC), sk::ErrorCode::MuxFailed);
+    CHECK_EQ(sk::mfError(sk::ErrorCode::MuxFailed, MF_E_INVALIDREQUEST).code, sk::ErrorCode::MuxFailed);
+}
+
 TEST(disk_failure_while_assembling_keeps_the_parts) {
     if (!available()) return;
     const TempFolder temp("disk-assemble");
@@ -109,7 +131,7 @@ TEST(disk_failure_while_assembling_keeps_the_parts) {
     });
     CHECK(lock.taken());
     CHECK(!failed.ok());
-    CHECK_EQ(static_cast<long>(failed.error().native), static_cast<long>(kLocked));
+    CHECK_EQ(failed.error().code, sk::ErrorCode::Busy);
     CHECK(sk::now() - began < kSoon);
     lock.release();
     CHECK(!std::filesystem::exists(output));  // негодный ролик не остаётся

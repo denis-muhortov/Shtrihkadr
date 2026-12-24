@@ -69,6 +69,12 @@ Error fileError(DWORD code) {
         case ERROR_BAD_NET_NAME:
         case ERROR_NETNAME_DELETED:
         case ERROR_DEV_NOT_EXIST:
+        case ERROR_UNEXP_NET_ERR:
+        case ERROR_NO_SUCH_DEVICE:       // следующие пять — так отвечает выдернутый диск
+        case ERROR_DEVICE_NOT_CONNECTED:
+        case ERROR_DEVICE_REMOVED:
+        case ERROR_FILE_INVALID:
+        case ERROR_NO_MEDIA_IN_DRIVE:
         case ERROR_NOT_READY: kind = ErrorCode::FolderUnavailable; break;
         case ERROR_SHARING_VIOLATION:
         case ERROR_LOCK_VIOLATION: kind = ErrorCode::Busy; break;

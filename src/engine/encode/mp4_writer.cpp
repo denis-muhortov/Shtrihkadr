@@ -92,7 +92,7 @@ HRESULT Mp4Writer::finalize() {
     if (!writer_) return MF_E_INVALIDREQUEST;
     const HRESULT hr = writer_->Finalize();
     writer_ = nullptr;
-    const HRESULT disk = file_->error();  // точнее: Media Foundation об отказе диска не знает
+    const HRESULT disk = file_->flush();  // точнее: Media Foundation об отказе диска не знает
     file_->close();
     return FAILED(disk) ? disk : hr;
 }
