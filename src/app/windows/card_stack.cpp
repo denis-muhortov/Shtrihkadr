@@ -54,7 +54,7 @@ private:
     void tick();
     bool held(const Card& card) const;  // под указателем или с фокусом
     bool focused(const Card& card) const;
-    void takeFocus(const Card& card);
+    void takeFocus(const Card& card, bool close = false);  // close — на крестик, если он есть
     void focusNewest();
     void toPanel() const;
     void speak(const Card& card);
@@ -219,7 +219,8 @@ void Stack::remove(unsigned id) {
         emptied();
         return;
     }
-    if (hadFocus) focusNewest();
+    // На крестик, а не на действие: повторный Enter начал бы запись или ответил на чужой вопрос.
+    if (hadFocus) takeFocus(cards_.back(), true);
     relayout();
 }
 
@@ -263,10 +264,11 @@ void Stack::toPanel() const {
     if (app().state().panelVisible) app().windows().showPanel(true);
 }
 
-void Stack::takeFocus(const Card& card) {
-    if (!card.element.first) return;
+void Stack::takeFocus(const Card& card, bool close) {
+    const auto target = close && card.element.close ? card.element.close : card.element.first;
+    if (!target) return;
     card.element.root.UpdateLayout();  // карточку только что добавили, без раскладки фокус она не примет
-    card.element.first.Focus(FocusState::Programmatic);
+    target.Focus(FocusState::Programmatic);
 }
 
 void Stack::focusNewest() {

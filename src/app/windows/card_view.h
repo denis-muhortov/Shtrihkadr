@@ -11,6 +11,7 @@ struct CardElement {
     winrt::Microsoft::UI::Xaml::Controls::Border root{nullptr};
     winrt::Microsoft::UI::Xaml::Controls::TextBlock title{nullptr};
     winrt::Microsoft::UI::Xaml::Controls::Button first{nullptr};  // действие или крестик; пусто у holds без действий
+    winrt::Microsoft::UI::Xaml::Controls::Button close{nullptr};  // крестик; пусто у holds
 };
 
 struct CardEvents {

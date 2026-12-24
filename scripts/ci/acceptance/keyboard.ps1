@@ -103,13 +103,20 @@ Section 'A16 · Фокус после действий' {
     $done = $false; $folder = Join-Path $env:LOCALAPPDATA 'sk-a16-видео'; New-Item -ItemType Directory -Force $folder | Out-Null
     $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $run = { (Get-ItemProperty $key -ErrorAction SilentlyContinue).Shtrihkadr }; $prior = & $run
     try {
-        St-Start 'a16f' @{ folders = @{ mode = 'separate'; videos = $folder } }; [void][Native]::SetCursorPos(5, 900); St-Recall 'Record'
+        St-Start 'a16f' @{ folders = @{ mode = 'separate'; videos = $folder }; video = @{ countdown = 5 }; general = @{ theme = 'light'; firstRunDone = $false } }; [void][Native]::SetCursorPos(5, 900); St-Recall 'Record'
         [void](St-Reach 'More'); Keys '{ENTER}'; [void](ById 'MoreCompact' 5)
         for ($i = 0; $i -lt 20 -and (St-Focused) -ne 'MoreCompact'; $i++) { Keys '{DOWN}' }; Keys '{ENTER}'
         Check 'Фокус: панель свёрнута, клавиатура на «Развернуть»' ([bool](WaitFor { (St-Focused) -eq 'Expand' } 4)) (St-Focused); Keys '{ENTER}'
         Check 'Фокус: панель развёрнута, клавиатура на «Ещё»' ([bool](WaitFor { (St-Focused) -eq 'More' } 4)) (St-Focused)
+        Check 'Фокус: подсказка первого запуска на экране' ([bool](ById 'CardClose-welcome' 5)); St-Monitor-Shot; $ok = ById 'CardClose-shot' 10; St-Recall 'Record'; Keys '{F6}'
+        $ok = $ok -and (St-Reach 'CardClose-shot'); Keys '{ENTER}'; [void](WaitFor { -not (ById 'CardClose-shot' 0.2) } 5)
+        Check 'Фокус: закрытая карточка отдала клавиатуру крестику соседней' ($ok -and [bool](WaitFor { (St-Focused) -eq 'CardClose-welcome' } 4)) (St-Focused); Keys '{ENTER}'
 
-        Pick-Scene; Front-Window $sceneWindow; $scene = $sceneWindow.Current.ProcessId; Keys '^%d'; Check 'Фокус: палитра открыта сочетанием' ([bool](ById 'InkPen' 8))
+        Pick-Scene; St-Recall 'Record'; $ok = St-Reach 'Record'; Keys '{ENTER}'
+        Check 'Фокус: при отсчёте клавиатура на «Отменить»' ($ok -and [bool](WaitFor { (St-Focused) -eq 'CountdownCancel' } 4)) (St-Focused); Keys '{ENTER}'
+        Check 'Фокус: после отмены отсчёта клавиатура не на «Запись»' ([bool](WaitFor { (St-Focused) -eq 'Source' } 4)) (St-Focused)
+
+        Front-Window $sceneWindow; $scene = $sceneWindow.Current.ProcessId; Keys '^%d'; Check 'Фокус: палитра открыта сочетанием' ([bool](ById 'InkPen' 8))
         $r = Scene-Rect; Drag ($r.X + 340) ($r.Y + 480) ($r.X + 470) ($r.Y + 540); Keys '{ESC}'; [void](WaitFor { -not (ById 'InkPen' 0.2) } 5)
         Check 'Фокус: после Esc с рисунком клавиатура снова у программы' ([bool](WaitFor { (St-Now).ProcessId -eq $scene } 4)) "процесс $((St-Now).ProcessId), сцена $scene"
 

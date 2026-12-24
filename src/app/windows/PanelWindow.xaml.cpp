@@ -294,7 +294,7 @@ void PanelWindow::focusMain() {
     Control target = Grip();
     switch (state.mode) {
     case PanelMode::Ready: target = state.compact ? Control(RecordButton()) : Control(SourceButton()); break;
-    case PanelMode::Countdown: target = state.compact ? Control(CancelButton()) : Control(SkipButton()); break;
+    case PanelMode::Countdown: target = CancelButton(); break;  // повторный Enter не должен начать запись раньше срока
     case PanelMode::Recording: target = PauseButton(); break;
     case PanelMode::Paused: target = ResumeButton(); break;
     case PanelMode::Attention:

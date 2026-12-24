@@ -185,7 +185,11 @@ void Panel::changed(AppChange change) {
     if (resized) relayout(true);
     // Кнопка под фокусом могла скрыться вместе с прежним рядом.
     const bool front = GetForegroundWindow() == host_->hwnd();
-    if (before != mode_ && front) page_->focusMain();
+    if (before != mode_ && front) {
+        // В компактном виде «Запись» встаёт на место «Отменить»: повторный Enter начал бы отсчёт заново.
+        if (mode_ == PanelMode::Ready && app().state().compact) page_->focusCompact();
+        else page_->focusMain();
+    }
     // Отложенно: закрываясь, меню возвращает фокус кнопке, которой в новом виде уже нет.
     const bool folded = std::exchange(compact_, app().state().compact);
     if (folded != compact_ && front)

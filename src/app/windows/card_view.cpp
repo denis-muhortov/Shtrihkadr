@@ -123,6 +123,7 @@ CardElement buildCard(const CardContent& content, FrameworkElement const& theme,
         close.Click([run = events.close](auto&&, auto&&) { run(); });
         place(grid, close, 0, 2);
         card.first = close;
+        card.close = close;
     }
 
     const bool hasPicture = !content.picture.empty();
