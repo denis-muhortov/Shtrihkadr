@@ -67,14 +67,20 @@ HRESULT makeAacType(const AudioFormat& format, winrt::com_ptr<IMFMediaType>& typ
 
 HRESULT Mp4Writer::open(const std::filesystem::path& file, IMFMediaType* videoType, IMFMediaType* audioType) {
     winrt::com_ptr<IMFAttributes> attributes;
+    winrt::com_ptr<IMFByteStream> bytes;
+    file_ = winrt::make_self<FileStream>();
     HrChain chain;
+    chain(file_->open(file));
+    if (FAILED(chain.hr)) return chain.hr;
+    chain(::MFCreateMFByteStreamOnStream(file_.get(), bytes.put()));
+    if (FAILED(chain.hr)) return chain.hr;
     chain(::MFCreateAttributes(attributes.put(), 2));
     if (FAILED(chain.hr)) return chain.hr;
-    // Контейнер задаётся явно: у временных файлов расширение может быть любым.
+    // Контейнер задаётся явно: по потоку без имени его не определить.
     chain(attributes->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4));
     chain(attributes->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING, TRUE));
     if (FAILED(chain.hr)) return chain.hr;
-    chain(::MFCreateSinkWriterFromURL(file.c_str(), nullptr, attributes.get(), writer_.put()));
+    chain(::MFCreateSinkWriterFromURL(nullptr, bytes.get(), attributes.get(), writer_.put()));
     if (FAILED(chain.hr)) return chain.hr;
     chain(addStream(writer_.get(), videoType, video_));
     if (audioType && SUCCEEDED(chain.hr)) chain(addStream(writer_.get(), audioType, audio_));
@@ -86,11 +92,19 @@ HRESULT Mp4Writer::finalize() {
     if (!writer_) return MF_E_INVALIDREQUEST;
     const HRESULT hr = writer_->Finalize();
     writer_ = nullptr;
-    return hr;
+    const HRESULT disk = file_->error();  // точнее: Media Foundation об отказе диска не знает
+    file_->close();
+    return FAILED(disk) ? disk : hr;
 }
 
 void Mp4Writer::close() {
     if (writer_) (void)finalize();
+    if (file_) file_->close();
+}
+
+HRESULT Mp4Writer::write(DWORD index, IMFSample* sample) {
+    const HRESULT disk = file_->error();
+    return FAILED(disk) ? disk : writer_->WriteSample(index, sample);
 }
 
 }  // namespace sk

@@ -152,8 +152,8 @@ TEST(SegmentsBackgroundFailureIsVisibleWithoutNewPackets) {
         pictures.clear();
     }
     for (int i = 0; i < 100 && !writer.error(); ++i) ::Sleep(50);
-    CHECK(writer.error().code != sk::ErrorCode::None);
-    CHECK(writer.finish().code != sk::ErrorCode::None);
+    CHECK_EQ(writer.error().code, sk::ErrorCode::AccessDenied);
+    CHECK_EQ(writer.finish().code, sk::ErrorCode::AccessDenied);
 
     // Записанное до отказа цело и осталось в списке.
     const auto stored = sk::loadManifest(temp.path);
