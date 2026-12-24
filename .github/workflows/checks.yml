@@ -2,7 +2,8 @@
 # прежнего прогона: правку сценария проверки не нужно ждать вместе со сборкой.
 # Пример: gh workflow run checks.yml -f run=<номер прогона windows>
 # Только сценарии приёмки: -f basic=false -f topics=session. Часть из них: -f only="A06;A12"
-# Дескрипторы, как на рабочем компьютере: -f basic=false -f topics= -f handles=quiet,trace -f cycles=50
+# Дескрипторы, как на рабочем компьютере: -f basic=false -f topics=none -f handles=quiet,trace -f cycles=50
+# Пустое значение GitHub заменяет значением по умолчанию, поэтому отказ пишется словом none.
 # Масштаб экрана 150 %: -f scale=150 -f topics=capture -f only=A04. Запись на два часа: -f topics=long -f minutes=120
 name: checks
 on:
@@ -20,11 +21,11 @@ on:
     inputs:
       run: { type: string, required: true, description: 'Номер прогона windows с установщиком' }
       basic: { type: boolean, default: true, description: 'Интерфейс и установщик' }
-      topics: { type: string, default: 'capture,session,settings,keyboard,folders,review,long', description: 'Сценарии приёмки' }
+      topics: { type: string, default: 'capture,session,settings,keyboard,folders,review,long', description: 'Сценарии приёмки, none — без них' }
       only: { type: string, default: '', description: 'Начала названий через точку с запятой' }
       scale: { type: string, default: '', description: 'Масштаб экрана в процентах, например 150' }
       minutes: { type: string, default: '', description: 'Длительность темы long в минутах' }
-      handles: { type: string, default: 'quiet', description: 'Серии scripts/check-handles.ps1' }
+      handles: { type: string, default: 'quiet', description: 'Серии scripts/check-handles.ps1, none — без них' }
       cycles: { type: string, default: '50', description: 'Записей в каждой серии' }
 permissions:
   contents: read
@@ -65,7 +66,7 @@ jobs:
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v8
-        if: ${{ inputs.topics != '' || inputs.handles != '' }}
+        if: ${{ (inputs.topics != '' && inputs.topics != 'none') || inputs.handles != 'none' }}
         with:
           name: probe
           path: build/probe
@@ -106,7 +107,7 @@ jobs:
         run: scripts/ci/ui-tests.ps1
 
       - name: Сценарии приёмки
-        if: ${{ !cancelled() && inputs.topics != '' && steps.start.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.topics != '' && inputs.topics != 'none' && steps.start.outcome == 'success' }}
         shell: powershell
         timeout-minutes: ${{ inputs.minutes != '' && 300 || 60 }}
         env: { TOPICS: '${{ inputs.topics }}', ONLY: '${{ inputs.only }}', SK_SCALE: '${{ inputs.scale }}', SK_LONG_MINUTES: '${{ inputs.minutes }}' }
@@ -114,7 +115,7 @@ jobs:
 
       # Без звука и с обычной защитой окон от захвата: так программа работает у пользователя.
       - name: Дескрипторы при повторных записях
-        if: ${{ !cancelled() && inputs.handles != '' && steps.start.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.handles != 'none' && steps.start.outcome == 'success' }}
         shell: powershell
         timeout-minutes: 45
         env: { SERIES: '${{ inputs.handles }}', CYCLES: '${{ inputs.cycles }}' }
