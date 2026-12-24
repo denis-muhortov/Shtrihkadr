@@ -91,3 +91,44 @@ Section 'Диаг2 · карточка, меню или запись' { Ses-Guar
         Check "Диаг2 $name" $true ('раз {0}; память {1:n1} -> {2:n1} МБ; всего {3}; {4}' -f $count, $memory, ($script:App.PrivateMemorySize64 / 1MB), $script:App.HandleCount, [HandleTypes]::Growth($before, $after))
     }
 } }
+
+# Кто держит закрытые меню и подсказки: программа или клиент UI Automation этого сценария.
+Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class PopupWindows {
+    delegate bool Visit(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Visit visit, IntPtr data);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
+    public static string Count(int process) {
+        int all = 0, visible = 0;
+        EnumWindows((w, d) => {
+            uint owner; GetWindowThreadProcessId(w, out owner); if (owner != process) return true;
+            var name = new StringBuilder(128); GetClassName(w, name, 128);
+            if (name.ToString().Contains("Popup")) { all++; if (IsWindowVisible(w)) visible++; }
+            return true;
+        }, IntPtr.Zero);
+        return all + " (видимых " + visible + ")";
+    }
+}
+'@
+Section 'Диаг3 · кто держит меню' { Ses-Guard 'диаг-меню' {
+    Ses-Start 'diag3' @{ audio = (Ses-Audio $false $false) }; Pick-Scene; $id = $script:App.Id
+    $menu = ById 'CameraModes' 5; $box = $menu.Current.BoundingRectangle; $camera = (ById 'Camera' 5).Current.BoundingRectangle; $menu = $null
+    $click = { param($r) [void][Native]::SetCursorPos($r.X + $r.Width / 2, $r.Y + $r.Height / 2); Start-Sleep -Milliseconds 80; [Native]::Press(); Start-Sleep -Milliseconds 40; [Native]::Release() }
+    $collect = { 1..3 | ForEach-Object { [GC]::Collect(); [GC]::WaitForPendingFinalizers() }; Start-Sleep 4 }
+    $steps = [ordered]@{
+        'разогрев мышью' = { & $click $box; Start-Sleep -Milliseconds 700; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 700 }
+        'меню мышью без UIA' = { & $click $box; Start-Sleep -Milliseconds 700; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 700 }
+        'подсказка мышью' = { [void][Native]::SetCursorPos($camera.X + 9, $camera.Y + 9); Start-Sleep -Milliseconds 200; [void][Native]::SetCursorPos($camera.X + 12, $camera.Y + 12); Start-Sleep -Milliseconds 1600; [void][Native]::SetCursorPos(5, 900); Start-Sleep -Milliseconds 700 }
+        'меню через UIA' = { & $click $box; [void](Ses-Wait 'ShotMonitor' 5); Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 700 }
+        'покой 20 с' = { Start-Sleep -Milliseconds 1350 }
+    }
+    foreach ($name in $steps.Keys) {
+        & $collect; $before = [HandleTypes]::Count($script:App.Handle); $windows = [PopupWindows]::Count($id)
+        for ($i = 0; $i -lt 15; $i++) { & $steps[$name] }; Start-Sleep 3
+        $after = [HandleTypes]::Count($script:App.Handle); $middle = [PopupWindows]::Count($id); & $collect; $clean = [HandleTypes]::Count($script:App.Handle)
+        Check "Диаг3 $name" $true ("окон Popup $windows -> $middle -> $([PopupWindows]::Count($id)); прирост: $([HandleTypes]::Growth($before, $after)); после сборки мусора сценария: $([HandleTypes]::Growth($before, $clean))")
+    }
+} }
