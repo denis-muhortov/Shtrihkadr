@@ -221,12 +221,20 @@ Section 'Диагностика без путей и названий окон' 
         St-Start 'report'; Pick-Scene; Check 'Есть запись для журнала' ([bool](St-Record $script:Files)); St-Settings 'SettingsNavData'
         Press-Id 'SettingsReportShow'; $box = ById 'SettingsReportText' 8
         $report = WaitFor { $v = $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value; if ($v -match 'app\.start') { $v } } 8
-        Check 'Отчёт содержит журнал' ([bool]$report); $secret = 'Тестовая сцена', $env:USERNAME, 'sk-ui', 'AppData', 'Users', 'Запись_', '.mp4'
+        Check 'Отчёт содержит журнал' ([bool]$report)
+        $encoder = @([regex]::Matches("$report", 'record\.encoder (hardware name=[^\r\n]+|software name=[^\r\n]+ reason=[^\r\n]+)') | ForEach-Object Value)
+        Check 'D4: в отчёте кодировщик, который писал ролик' ($encoder.Count -eq 1 -and "$report" -match 'record\.profile') ($encoder -join '; '); $secret = 'Тестовая сцена', $env:USERNAME, 'sk-ui', 'AppData', 'Users', 'Запись_', '.mp4'
         $found = @($secret | Where-Object { "$report" -like "*$_*" })
         Check 'В отчёте нет путей, имён файлов и окон' ($report -and $found.Count -eq 0) ($found -join ', ')
         $log = Get-Content "$($script:Data)\logs\events.log" -Raw -Encoding UTF8; $found = @($secret | Where-Object { "$log" -like "*$_*" })
         Check 'Их нет и в самом журнале' ($log -and $found.Count -eq 0) ($found -join ', '); [System.Windows.Forms.Clipboard]::Clear()
         Press-Id 'SettingsReportCopy'; $clip = WaitFor { [System.Windows.Forms.Clipboard]::GetText() } 5
-        Check 'Отчёт копируется' (("$clip" -replace '\s') -eq ("$report" -replace '\s')); Shot 'Диагностика'; St-Close '*Настройки*'
+        Check 'Отчёт копируется' (("$clip" -replace '\s') -eq ("$report" -replace '\s')); Shot 'Диагностика'
+        # Окно «Сохранить как» системное и держит поток программы, поэтому нажатие идёт с клавиатуры, а не через UIA.
+        $file = Join-Path $env:LOCALAPPDATA "sk-report-$PID.txt"; $typed = $file -replace '([+^%~(){}\[\]])', '{$1}'; Remove-Item $file -ErrorAction SilentlyContinue
+        (ById 'SettingsReportSave').SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Seconds 2
+        [System.Windows.Forms.SendKeys]::SendWait('^a'); [System.Windows.Forms.SendKeys]::SendWait("$typed{ENTER}"); $saved = WaitFor { if (Test-Path $file) { Get-Content $file -Raw -Encoding UTF8 } } 10
+        Check 'D4: в сохранённом отчёте та же строка о кодировщике' ($encoder -and "$saved".Contains($encoder[0])) "символов $("$saved".Length)"; Shot 'Диагностика-сохранена'
+        Remove-Item $file -ErrorAction SilentlyContinue; St-Close '*Настройки*'
     } finally { Stop-App }
 }

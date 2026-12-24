@@ -18,7 +18,7 @@ function St-Tour([string]$tag) {
     Pick-Scene; St-Visible 'панель' 'Source', 'Microphone', 'Speaker', 'Record', 'Camera', 'CameraModes', 'More'; St-Names "панель, $tag"; Shot "A16-$tag-панель"
     Press-Id 'More'; St-Names "меню, $tag"; Keys '{ESC}'
     Press-Id 'Source'  # у вкладки «Окно» строки — названия чужих окон, поэтому надписи проверяются на двух других
-    foreach ($tab in 'Screen', 'Region') { Press-Id "SourceTab$tab"; Start-Sleep -Milliseconds 500; St-Visible "выбор источника, $tab" 'SourceTabScreen', 'SourceTabWindow', 'SourceTabRegion', 'SourceSummary', 'SourceDone'; Shot "A16-$tag-источник-$tab" }
+    foreach ($tab in 'Screen', 'Region') { Press-Id "SourceTab$tab"; Start-Sleep -Milliseconds 500; St-Visible "выбор источника, $tab" 'SourceTabScreen', 'SourceTabWindow', 'SourceTabRegion', 'SourceMasks', 'SourceSummary', 'SourceDone'; Shot "A16-$tag-источник-$tab" }
     Press-Id 'SourceTabWindow'; Start-Sleep -Milliseconds 700; $lost = St-Offscreen 'SourceSearch', 'SourceSummary', 'SourceDone'; Check "A16 $tag`: список окон целиком на экране" (-not $lost) $lost; St-Names "выбор источника, $tag"; Shot "A16-$tag-источник"; Keys '{ESC}'
     St-Settings 'SettingsNavKeys'; St-Visible 'настройки' 'SettingsTitle', 'SettingsNavData', 'SettingsHotkeystartRecordingChange'
     Shot "A16-$tag-настройки"; St-Close '*Настройки*'; $known = St-Known $script:Files '*.mp4'; Press-Id 'Record'

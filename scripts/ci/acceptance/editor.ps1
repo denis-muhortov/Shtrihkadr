@@ -30,6 +30,12 @@ function Ed-Review {
     if (-not (ById 'ShotCanvas' 10)) { throw 'Проверка снимка не открылась' }; Start-Sleep -Milliseconds 700
 }
 function Ed-Asks { [bool](ById 'PrimaryButton' 5) }
+# «Отмена» в вопросе о закрытии: он уходит, а клавиатура снова работает в редакторе без щелчка мышью.
+function Ed-Stay {
+    Keys '{ESC}'; $edGone = [bool](WaitFor { -not (ById 'PrimaryButton' 0.2) } 5); Check 'D3: Esc убирает вопрос о закрытии' $edGone
+    $edOn = WaitFor { $f = St-Focused; if ($f -like 'Shot*' -or $f -like 'Tool*') { $f } } 5
+    Check 'D3: после отказа фокус в редакторе' ([bool]$edOn) "$(St-Now | ForEach-Object { "$($_.ControlType.ProgrammaticName) $($_.AutomationId) $($_.ClassName)" })"
+}
 
 Section 'D3 · Сохранение не закрывает редактор' {
     $done = $false
@@ -55,6 +61,9 @@ Section 'D3 · Сохранение не закрывает редактор' {
         # Tab уходит следом за Enter: успеет ли запись файла раньше, неважно, фокус у «Сохранить» остаться не должен.
         [void](St-Reach 'ShotSave'); $new = Ed-Files { [System.Windows.Forms.SendKeys]::SendWait('{ENTER}{TAB}') }
         Check 'D3: уведённый фокус не возвращается' ($new.Count -eq 1 -and (St-Focused) -ne 'ShotSave') "новых $($new.Count), фокус $(St-Focused)"
+        # Клавишу держат дольше, чем пишется файл: каждый повтор пришёлся бы уже на свободную кнопку.
+        [void](St-Reach 'ShotSave'); $new = Ed-Files { [SkAcceptSettings]::Hold(0, 0x0D, 6, 500) }; Check 'D3: удержание Enter даёт один файл' ($new.Count -eq 1) "новых $($new.Count)"
+        $new = Ed-Files { [SkAcceptSettings]::Hold(0x11, 0x53, 6, 500) }; Check 'D3: удержание Ctrl+S даёт один файл' ($new.Count -eq 1) "новых $($new.Count)"
         Check 'D3: исходный файл не изменён' ((Get-FileHash $original.FullName).Hash -eq $hash)
         Check 'D3: сохранённый снимок закрывается без вопроса' (Close-Shot); Stop-App; $done = $true
     } finally { St-Clean $done 'D3-сохранение' }
@@ -64,8 +73,8 @@ Section 'D3 · Правки после сохранения' {
     $done = $false
     try {
         [void](Ed-Copy 'd3e'); Ed-Draw 0.3; $first = @(Ed-Files { Keys '^s' }); Check 'D3: первый вариант сохранён' ($first.Count -eq 1); Ed-Draw 0.6
-        Check 'D3: с новой правкой окно спрашивает' (-not (Close-Shot 2) -and (Ed-Asks)); Shot 'D3-вопрос'; Keys '{ESC}'
-        Check 'D3: отказ от закрытия оставляет правку' ([bool](ById 'ShotCanvas' 2)); Ed-Front; $second = @(Ed-Files { Keys '^s' })
+        Check 'D3: с новой правкой окно спрашивает' (-not (Close-Shot 2) -and (Ed-Asks)); Shot 'D3-вопрос'; Ed-Stay
+        Check 'D3: отказ от закрытия оставляет правку' ([bool](ById 'ShotCanvas' 2)); $second = @(Ed-Files { Keys '^s' })
         $n = if ($first -and $second) { Ed-Differ $first[0].FullName $second[0].FullName } else { 0 }
         Check 'D3: новая правка попала в следующий файл' ($second.Count -eq 1 -and $n -gt 50) "отличается точек $n"
         Check 'D3: после сохранения вопроса нет' (Close-Shot); Stop-App; $done = $true
@@ -83,10 +92,23 @@ Section 'D3 · Папка недоступна' {
         Ed-Draw 0.6; Remove-Item $script:Files -Force; [void](New-Item -ItemType Directory $script:Files)
         $late = @(Ed-Files { Press-Id 'CardAction-folder-editor-0' }); Check 'D3: повтор сохраняет прежний вариант одним файлом' ($late.Count -eq 1) "новых $($late.Count)"
         Check 'D3: новая правка не выдана за сохранённую' (Ed-Says 'Сохранён прежний вариант*') (Ed-Status); Shot 'D3-поздний-ответ'
-        Check 'D3: окно с новой правкой спрашивает' (-not (Close-Shot 2) -and (Ed-Asks)); Keys '{ESC}'; Ed-Front; $full = @(Ed-Files { Keys '^s' })
+        Check 'D3: окно с новой правкой спрашивает' (-not (Close-Shot 2) -and (Ed-Asks)); Ed-Stay; $full = @(Ed-Files { Keys '^s' })
         $n = if ($late -and $full) { Ed-Differ $late[0].FullName $full[0].FullName } else { 0 }
         Check 'D3: новая правка сохранена отдельно' ($full.Count -eq 1 -and $n -gt 50) "отличается точек $n"; Check 'D3: окно закрывается без вопроса' (Close-Shot); Stop-App; $done = $true
     } finally { St-Clean $done 'D3-папка' }
+}
+
+# Новые правки уже скопированы, а в файл дописывается вариант без них: сохранёнными их считать нельзя.
+Section 'D3 · Копия и поздняя запись' {
+    $done = $false
+    try {
+        [void](Ed-Copy 'd3c'); Ed-Draw 0.3; Remove-Item $script:Files -Recurse -Force; [void](New-Item -ItemType File $script:Files); Keys '^s'
+        Check 'D3: первый вариант не записан' (Ed-Says 'Снимок не сохранён*') (Ed-Status); Ed-Draw 0.6; [System.Windows.Forms.Clipboard]::Clear(); Keys '^c'
+        Check 'D3: новый вариант скопирован' (Ed-Says 'Снимок скопирован*') (Ed-Status); Remove-Item $script:Files -Force; [void](New-Item -ItemType Directory $script:Files)
+        $late = @(Ed-Files { Press-Id 'CardAction-folder-editor-0' })
+        Check 'D3: скопированная правка не выдана за сохранённую в файл' ($late.Count -eq 1 -and (Ed-Says 'Сохранён прежний вариант*')) (Ed-Status)
+        Check 'D3: отданный в буфер вариант закрывается без вопроса' (Close-Shot); Stop-App; $done = $true
+    } finally { St-Clean $done 'D3-копия' }
 }
 
 Section 'D3 · Редактор во время записи' {
@@ -97,8 +119,8 @@ Section 'D3 · Редактор во время записи' {
         Check 'D3: «Стоп» доступен рядом с редактором' (-not $lost -and (ById 'Stop').Current.IsEnabled) $lost; Shot 'D3-во-время-записи'
         $new = Ed-Files { Press-Id 'ShotSave' }; Check 'D3: проверенный снимок сохранён, запись идёт, окно открыто' ($new.Count -eq 1 -and [bool](ById 'Pause' 2) -and [bool](ById 'ShotCanvas' 2)) "новых $($new.Count)"
         Check 'D3: до закрытия окна рисование не вернулось' (-not (ById 'InkPen' 0.3)); Check 'D3: окно закрылось без вопроса' (Close-Shot)
-        Check 'D3: рисование вернулось после закрытия' ([bool](ById 'InkPen' 5)); Press-Id 'Pause'; [void](ById 'Resume' 5); Ed-Review; [void](Ed-Files { Press-Id 'ShotSave' }); [void](Close-Shot)
-        Check 'D3: пауза после закрытия осталась паузой' ([bool](ById 'Resume' 3)); Press-Id 'Resume'; Check 'D3: запись продолжена' ([bool](ById 'Pause' 5))
+        Check 'D3: рисование вернулось после закрытия' ([bool](ById 'InkPen' 5)); Press-Id 'Pause'; [void](ById 'Resume' 5); Ed-Review; $new = Ed-Files { Press-Id 'ShotSave' }; $closed = Close-Shot
+        Check 'D3: пауза после закрытия осталась паузой' ($new.Count -eq 1 -and $closed -and [bool](ById 'Resume' 3)) "новых $($new.Count), закрыт $closed"; Press-Id 'Resume'; Check 'D3: запись продолжена' ([bool](ById 'Pause' 5))
         Ed-Review; $video = St-Stop $script:Files; Check 'D3: «Стоп» при открытом редакторе сохраняет ролик' ([bool]$video); Check 'D3: редактор пережил остановку' ([bool](ById 'ShotCanvas' 2))
         $new = Ed-Files { Press-Id 'ShotSave' }; Check 'D3: снимок сохраняется после остановки' ($new.Count -eq 1) "новых $($new.Count)"; Check 'D3: и закрывается без вопроса' (Close-Shot); Stop-App; $done = $true
     } finally { St-Clean $done 'D3-запись' }

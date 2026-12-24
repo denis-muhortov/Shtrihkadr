@@ -6,6 +6,13 @@ public static class SkAcceptSettings {
     [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr window, int id, uint mods, uint key);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr window, int id);
     [DllImport("user32.dll")] static extern int GetSysColor(int index);
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    // Клавишу держат: нажатий несколько, отпускание одно. SendKeys так не умеет.
+    public static void Hold(byte with, byte key, int times, int pause) {
+        if (with != 0) keybd_event(with, 0, 0, UIntPtr.Zero);
+        try { for (int i = 0; i < times; i++) { keybd_event(key, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(pause); } }
+        finally { keybd_event(key, 0, 2, UIntPtr.Zero); if (with != 0) keybd_event(with, 0, 2, UIntPtr.Zero); }
+    }
     // Фон окна в действующей теме Windows, RRGGBB.
     public static int WindowColor() { int c = GetSysColor(5); return (c & 255) << 16 | (c & 0xFF00) | (c >> 16) & 255; }
     [StructLayout(LayoutKind.Sequential)] struct Contrast { public uint size; public uint flags; public IntPtr scheme; }
@@ -116,11 +123,14 @@ function St-Record([string]$dir) {
 }
 function St-Monitor-Shot { Press-Id 'CameraModes'; Press-Id 'ShotMonitor' }
 function St-Take([string]$dir) { $known = St-Known $dir '*.png'; St-Monitor-Shot; St-New $dir '*.png' $known }
+# Элементы, которых нет, которые вышли за экран или срезаны краем своего окна: внутри окна до края всегда есть поле.
 function St-Offscreen([string[]]$ids) {
     $w = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     @(foreach ($id in $ids) {
         $e = ById $id 3; if ($e) { $r = $e.Current.BoundingRectangle }
-        if (-not $e -or $r.Width -le 0 -or $r.Left -lt $w.Left -or $r.Top -lt $w.Top -or $r.Right -gt $w.Right -or $r.Bottom -gt $w.Bottom) { $id }
+        if (-not $e -or $r.Width -le 0 -or $r.Left -lt $w.Left -or $r.Top -lt $w.Top -or $r.Right -gt $w.Right -or $r.Bottom -gt $w.Bottom) { $id; continue }
+        $own = St-Root $id | Select-Object -First 1; if (-not $own) { continue }; $o = $own.Current.BoundingRectangle
+        if ($r.Left -lt $o.Left + 2 -or $r.Top -lt $o.Top + 2 -or $r.Right -gt $o.Right - 2 -or $r.Bottom -gt $o.Bottom - 2) { "$id срезан окном" }
     }) -join ', '
 }
 
@@ -144,11 +154,12 @@ function St-Dotted($element) {
     $w -ge 8 -and $h -ge 6 -and [SkAcceptSettings]::Dotted([SkAcceptSettings]::Screen([int]$b.X, [int]$b.Y, $w, $h), $w, $h)
 }
 # Видимые надписи, сокращённые многоточием. $allow — названия окон и файлов: у них длина любая.
+# У надписи со своим многоточием («Скрыть участок…») оно, наоборот, обязано быть видно: иначе конец срезан.
 function St-Cut([string[]]$allow = @()) {
     $texts = St-Condition $UIA::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text)
     @(foreach ($root in Roots) { foreach ($e in $root.FindAll($Descendants, $texts)) {
-        $name = $e.Current.Name; if ($e.Current.IsOffscreen -or -not $name -or $name -match '(…|\.\.\.)$' -or ($allow | Where-Object { $name -like $_ })) { continue }
-        if (St-Dotted $e) { "$($e.Current.AutomationId) «$name»" }
+        $name = $e.Current.Name; if ($e.Current.IsOffscreen -or -not $name -or ($allow | Where-Object { $name -like $_ })) { continue }
+        if ((St-Dotted $e) -ne ($name -match '(…|\.\.\.)$')) { "$($e.Current.AutomationId) «$name»" }
     } }) -join '; '
 }
 function St-Click($element) { $r = $element.Current.BoundingRectangle; St-Mouse ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2) }
