@@ -80,7 +80,12 @@ void showVolume(FrameworkElement const& anchor, AudioFlow flow) {
     slider.Value(std::lround(gain * 100));
     Automation::AutomationProperties::SetName(slider, hstring{title + L", проценты"});
     Automation::AutomationProperties::SetAutomationId(slider, input ? L"MicrophoneGain" : L"SpeakerGain");
-    slider.ValueChanged([flow](auto&&, Primitives::RangeBaseValueChangedEventArgs const& args) {
+    // Свою подсказку бегунок открывал бы новым окном (см. ui_menu.cpp), поэтому число стоит рядом с названием.
+    slider.IsThumbToolTipEnabled(false);
+    const auto percent = [](double value) { return std::to_wstring(std::lround(value)) + L" %"; };
+    const auto number = ui::text(percent(slider.Value()), L"SkTextStrong");
+    slider.ValueChanged([flow, number, percent](auto&&, Primitives::RangeBaseValueChangedEventArgs const& args) {
+        number.Text(hstring{percent(args.NewValue())});
         app().setGain(flow, static_cast<float>(args.NewValue() / 100));
     });
 
@@ -88,6 +93,7 @@ void showVolume(FrameworkElement const& anchor, AudioFlow flow) {
     content.Width(240);
     content.Spacing(4);
     content.Children().Append(ui::text(title, L"SkText"));
+    content.Children().Append(number);
     content.Children().Append(slider);
     content.Children().Append(ui::text(L"Меняет только файл. 100 % — без изменения.", L"SkCaption"));
 
@@ -168,11 +174,10 @@ void showMoreMenu(FrameworkElement const& anchor, HWND owner, int overflow) {
     const bool session = state.mode == PanelMode::Recording || state.mode == PanelMode::Paused ||
                          state.mode == PanelMode::Attention;
     if (session) add(menu, ui::menuItem(Command::CheckFrame), L"MoreCheckFrame");
-    if (overflow >= 2) {
-        const auto shots = ui::nestedMenu(nested, Icon::Screenshot, L"Снимок", L"MoreShots");
-        appendShotModes(shots.Items());
-        menu.Items().Append(shots);
-    }
+    const auto shots = ui::nestedMenu(nested, Icon::Screenshot, L"Снимок", L"MoreShots");
+    appendShotModes(shots.Items());
+    shots.Visibility(overflow >= 2 ? Visibility::Visible : Visibility::Collapsed);
+    menu.Items().Append(shots);
     menu.Items().Append(pointerMenu(nested));
     menu.Items().Append(ui::menuSeparator());
 

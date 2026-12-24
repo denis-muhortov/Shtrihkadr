@@ -17,13 +17,24 @@ T reused(FrameworkElement const& anchor, std::wstring_view kind) {
     const auto xaml = anchor.XamlRoot();
     const auto root = xaml ? xaml.Content().try_as<FrameworkElement>() : nullptr;
     const auto key = winrt::box_value(hstring{std::wstring(L"SkPopup").append(kind)});
+    const auto busy = winrt::box_value(hstring{std::wstring(L"SkPopupBusy").append(kind)});
     T flyout{nullptr};
     if (root) flyout = root.Resources().TryLookup(key).try_as<T>();
-    // Ещё открытое не трогаем: его содержимое сменилось бы на глазах.
-    if (!flyout || flyout.IsOpen()) {
+    // Открытое и ещё закрывающееся не трогаем: содержимое сменилось бы на глазах, а повторный показ WinUI пропустила бы.
+    if (!flyout || flyout.IsOpen() || root.Resources().HasKey(busy)) {
         flyout = T();
         flyout.ShouldConstrainToRootBounds(false);
-        if (root) root.Resources().Insert(key, flyout);
+        if (root) {
+            const auto weak = winrt::make_weak(root);
+            flyout.Closing([weak, busy](auto&&, auto&&) {
+                if (const auto owner = weak.get()) owner.Resources().Insert(busy, winrt::box_value(true));
+            });
+            flyout.Closed([weak, busy](auto&&, auto&&) {
+                if (const auto owner = weak.get()) owner.Resources().TryRemove(busy);
+            });
+            root.Resources().Insert(key, flyout);
+            root.Resources().TryRemove(busy);
+        }
     }
     flyout.AreOpenCloseAnimationsEnabled(!app().state().reducedMotion);
     return flyout;

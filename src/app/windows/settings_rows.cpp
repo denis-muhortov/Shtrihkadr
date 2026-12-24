@@ -185,6 +185,7 @@ Slider Form::slider(const Label& label, const Range& range, std::function<double
     bar.SmallChange(range.step);
     bar.Width(180);
     bar.MinHeight(36);
+    bar.IsThumbToolTipEnabled(false);  // число стоит рядом, а подсказка бегунка каждый раз занимала бы новое окно
     auto shown = ui::text(L"");
     shown.MinWidth(56);
     shown.VerticalAlignment(VerticalAlignment::Center);

@@ -24,7 +24,8 @@ void bindCommand(mux::Controls::Primitives::ButtonBase const& button, Command co
 std::wstring hotkeyOf(Command command);
 
 // Подсказка при наведении и фокусе клавиатуры; пустая строка убирает. ToolTipService не использовать: см. ui_tip.cpp.
-void setTip(mux::FrameworkElement const& element, std::wstring_view value);
+// describe: текст говорит больше, чем имя элемента, и нужен экранному диктору.
+void setTip(mux::FrameworkElement const& element, std::wstring_view value, bool describe = false);
 
 // Пустое меню окна, в котором стоит anchor: одно на вид (kind), его надо заполнить и показать. Раскрывается отдельным
 // окном и не обрезается панелью. Обработчики самого меню не копить: оно то же самое при следующем вызове.

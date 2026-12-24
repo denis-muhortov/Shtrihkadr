@@ -50,6 +50,10 @@ public static class Native {
     }
     public static void Minimize(IntPtr window) { ShowWindow(window, 6); }
     public static void Restore(IntPtr window) { ShowWindow(window, 9); }
+    // Наведение: программа узнаёт о нём из ввода мыши, одного SetCursorPos машине без мыши мало.
+    public static void Hover(int x, int y) {
+        SetCursorPos(x - 3, y); mouse_event(1, 2, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(30); mouse_event(1, 1, 0, 0, UIntPtr.Zero);
+    }
     public static void Press() { mouse_event(2, 0, 0, 0, UIntPtr.Zero); }
     public static void Release() { mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
     // Панель и карточки (WS_EX_TOOLWINDOW), у которых рамка Windows отняла место у содержимого.

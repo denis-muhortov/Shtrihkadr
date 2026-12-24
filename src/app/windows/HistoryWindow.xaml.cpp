@@ -58,9 +58,9 @@ void HistoryWindow::init(std::function<void(sk::HistoryFilter)> choose) {
         filters_.push_back({button, mark});
         ++index;
     }
-    sk::ui::setTip(VideoFolder(), L"Открыть папку с видео");
-    sk::ui::setTip(ShotFolder(), L"Открыть папку со снимками");
-    sk::ui::setTip(EmptySettings(), L"Включить историю в настройках");
+    sk::ui::setTip(VideoFolder(), L"Открыть папку с видео", true);
+    sk::ui::setTip(ShotFolder(), L"Открыть папку со снимками", true);
+    sk::ui::setTip(EmptySettings(), L"Включить историю в настройках", true);
     VideoFolder().Click([](auto&&, auto&&) { sk::app().execute(sk::Command::OpenVideoFolder); });
     ShotFolder().Click([](auto&&, auto&&) { sk::app().execute(sk::Command::OpenShotFolder); });
     EmptySettings().Click([](auto&&, auto&&) {

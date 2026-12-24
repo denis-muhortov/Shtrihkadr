@@ -135,7 +135,7 @@ StackPanel HistoryRow::buildInfo() {
     title_ = ui::text(name_, L"SkTextStrong");
     title_.TextWrapping(TextWrapping::NoWrap);
     title_.TextTrimming(TextTrimming::CharacterEllipsis);
-    ui::setTip(title_, pathFromUtf8(item_.path).wstring());
+    ui::setTip(title_, pathFromUtf8(item_.path).wstring(), true);
     info.Children().Append(title_);
 
     editor_ = Grid();

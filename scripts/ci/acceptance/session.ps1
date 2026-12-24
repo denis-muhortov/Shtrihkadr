@@ -325,25 +325,34 @@ Section 'Стабильность: 50 циклов записи' { Ses-Guard 'ц
 # WinUI оставляет Windows по паре объектов с каждого нового окна-всплывашки: меню и подсказка обязаны служить повторно.
 Section 'Стабильность: меню и подсказки' { Ses-Guard 'меню' {
     Ses-Start 'menus' @{ audio = (Ses-Audio $false $false) }; Pick-Scene; $camera = ById 'Camera' 5; $box = $camera.Current.BoundingRectangle
-    $away = { [void][Native]::SetCursorPos(5, 900); Start-Sleep -Milliseconds 500 }
-    $hover = { [void][Native]::SetCursorPos($box.X + 9, $box.Y + 9); Start-Sleep -Milliseconds 100; [void][Native]::SetCursorPos($box.X + 14, $box.Y + 14) }
-    & $away; & $hover; $tip = ById 'Tip' 4; $text = $(if ($tip) { $tip.Current.Name }); $at = $(if ($tip) { $tip.Current.BoundingRectangle }); Shot 'подсказка'
-    Check 'Подсказка при наведении называет действие' ($text -and $text.StartsWith($camera.Current.Name)) "«$text»"
+    $away = { [Native]::Hover(5, 900); Start-Sleep -Milliseconds 500 }; $title = $camera.Current.Name
+    # Подсказка именно этой кнопки: у кнопки с фокусом бывает своя.
+    $hover = { [Native]::Hover($box.X + 14, $box.Y + 14); WaitFor { $shown = ById 'Tip' 0; if ($shown -and $shown.Current.Name.StartsWith($title)) { $shown } } 4 }
+    & $away; $tip = & $hover; $text = $(if ($tip) { $tip.Current.Name }); $at = $(if ($tip) { $tip.Current.BoundingRectangle }); Shot 'подсказка'
+    Check 'Подсказка при наведении называет действие' ([bool]$text) "«$text», кнопка «$title»"
     Check 'Подсказка не закрывает свою кнопку' ($at -and -not $at.IntersectsWith($box)) "подсказка $at, кнопка $box"
     & $away; Check 'Подсказка исчезает, когда указатель ушёл' (-not (ById 'Tip' 0.3))
-    & $hover; [void](ById 'Tip' 4); Ses-Hot '^% '; Start-Sleep -Milliseconds 700
+    [void](& $hover); Ses-Hot '^% '; Start-Sleep -Milliseconds 700
     Check 'Подсказка исчезает вместе со скрытой панелью' (-not (ById 'Tip' 0.3) -and @([Native]::Affinity($script:App.Id) | Where-Object { $_ -like '*Popup*' }).Count -eq 0) ([Native]::Affinity($script:App.Id) -join ', ')
     & $away; Ses-Hot '^% '; [void](ById 'Camera' 5)
+    # Меню одно и то же: при новом открытии оно обязано показать свежее состояние, а сразу после Esc — открыться.
+    $halo = { Press-Id 'More'; Press-Id 'MorePointer'; $item = Ses-Wait 'PointerHalo' 5; $item.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
+    $was = & $halo; Press-Id 'PointerHalo'; Start-Sleep -Milliseconds 500; $now = & $halo; Press-Id 'PointerHalo'; Start-Sleep -Milliseconds 500; $again = & $halo
+    Check 'Вложенное меню при новом открытии показывает новое состояние' ($was -ne $now -and $was -eq $again) "$was -> $now -> $again"
+    Keys '{ESC}'; Keys '{ESC}'; Start-Sleep -Milliseconds 400; [void](Use-Element (ById 'CameraModes')); [void](Ses-Wait 'ShotMonitor' 5)
+    Ses-Hot '{ESC}'; Start-Sleep -Milliseconds 40; [void](Use-Element (ById 'CameraModes')); Start-Sleep -Milliseconds 600
+    Check 'Меню открывается и сразу после закрытия' ([bool](Ses-Wait 'ShotMonitor' 3)); Keys '{ESC}'; Start-Sleep -Milliseconds 400
     $steps = [ordered]@{
         'меню снимка' = { Press-Id 'CameraModes'; [void](Ses-Wait 'ShotMonitor' 5); Keys '{ESC}'; Start-Sleep -Milliseconds 400 }
         'меню «Ещё» с вложенным' = { Press-Id 'More'; Press-Id 'MorePointer'; [void](Ses-Wait 'PointerHalo' 5); Keys '{ESC}'; Keys '{ESC}'; Start-Sleep -Milliseconds 400 }
-        'подсказка' = { & $hover; [void](ById 'Tip' 4); & $away }
-    }
+        'подсказка' = { if (& $hover) { $script:Tips++ }; & $away }
+    }; $script:Tips = 0
     foreach ($name in $steps.Keys) {
         1..3 | ForEach-Object { & $steps[$name] }; & $away; Start-Sleep 3; $before = [HandleTypes]::Count($script:App.Handle)
         1..15 | ForEach-Object { & $steps[$name] }; & $away; Start-Sleep 3; $after = [HandleTypes]::Count($script:App.Handle)
         Check "Стабильность: $name, 15 раз без роста дескрипторов" ($after['Composition'] - $before['Composition'] -le 4 -and $after['Event'] - $before['Event'] -le 8) ([HandleTypes]::Growth($before, $after))
     }
+    Check 'Подсказка появилась каждый раз' ($script:Tips -eq 18) "раз: $script:Tips из 18"
 } }
 
 Section 'Стабильность: занятый процессор' { Ses-Guard 'нагрузка' {
