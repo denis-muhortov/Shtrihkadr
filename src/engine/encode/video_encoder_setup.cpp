@@ -4,6 +4,8 @@
 #include <wmcodecdsp.h>
 
 #include <algorithm>
+#include <iterator>
+#include <string>
 
 namespace sk {
 namespace {
@@ -25,6 +27,24 @@ void commonVideoAttributes(HrChain& chain, IMFMediaType* type, SizeI frame, int 
     chain(type->SetUINT32(MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709));
     chain(type->SetUINT32(MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709));
     chain(type->SetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235));
+}
+
+// Для журнала годится только латиница: знак ® и подобные отбрасываются.
+std::string textAttribute(IMFAttributes* attributes, REFGUID key) {
+    wchar_t text[96]{};
+    if (FAILED(attributes->GetString(key, text, static_cast<UINT32>(std::size(text)), nullptr))) return {};
+    std::string out;
+    for (const wchar_t* c = text; *c; ++c)
+        if (*c >= L' ' && *c < 0x7F) out.push_back(static_cast<char>(*c));
+    return out;
+}
+
+std::string guidText(REFGUID id) {
+    wchar_t text[40]{};
+    if (::StringFromGUID2(id, text, static_cast<int>(std::size(text))) != 39) return {};
+    std::string out;
+    for (int i = 1; i < 37; ++i) out.push_back(static_cast<char>(text[i]));  // без фигурных скобок
+    return out;
 }
 
 }  // namespace
@@ -66,7 +86,16 @@ Error H264Encoder::openSoftware() {
     const HRESULT hr = ::CoCreateInstance(CLSID_CMSH264EncoderMFT, nullptr, CLSCTX_INPROC_SERVER,
                                           __uuidof(IMFTransform), mft_.put_void());
     if (FAILED(hr)) return mfError(ErrorCode::EncoderUnavailable, hr);
+    identity_.name = "Microsoft H264 Encoder MFT";
+    identity_.id = guidText(CLSID_CMSH264EncoderMFT);
     return configure();
+}
+
+void H264Encoder::readIdentity() {
+    identity_.name = textAttribute(activate_.get(), MFT_FRIENDLY_NAME_Attribute);
+    identity_.vendor = textAttribute(activate_.get(), MFT_ENUM_HARDWARE_VENDOR_ID_Attribute);
+    GUID id{};
+    identity_.id = SUCCEEDED(activate_->GetGUID(MFT_TRANSFORM_CLSID_Attribute, &id)) ? guidText(id) : std::string{};
 }
 
 Error H264Encoder::openHardware() {
@@ -89,8 +118,13 @@ Error H264Encoder::openHardware() {
             last = mfError(ErrorCode::EncoderUnavailable, activated);
         } else {
             last = configure();
-            if (!last) return {};
+            if (!last) {
+                readIdentity();
+                return {};
+            }
         }
+        ++identity_.skipped;
+        identity_.skippedError = last;
         release();
     }
     return last;

@@ -55,6 +55,29 @@ TEST(handles_encoders_are_released) {
     }));
 }
 
+// Аппаратный кодировщик активирует драйвер видеокарты: программный о нём ничего не говорит.
+TEST(handles_hardware_encoder_is_released) {
+    const EncodeProfile profile = record::encodeProfile({1204, 680}, VideoSettings{});
+    std::string name;
+    const auto once = [&](int frames) {
+        auto encoder = VideoEncoder::create(profile, EncoderKind::Hardware);
+        if (!encoder) return false;
+        name = encoder.value()->identity().name;
+        std::vector<VideoPacket> packets;
+        Image frame({1204, 680});
+        for (int i = 0; i < frames; ++i) (void)encoder.value()->encode(frame, i, i == 0, packets);
+        (void)encoder.value()->drain(packets);
+        return frames == 0 || !packets.empty();
+    };
+    if (!once(5)) {
+        std::printf("  ПРОПУСК: аппаратного кодировщика нет\n");
+        return;
+    }
+    std::printf("  %s\n", name.c_str());
+    CHECK(steady("аппаратный кодировщик: открыть и закрыть", [&] { return once(0); }, 20));
+    CHECK(steady("аппаратный кодировщик: пять кадров", [&] { return once(5); }, 20));
+}
+
 TEST(handles_recording_cycles_are_released) {
     const Dirs dirs("handles-record");
     TestWindow window(80, 80, 480, 360);
@@ -87,6 +110,26 @@ TEST(handles_check_and_pause_are_released) {
     CHECK(steady("проверка перед записью со звуком", [&] { return !h.rec->check(sound).error; }));
     CHECK(steady("запись со звуком и паузой", [&] {
         if (!startRecording(h, sound)) return false;
+        pause(300ms);
+        CHECK(h.rec->pause().accepted);
+        pause(100ms);
+        CHECK(h.rec->resume().accepted);
+        pause(300ms);
+        const auto result = stopAndWait(h);
+        h.rec->waitFinished();
+        return result && !result->error;
+    }, 20));
+}
+
+// Без звука запись идёт другим путём: дорожку заполняет тишина, а не устройства.
+TEST(handles_silent_recording_with_pause_is_released) {
+    const Dirs dirs("handles-silent");
+    TestWindow window(80, 80, 480, 360);
+    Harness h;
+    const RecordRequest r = request(window.hwnd(), dirs);
+    if (!ready(h, r)) return;
+    CHECK(steady("проверка и запись без звука с паузой", [&] {
+        if (h.rec->check(r).error || !startRecording(h, r)) return false;
         pause(300ms);
         CHECK(h.rec->pause().accepted);
         pause(100ms);

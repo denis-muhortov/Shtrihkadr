@@ -10,7 +10,7 @@
 namespace sk {
 
 // Подмена внешних условий в тестах: нехватка места, отказ сборки или захвата, вид кодировщика.
-// В приложении все поля пусты.
+// В приложении все поля пусты; только вид кодировщика можно задать переменной SK_ENCODER ради замеров.
 struct RecorderHooks {
     std::function<std::optional<std::uint64_t>(const std::filesystem::path&)> freeSpace;
     std::function<Error()> beforeAssemble;

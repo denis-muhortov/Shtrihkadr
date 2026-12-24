@@ -20,6 +20,7 @@ public:
     Error drain(std::vector<VideoPacket>& out) override;
     VideoFormat format() const override { return format_; }
     EncoderKind kind() const override { return kind_; }
+    EncoderIdentity identity() const override { return identity_; }
 
 private:
     struct Submitted {
@@ -34,6 +35,7 @@ private:
     void configureCodec();
     HRESULT setOutputType(UINT32 profileValue);
     HRESULT setInputType();
+    void readIdentity();
     void release();
 
     // Подача и выдача (video_encoder_loop.cpp).
@@ -52,6 +54,7 @@ private:
     EncodeProfile profile_;
     EncoderKind kind_;
     VideoFormat format_;
+    EncoderIdentity identity_;
     winrt::com_ptr<IMFActivate> activate_;
     winrt::com_ptr<IMFTransform> mft_;
     winrt::com_ptr<ICodecAPI> codec_;

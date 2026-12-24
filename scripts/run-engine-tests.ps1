@@ -1,23 +1,26 @@
 ﻿# Интеграционные тесты движка: каждый тест в своём процессе, поэтому сбой или зависание одного
 # не скрывает остальные. Пример: scripts\run-engine-tests.ps1 -Filter recorder
+# -Exe — готовый engine_tests.exe, если сборки в папке build нет.
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
     [string]$Filter = '',
+    [string]$Exe = '',
     [int]$TimeoutSeconds = 90,
     [string]$Report = 'artifacts\engine-tests.txt'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$exe = Join-Path $root "build\bin\$Configuration\engine_tests\engine_tests.exe"
-if (-not (Test-Path $exe)) { throw "Сначала соберите engine_tests: $exe" }
+if (-not $Exe) { $Exe = Join-Path $root "build\bin\$Configuration\engine_tests\engine_tests.exe" }
+$Exe = [IO.Path]::GetFullPath([IO.Path]::Combine((Get-Location).Path, $Exe))
+if (-not (Test-Path $Exe)) { throw "Сначала соберите engine_tests: $Exe" }
 $utf8 = New-Object System.Text.UTF8Encoding $false
 [Console]::OutputEncoding = $utf8
 
-$names = & $exe --list | Where-Object { $_ -and (-not $Filter -or $_ -like "*$Filter*") }
+$names = & $Exe --list | Where-Object { $_ -and (-not $Filter -or $_ -like "*$Filter*") }
 if (-not $names) { throw "Нет тестов по фильтру «$Filter»" }
 $passed = 0; $skipped = 0; $failed = @(); $lines = @()
 foreach ($name in $names) {
-    $info = New-Object System.Diagnostics.ProcessStartInfo $exe, "--exact $name"
+    $info = New-Object System.Diagnostics.ProcessStartInfo $Exe, "--exact $name"
     $info.UseShellExecute = $false
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true

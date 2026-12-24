@@ -4,6 +4,7 @@
 #include "../encode/segments.h"
 #include "../platform/clock.h"
 #include "../platform/journal.h"
+#include "encoder_choice.h"
 #include "finalize.h"
 #include "recorder_hooks.h"
 #include "recorder_impl.h"
@@ -99,20 +100,15 @@ Error RecorderImpl::acceptFirstFrame(Session& s, const SourceFrame& first) {
 
     const EncodeProfile profile = encodeProfile(layout.frame, video);
     const auto forced = recorderHooks().encoder;
-    EncoderKind kind = EncoderKind::Software;
-    if (forced) {
-        kind = *forced;
-    } else {
-        const auto checked = cachedEncoderCheck(profile, std::nullopt);
-        if (!checked) return checked.error();
-        kind = checked->kind;
+    EncoderCheck checked;
+    if (!forced) {
+        const auto result = cachedEncoderCheck(profile, std::nullopt);
+        if (!result) return result.error();
+        checked = result.value();
     }
-    auto encoder = VideoEncoder::create(profile, kind);
-    if (!encoder && !forced && kind == EncoderKind::Hardware) {
-        kind = EncoderKind::Software;
-        encoder = VideoEncoder::create(profile, kind);
-    }
-    if (!encoder) return encoder.error();
+    auto choice = chooseEncoder(profile, forced, checked);
+    if (!choice) return choice.error();
+    const EncoderKind kind = choice->encoder->kind();
     auto audio = AudioEncoder::create(profile.audioBitrate);
     if (!audio) return audio.error();
     auto compositor = Compositor::create(s.device);
@@ -136,7 +132,7 @@ Error RecorderImpl::acceptFirstFrame(Session& s, const SourceFrame& first) {
     if (!writer) return writer.error();
 
     s.queue = std::make_unique<FrameQueue>();
-    EncodeParts parts{std::move(encoder).value(), std::move(audio).value(), std::move(writer).value(), lanes,
+    EncodeParts parts{std::move(choice.value().encoder), std::move(audio).value(), std::move(writer).value(), lanes,
                       video.fps};
     // Базы закрытые: преобразование делается здесь, а не внутри make_unique.
     EncodeHost& encodeHost = *this;
@@ -175,6 +171,7 @@ Error RecorderImpl::acceptFirstFrame(Session& s, const SourceFrame& first) {
         failLocked(StopReason::EncoderFailed, started);
         return {};
     }
+    journal("record.encoder", choice->note);  // только после старта: проверка до записи сюда не попадает
     runTracker(true);
     {
         const std::lock_guard lock(mutex_);

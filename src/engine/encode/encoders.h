@@ -1,6 +1,7 @@
 #pragma once
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "../../core/video/image.h"
@@ -9,6 +10,15 @@
 namespace sk {
 
 enum class EncoderKind : std::uint8_t { Hardware, Software };
+
+// Кто кодирует на самом деле: сведения самого кодировщика из реестра Windows, а не догадка по видеокартам.
+struct EncoderIdentity {
+    std::string name;    // пусто: Windows имени не сообщила
+    std::string vendor;  // «VEN_10DE», только у аппаратных
+    std::string id;      // CLSID
+    int skipped = 0;     // сколько кандидатов до него не открылось и почему последний из них
+    Error skippedError;
+};
 
 // Один H.264-кодировщик на весь сеанс: SDR, BT.709, без B-кадров, порядок выдачи совпадает с порядком подачи.
 // Вход — кадр BGRA в памяти, внутри преобразуется в NV12. Принадлежит одному потоку.
@@ -22,6 +32,7 @@ public:
     virtual Error drain(std::vector<VideoPacket>& out) = 0;
     virtual VideoFormat format() const = 0;  // parameterSets доступны после первого пакета
     virtual EncoderKind kind() const = 0;
+    virtual EncoderIdentity identity() const = 0;
 };
 
 // AAC-LC, 48 кГц, стерео. Один кодировщик на весь сеанс, поэтому на стыках фрагментов нет щелчков.
@@ -40,6 +51,7 @@ struct EncoderCheck {
     EncoderKind kind = EncoderKind::Software;
     double msPerFrame = 0;
     bool realtime = true;  // укладывается в 70% интервала кадра
+    Error hardware;        // почему выбран не аппаратный
 };
 Result<EncoderCheck> checkEncoder(const EncodeProfile& profile, std::optional<EncoderKind> only = std::nullopt);
 

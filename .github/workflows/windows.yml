@@ -75,6 +75,7 @@ jobs:
           path: |
             artifacts/
             build/logs/*.binlog
+            build/bin/Release/engine_tests/engine_tests.exe
 
   app:
     name: Приложение

@@ -5,12 +5,14 @@
 #   scripts\check-handles.ps1                      # серии uia, hotkey, quiet по 50 циклов и меню
 #   scripts\check-handles.ps1 -Series trace        # какой код открыл дескрипторы, которые остались
 #   scripts\check-handles.ps1 -Series noPause,noCheck,screenshots -Cycles 20
+#   scripts\check-handles.ps1 -Series software,hardware    # та же запись, но вид кодировщика задан (с версии 1.0.1)
+#   scripts\check-handles.ps1 -Series system       # операции Windows по одной, без программы
 #
 # Итог: artifacts\handles\отчёт.txt, measurements.csv, types.txt, trace.txt. В них нет путей, заголовков окон и кадров.
 param(
     [string]$Exe = '',      # Shtrihkadr.exe; по умолчанию собранный, иначе установленный
     [string]$Probe = '',    # media_probe.exe: разбирает каждый ролик; без него проверяется только длина файла
-    [ValidateSet('uia', 'hotkey', 'quiet', 'menu', 'trace', 'noPause', 'noCheck', 'screenshots', 'lightQuiet')]
+    [ValidateSet('uia', 'hotkey', 'quiet', 'menu', 'trace', 'noPause', 'noCheck', 'screenshots', 'lightQuiet', 'software', 'hardware', 'system')]
     [string[]]$Series = @('uia', 'hotkey', 'quiet', 'menu'),
     [ValidateRange(10, 500)][int]$Cycles = 50,
     [int[]]$After = @(4, 8, 30)
@@ -62,6 +64,8 @@ $plans = @{
     noCheck     = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal'; noCheck = $true }
     screenshots = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal'; screenshots = $true }
     trace       = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal'; trace = $true }
+    software    = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal'; encoder = 'software' }
+    hardware    = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal'; encoder = 'hardware' }
     menu        = @{ theme = 'dark'; menu = $true }
 }
 $rows = New-Object System.Collections.Generic.List[string]; $rows.Add('series,cycle,handles,private_MiB,elapsed_s,threads,user,gdi')
@@ -78,8 +82,8 @@ function Start-Own([string]$name, $plan) {
         audio = @{ speaker = $false; microphone = $false; windowAudioNoticeShown = $true }
     }
     [IO.File]::WriteAllText("$($script:Data)\settings.json", ($settings | ConvertTo-Json -Depth 5))
-    $saved = @{}; foreach ($key in 'SK_DATA_DIR', 'SK_UI_SCREENSHOTS', 'SK_TOUCH') { $saved[$key] = [Environment]::GetEnvironmentVariable($key) }
-    $env:SK_DATA_DIR = $script:Data; $env:SK_TOUCH = $null; $env:SK_UI_SCREENSHOTS = $(if ($plan.screenshots) { '1' } else { $null })
+    $saved = @{}; foreach ($key in 'SK_DATA_DIR', 'SK_UI_SCREENSHOTS', 'SK_TOUCH', 'SK_ENCODER') { $saved[$key] = [Environment]::GetEnvironmentVariable($key) }
+    $env:SK_DATA_DIR = $script:Data; $env:SK_TOUCH = $null; $env:SK_ENCODER = $plan.encoder; $env:SK_UI_SCREENSHOTS = $(if ($plan.screenshots) { '1' } else { $null })
     try { $script:App = Start-Process -FilePath $Exe -PassThru } finally { foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) } }
     [void]$script:App.Handle
     if (-not (ById 'Record' 30)) { throw 'Программа не показала панель' }
@@ -213,6 +217,7 @@ try {
     $script:Report += "SHA-256 программы: $((Get-FileHash $Exe).Hash)"
     foreach ($name in $Series) {
         Write-Host "== $name"; $script:Report += "== $name"
+        if ($name -eq 'system') { . "$PSScriptRoot\handles\operations.ps1"; Measure-Operations 50 | ForEach-Object { Write-Host $_; $script:Report += $_ }; continue }
         try {
             Start-Own $name $plans[$name]
             if ($plans[$name].menu) { Run-Menu $name } else { Select-Own; Run-Recordings $name $plans[$name] }

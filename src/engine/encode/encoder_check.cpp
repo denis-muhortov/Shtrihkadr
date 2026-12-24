@@ -171,11 +171,16 @@ Result<EncoderCheck> checkEncoder(const EncodeProfile& profile, std::optional<En
         MfEnv env;
         if (env.error()) return env.error();
         Error last{ErrorCode::EncoderUnavailable};
+        Error hardware;
         for (const EncoderKind kind : {EncoderKind::Hardware, EncoderKind::Software}) {
             if (only && *only != kind) continue;
             auto result = tryKind(profile, kind);
-            if (result) return result;
+            if (result) {
+                result.value().hardware = hardware;
+                return result;
+            }
             last = result.error();
+            if (kind == EncoderKind::Hardware) hardware = last;
         }
         return last;
     });
