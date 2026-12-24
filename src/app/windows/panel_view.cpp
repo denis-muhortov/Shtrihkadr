@@ -68,6 +68,11 @@ Panel::Panel() {
     wireGrip();
     // Высота шрифта и первое применение шаблонов известны только после загрузки дерева.
     page_->Card().Loaded(life_.wrap([this](auto&&, auto&&) { relayout(false); }));
+    // Новый размер текста XAML применяет в своё время, бывает и позже события Windows. Ряд не растянут по окну, его
+    // размер задаёт содержимое, поэтому окно следует за рядом. Отложенно: изнутри прохода раскладку не меняют.
+    page_->Row().SizeChanged(life_.wrap([this](auto&&, auto&&) {
+        app().post(life_.wrap([this] { relayout(false); }));
+    }));
     page_->Root().KeyDown(life_.wrap([](auto&&, Input::KeyRoutedEventArgs const& args) {
         if (args.Key() == VirtualKey::F6) {
             args.Handled(true);
@@ -101,7 +106,8 @@ Panel::~Panel() {
 void Panel::wireGrip() {
     const auto grip = page_->Grip();
     const auto dock = life_.wrap([this](auto&&, Input::PointerRoutedEventArgs const&) {
-        if (placer_->endDrag()) relayout(false);
+        placer_->endDrag();
+        relayout(false);  // пока панель держали за ручку, новый размер не применялся
     });
     const auto press = life_.wrap([this](auto&&, Input::PointerRoutedEventArgs const& args) {
         const auto handle = page_->Grip();

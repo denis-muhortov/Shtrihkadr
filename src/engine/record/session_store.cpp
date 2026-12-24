@@ -10,6 +10,7 @@
 
 #include "../../core/base/json.h"
 #include "../../core/base/text.h"
+#include "../../core/files/recovery_manifest.h"
 #include "../../core/files/save_paths.h"
 #include "../platform/clock.h"
 #include "../platform/journal.h"
@@ -166,10 +167,23 @@ void SessionFolder::remove() noexcept {
     try {
         lock_.reset();
         std::error_code ec;
-        std::filesystem::remove_all(path_, ec);
+        // Описание сеанса уходит последним. Если фрагмент держит антивирус или синхронизация, по нему видно, что
+        // ролик уже собран, и findUnfinished повторит уборку.
+        std::vector<std::filesystem::path> inside;
+        for (std::filesystem::directory_iterator it(path_, ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->path().filename() != RecoveryManifest::kFileName) inside.push_back(it->path());
+        }
+        bool left = false;
+        for (const auto& item : inside) {
+            std::filesystem::remove_all(item, ec);
+            left = left || std::filesystem::exists(item, ec);
+        }
+        if (!left) std::filesystem::remove_all(path_, ec);
+        left = std::filesystem::exists(path_, ec) || ec;  // диск не ответил — остаток считаем неубранным
+        if (left) journal("record.cleanup", "left");
         // remove() убирает только пустую папку: чужие сеансы не задеваются.
         std::filesystem::remove(path_.parent_path(), ec);
-        if (!sessions_.empty()) (void)removeFromSessionIndex(sessions_, path_);
+        if (!sessions_.empty() && !left) (void)removeFromSessionIndex(sessions_, path_);
     } catch (...) {
         // Остаток на диске безопаснее, чем падение при уборке.
     }

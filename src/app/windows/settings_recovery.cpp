@@ -60,26 +60,31 @@ void RecoveryList::append(const UnfinishedSession& session, int number) {
     auto buttons = line(8);
     const std::wstring suffix = std::to_wstring(number);
     const auto weak = weak_from_this();
-    auto restore = action(Icon::Restore, L"Восстановить", L"SettingsRecoveryRestore" + suffix, [weak, session, buttons] {
-        if (const auto self = weak.lock()) self->lock(buttons);
+    // Слабая ссылка: кнопки лежат в этой же строке, и захват самой строки не дал бы её освободить.
+    const auto lockRow = [weak, panel = winrt::make_weak(buttons)] {
+        const auto self = weak.lock();
+        if (const auto row = panel.get(); self && row) self->lock(row);
+    };
+    auto restore = action(Icon::Restore, L"Восстановить", L"SettingsRecoveryRestore" + suffix, [lockRow, session] {
+        lockRow();
         app().retryRecovery(session, {});  // пустой путь — папка, где лежат фрагменты
     });
     auto elsewhere = action(Icon::Folder, L"Выбрать папку", L"SettingsRecoveryFolder" + suffix,
-                            [weak, session, buttons] {
+                            [weak, session, lockRow] {
                                 const auto self = weak.lock();
                                 if (!self) return;
                                 const auto chosen = pickFolder(self->window_, app().folder(MediaKind::Video));
                                 if (!chosen) return;
-                                self->lock(buttons);
+                                lockRow();
                                 app().retryRecovery(session, *chosen);
                             });
     auto remove = action(Icon::Trash, L"Удалить", L"SettingsRecoveryDelete" + suffix,
-                         [weak, session, buttons, name] {
+                         [weak, session, lockRow, name] {
                              const auto self = weak.lock();
                              if (!self) return;
                              help::confirm(self->root_, L"Удалить незавершённую запись?",
-                                           name + L"\nФрагменты попадут в корзину.", L"Удалить", [weak, session, buttons] {
-                                               if (const auto owner = weak.lock()) owner->lock(buttons);
+                                           name + L"\nФрагменты попадут в корзину.", L"Удалить", [session, lockRow] {
+                                               lockRow();
                                                app().discardRecovery(session);
                                            });
                          });

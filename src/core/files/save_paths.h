@@ -15,7 +15,8 @@ struct KnownFolders {
 inline constexpr const wchar_t* kAppFolder = L"Штрихкадр";
 
 std::filesystem::path standardFolder(MediaKind kind, const KnownFolders& known);
-// Куда сохранить с учётом режима. Недоступность не проверяется и папка молча не подменяется.
+// Куда сохранить с учётом режима. Недоступность не проверяется и папка молча не подменяется, кроме папок сеансов:
+// см. outsideRecovery.
 std::filesystem::path resolveFolder(MediaKind kind, const FolderSettings& settings, const KnownFolders& known);
 
 // Правки, общие для карточек и настроек. Меняют место только указанного вида файлов; в режиме одной папки
@@ -32,5 +33,8 @@ FolderPlace classifyFolder(const std::filesystem::path& path, const std::vector<
 
 // Подпапка фрагментов рядом с будущим MP4: тот же диск, поэтому проверка места честная.
 inline constexpr const wchar_t* kRecoveryFolder = L"Незавершённые записи";
+// Папки сеансов после сборки удаляются целиком, поэтому готовым файлам внутри них не место: путь, ведущий в
+// «Незавершённые записи» или глубже, заменяется папкой, где она лежит. Остальные пути не меняются.
+std::filesystem::path outsideRecovery(const std::filesystem::path& path);
 
 }  // namespace sk

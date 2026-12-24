@@ -15,11 +15,12 @@
     <MinimalCoreWin>true</MinimalCoreWin>
     <UseWinUI>true</UseWinUI>
     <EnableMsixTooling>true</EnableMsixTooling>
-    <AppxPackage>false</AppxPackage>
-    <WindowsPackageType>None</WindowsPackageType>
+    <AppxPackage Condition="'$(SkStore)'!='true'">false</AppxPackage>
+    <WindowsPackageType Condition="'$(SkStore)'!='true'">None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <WebView2UseWinRT>true</WebView2UseWinRT>
   </PropertyGroup>
+  <Import Project="..\..\installer\store\Store.props" Condition="'$(SkStore)'=='true'" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>

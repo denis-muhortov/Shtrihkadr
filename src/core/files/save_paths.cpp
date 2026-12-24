@@ -84,11 +84,21 @@ std::filesystem::path standardFolder(MediaKind kind, const KnownFolders& known) 
     return base / pathFromUtf8(toUtf8(kAppFolder));
 }
 
+std::filesystem::path outsideRecovery(const std::filesystem::path& path) {
+    const auto recovery = pathFromUtf8(toUtf8(kRecoveryFolder));
+    std::filesystem::path before;
+    for (const auto& part : path) {
+        if (part == recovery) return before.empty() ? path : before;
+        before /= part;
+    }
+    return path;
+}
+
 std::filesystem::path resolveFolder(MediaKind kind, const FolderSettings& settings, const KnownFolders& known) {
     switch (settings.mode) {
-        case FolderMode::Shared: return chosen(settings.shared, kind, known);
+        case FolderMode::Shared: return outsideRecovery(chosen(settings.shared, kind, known));
         case FolderMode::Separate:
-            return chosen(kind == MediaKind::Video ? settings.videos : settings.shots, kind, known);
+            return outsideRecovery(chosen(kind == MediaKind::Video ? settings.videos : settings.shots, kind, known));
         case FolderMode::Standard: break;
     }
     return standardFolder(kind, known);

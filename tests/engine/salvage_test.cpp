@@ -68,6 +68,23 @@ TEST(salvage_partial_file_keeps_all_fragments) {
     CHECK(sk::findUnfinished(session.app).empty());
 }
 
+// В «Выбрать папку» указали саму папку сеанса, глубже неё или соседнюю: их удаляют после сборки, поэтому ролик кладётся рядом с остальными.
+TEST(salvage_target_inside_the_session_keeps_the_file) {
+    if (!available()) return;
+    for (const char* below : {".", "./deeper", "../other"}) {
+        const TempFolder temp("salvage-inside");
+        const Interrupted session(temp);
+        const auto list = sk::findUnfinished(session.app);
+        REQUIRE(list.size() == 1);
+        const auto target = (session.folder / below).lexically_normal();
+        const auto result = sk::recoverSession(list[0], target);
+        CHECK(!result.error);
+        CHECK(std::filesystem::exists(result.file));
+        CHECK(result.file.parent_path() == session.video);
+        CHECK(!std::filesystem::exists(session.folder));
+    }
+}
+
 TEST(salvage_sound_after_last_frame_does_not_break_the_file) {
     if (!available()) return;
     const TempFolder temp("salvage-sound");
@@ -100,6 +117,38 @@ TEST(salvage_closed_fragment_missing_from_the_list) {
     const auto result = sk::recoverSession(list[0], session.video);
     CHECK(!result.error);
     CHECK_NEAR(result.duration, 13 * sk::kTicksPerSecond, kQuarter);
+}
+
+// Уборку готового сеанса оборвал чужой открытый файл: остаток не забыт и удаляется при следующем чтении перечня.
+TEST(salvage_leftover_of_a_finished_session_is_cleaned) {
+    const TempFolder temp("salvage-leftover");
+    const auto app = temp.path / "app";
+    auto created = sk::record::SessionFolder::create(temp.path / "video", app);
+    REQUIRE(created.ok());
+    const auto folder = created->path();
+    std::ofstream(folder / "seg-000001.mp4", std::ios::binary) << "fragment";
+    std::ofstream(folder / "seg-000002.mp4", std::ios::binary) << "fragment";
+    sk::RecoveryManifest manifest;
+    manifest.sessionId = created->id();
+    manifest.frame = {640, 360};
+    manifest.fps = 30;
+    manifest.state = sk::ManifestState::Done;
+    REQUIRE(!sk::saveManifest(folder, manifest));
+    {
+        const sk::UniqueFile busy(::CreateFileW((folder / "seg-000002.mp4").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+        REQUIRE(static_cast<bool>(busy));
+        created.value().remove();
+        CHECK(!std::filesystem::exists(folder / "seg-000001.mp4"));
+        CHECK(std::filesystem::exists(folder / "seg-000002.mp4"));
+        CHECK_EQ(sk::record::readSessionIndex(app).size(), std::size_t{1});
+        CHECK(sk::findUnfinished(app).empty());  // пользователю готовый ролик заново не предлагается
+        CHECK(std::filesystem::exists(folder / "seg-000002.mp4"));
+    }
+    CHECK(sk::findUnfinished(app).empty());
+    CHECK(!std::filesystem::exists(folder));
+    CHECK(sk::findUnfinished(app).empty());
+    CHECK(sk::record::readSessionIndex(app).empty());
 }
 
 TEST(salvage_busy_session_index_is_not_overwritten) {

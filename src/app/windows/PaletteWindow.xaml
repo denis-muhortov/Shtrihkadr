@@ -7,7 +7,7 @@
     <Grid x:Name="Root" Padding="12">
         <Border x:Name="Card" CornerRadius="{StaticResource SkCardRadius}" Background="{ThemeResource SkSurfaceBrush}"
                 BorderBrush="{ThemeResource SkSurfaceStrokeBrush}" BorderThickness="1" Padding="6">
-            <StackPanel x:Name="Row" Orientation="Horizontal" HorizontalAlignment="Left">
+            <StackPanel x:Name="Row" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top">
                 <StackPanel x:Name="Tools" Orientation="Horizontal" Spacing="2">
                     <ToggleButton x:Name="PenTool" Style="{StaticResource SkIconToggle}">
                         <local:SkIcon Glyph="pen"/>

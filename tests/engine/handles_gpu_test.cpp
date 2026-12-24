@@ -7,11 +7,13 @@
 #include <mftransform.h>
 #include <winrt/base.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
 
 #include "../../src/engine/encode/encoders.h"
+#include "../../src/engine/encode/video_encoder_mft.h"
 #include "../../src/engine/record/support.h"
 #include "../check.h"
 #include "handle_count.h"
@@ -97,14 +99,65 @@ TEST(handles_gpu_device_is_released) {
     }
 }
 
+// Как в программе: сначала проба, она и делает кандидата проверенным. Первые кандидаты могут её не пройти.
+static bool hardwareProven() {
+    for (int i = 0; i < 3 * CandidateMemory::kFirstTries; ++i)
+        if (checkEncoder(record::encodeProfile({1204, 680}, VideoSettings{}), EncoderKind::Hardware)) return true;
+    return false;
+}
+
+// Кандидата, который программе не подошёл, она повторно не открывает, поэтому его ряд — сведения о драйвере, а не
+// требование: на физическом ПК первый AMD теряет при активации Event, Key и WaitCompletionPacket. Кодировщик,
+// которым программа пишет, обязан быть ровным.
 TEST(handles_gpu_encoder_activation_is_released) {
     CHECK(steady("список аппаратных кодировщиков", [] { (void)hardwareEncoders(); return true; }, kCycles));
     const auto list = hardwareEncoders();
     if (list.empty()) std::printf("  ПРОПУСК: аппаратного кодировщика нет\n");
-    for (std::size_t i = 0; i < list.size(); ++i) {
-        const std::string what = "активация без настройки, " + encoderName(list[i].get());
-        CHECK(steady(what.c_str(), [i] { return activateOnce(i); }, kCycles));
+    std::string used;
+    if (hardwareProven()) {
+        if (const auto encoder = VideoEncoder::create(record::encodeProfile({1204, 680}, VideoSettings{}), EncoderKind::Hardware))
+            used = encoder.value()->identity().name;
     }
+    std::printf("  программа пишет: %s\n", used.empty() ? "программным кодировщиком" : used.c_str());
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        const std::string name = encoderName(list[i].get());
+        const bool ok = steady(("активация без настройки, " + name).c_str(), [i] { return activateOnce(i); }, kCycles);
+        // У одноимённых не видно, который из них пишет: их ряды только печатаются.
+        const auto same = std::count_if(list.begin(), list.end(), [&](const auto& other) { return encoderName(other.get()) == name; });
+        if (name == used && same == 1) CHECK(ok);
+        else if (!ok) std::printf("    теряет драйвер; если программа им не пишет, повторно она его не открывает\n");
+    }
+}
+
+// Причина D1: перед каждой записью активировались все кандидаты по порядку. Теперь неподошедшие пробуются один раз,
+// и каждое следующее открытие — ровно одна активация, в том числе с другим размером кадра.
+TEST(handles_gpu_encoder_search_happens_once) {
+    if (!VideoEncoder::create(record::encodeProfile({1204, 680}, VideoSettings{}), EncoderKind::Hardware)) {
+        std::printf("  ПРОПУСК: аппаратного кодировщика нет\n");
+        // Но и тогда попытки кончаются: дальше отказавшее не открывается.
+        const auto refuse = [] {
+            CHECK(!VideoEncoder::create(record::encodeProfile({1204, 680}, VideoSettings{}), EncoderKind::Hardware).ok());
+        };
+        for (int i = 0; i < CandidateMemory::kFirstRefusals; ++i) refuse();
+        const auto before = hardwareActivations();
+        refuse();
+        CHECK_EQ(hardwareActivations(), before);
+        return;
+    }
+    if (!hardwareProven()) {
+        std::printf("  ПРОПУСК: пробу не прошёл ни один аппаратный кодировщик\n");
+        return;
+    }
+    int opened = 0;
+    const auto before = hardwareActivations();
+    for (const SizeI frame : {SizeI{1204, 680}, SizeI{1280, 720}, SizeI{1920, 1080}, SizeI{1204, 680}}) {
+        const auto encoder = VideoEncoder::create(record::encodeProfile(frame, VideoSettings{}), EncoderKind::Hardware);
+        REQUIRE(encoder.ok());
+        CHECK_EQ(encoder.value()->identity().skipped, 0);
+        ++opened;
+    }
+    std::printf("  открыто %d, активаций %d\n", opened, static_cast<int>(hardwareActivations() - before));
+    CHECK_EQ(static_cast<int>(hardwareActivations() - before), opened);
 }
 
 // Один открытый кодировщик на много потоков: растёт ли число дескрипторов, если его не создавать заново,

@@ -55,8 +55,14 @@ Result<EncoderCheck> cachedEncoderCheck(const EncodeProfile& profile, std::optio
         if (const auto found = cache.find(key); found != cache.end()) return found->second;
     }
     auto checked = checkEncoder(profile, only);
-    if (checked) {
+    // Программный кодировщик запоминается, только когда аппаратных больше нет: занятый на минуту вернётся.
+    if (checked && checked.value().settled) {
         const std::lock_guard lock(mutex);
+        // Аппаратный заработал: профили, для которых он раньше отказал, проверяются заново.
+        if (checked.value().kind == EncoderKind::Hardware)
+            std::erase_if(cache, [](const auto& entry) {
+                return entry.second.kind == EncoderKind::Software && std::get<4>(entry.first) < 0;
+            });
         cache.insert_or_assign(key, checked.value());
     }
     return checked;

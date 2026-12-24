@@ -62,7 +62,8 @@ void PanelPlacer::resize(SizeI logical, bool animate) {
     const unsigned dpi = host_.dpi();
     const SizeI size{toPhysical(logical.w, dpi), toPhysical(logical.h, dpi)};
     const RectI from = target_.empty() ? host_.card() : target_;
-    if (size == from.size() && host_.card() == from) return;
+    // Уже стоит или едет туда: повторный вызов не обрывает анимацию.
+    if (size == from.size() && (timer_.IsRunning() || host_.card() == from)) return;
 
     const auto monitors = areas();
     const MonitorArea* area = monitorAt(monitors, centre(from));

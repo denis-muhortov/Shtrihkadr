@@ -35,11 +35,13 @@ bool AppCore::sourceReady(const Action& retry) {
         card.actions.push_back({L"Развернуть", Icon::Expand, [this, window, retry] {
                                     ShowWindow(window, SW_RESTORE);
                                     // Окну нужно время на анимацию и первую отрисовку.
-                                    const auto timer = queue_.CreateTimer();
-                                    timer.Interval(std::chrono::milliseconds(500));
-                                    timer.IsRepeating(false);
-                                    timer.Tick([retry, timer](auto&&, auto&&) { retry(); });
-                                    timer.Start();
+                                    // Таймер держит поле: обработчик, захвативший сам таймер, не дал бы его освободить.
+                                    if (restoreTimer_) restoreTimer_.Stop();
+                                    restoreTimer_ = queue_.CreateTimer();
+                                    restoreTimer_.Interval(std::chrono::milliseconds(500));
+                                    restoreTimer_.IsRepeating(false);
+                                    restoreTimer_.Tick([retry](auto&&, auto&&) { retry(); });
+                                    restoreTimer_.Start();
                                 }, true});
     } else {
         // Прежний объект исчез. Другой вместо него выбирает только пользователь.

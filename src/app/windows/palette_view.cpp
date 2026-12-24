@@ -56,6 +56,9 @@ Palette::Palette() {
     theme_ = std::make_unique<ThemeLink>(page_->Root(), life_.wrap([this] { page_->apply(); }));
     touch_ = std::make_unique<ui::TouchLink>(page_->Root());
     page_->Card().Loaded(life_.wrap([this](auto&&, auto&&) { relayout(); }));
+    page_->Row().SizeChanged(life_.wrap([this](auto&&, auto&&) {
+        app().post(life_.wrap([this] { relayout(); }));
+    }));
     page_->Root().KeyDown(life_.wrap([this](auto&&, Input::KeyRoutedEventArgs const& args) { key(args); }));
     host_->closeRequested = [] { app().ink().setTool(InkTool::Cursor); };
     // Отложенно: сообщение о новом DPI приходит изнутри перемещения окна.

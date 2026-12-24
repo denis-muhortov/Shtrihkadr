@@ -3,6 +3,7 @@
 #include <system_error>
 #include <utility>
 
+#include "../../core/files/save_paths.h"
 #include "../encode/media_types.h"
 #include "../encode/segments.h"
 #include "../platform/journal.h"
@@ -26,6 +27,26 @@ std::uint64_t folderBytes(const std::filesystem::path& folder) {
     return total;
 }
 
+// Кроме блокировки ничего нет. Сбой чтения пустотой не считается: рядом могут лежать фрагменты.
+bool onlyLock(const std::filesystem::path& folder) {
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().filename() != record::SessionFolder::kLockName) return false;
+    }
+    return !ec;
+}
+
+bool inside(std::filesystem::path path, const std::filesystem::path& folder) {
+    while (!path.empty()) {
+        std::error_code ec;
+        if (path == folder || std::filesystem::equivalent(path, folder, ec)) return true;
+        auto parent = path.parent_path();
+        if (parent == path) break;
+        path = std::move(parent);
+    }
+    return false;
+}
+
 }  // namespace
 
 std::vector<UnfinishedSession> findUnfinished(const std::filesystem::path& sessions) {
@@ -41,10 +62,17 @@ std::vector<UnfinishedSession> findUnfinished(const std::filesystem::path& sessi
                 }
                 continue;
             }
-            const auto held = record::SessionFolder::open(folder);
+            auto held = record::SessionFolder::open(folder);
             if (!held) continue;  // занят работающим экземпляром или недоступен
             const auto manifest = loadManifest(folder);
-            if (!manifest || manifest->state == ManifestState::Done) continue;
+            if (!manifest) {
+                if (onlyLock(folder)) held.value().remove();  // от прошлой уборки осталась пустая папка
+                continue;
+            }
+            if (manifest->state == ManifestState::Done) {
+                held.value().remove();  // ролик на месте, а прошлую уборку оборвал занятый файл
+                continue;               // строку перечня уберёт следующее чтение
+            }
             found.push_back({folder, manifest.value(), folderBytes(folder)});
         }
         return {};
@@ -69,8 +97,11 @@ RecordResult recoverSession(const UnfinishedSession& session, const std::filesys
         if (adoptUnlisted(folder.path(), manifest) > 0) journal("record.recovery", "adopted");
         // Сеанс, прерванный во время записи, мог потерять незакрытый фрагмент.
         const bool interrupted = manifest.state == ManifestState::Recording;
+        // Папки сеансов, свою и соседние, после сборки удаляют целиком. Готовый ролик внутри пропал бы вместе с ними.
+        const auto sessions = session.folder.parent_path();
+        const auto target = inside(targetFolder, sessions) ? sessions.parent_path() : outsideRecovery(targetFolder);
         // Временный файл рядом с результатом: диск сеанса может быть тем самым, где кончилось место.
-        result = record::finalizeSession({folder, std::move(manifest), targetFolder, targetFolder, progress});
+        result = record::finalizeSession({folder, std::move(manifest), target, target, progress});
         if (!result.error && interrupted) result.partial = true;
         return result.error;
     });

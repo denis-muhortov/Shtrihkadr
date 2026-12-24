@@ -2,6 +2,7 @@
 #include "encoders.h"
 #include "mf_util.h"
 #include "nv12_image.h"
+#include "video_encoder_mft.h"
 
 #include <wmcodecdsp.h>
 
@@ -127,11 +128,8 @@ private:
 };
 
 // step — что проверяется сейчас: по одному коду ошибки не видно, чем кодировщик не подошёл.
-Result<EncoderCheck> tryKind(const EncodeProfile& profile, EncoderKind kind, const char*& step) {
-    auto created = VideoEncoder::create(profile, kind);
-    if (!created) return created.error();
+Result<EncoderCheck> probe(VideoEncoder& encoder, const EncodeProfile& profile, EncoderKind kind, const char*& step) {
     step = "encode";
-    VideoEncoder& encoder = *created.value();
 
     const Image frames[2] = {testFrame(profile.frame, 0), testFrame(profile.frame, 1)};
     std::vector<VideoPacket> packets;
@@ -168,6 +166,14 @@ Result<EncoderCheck> tryKind(const EncodeProfile& profile, EncoderKind kind, con
     return result;
 }
 
+Result<EncoderCheck> tryKind(const EncodeProfile& profile, EncoderKind kind, const char*& step) {
+    auto created = VideoEncoder::create(profile, kind);
+    if (!created) return created.error();
+    auto result = probe(*created.value(), profile, kind, step);
+    created.value()->judge(result ? Error{} : result.error());
+    return result;
+}
+
 }  // namespace
 
 Result<EncoderCheck> checkEncoder(const EncodeProfile& profile, std::optional<EncoderKind> only) {
@@ -184,6 +190,7 @@ Result<EncoderCheck> checkEncoder(const EncodeProfile& profile, std::optional<En
             if (result) {
                 result.value().hardware = hardware;
                 result.value().hardwareStep = hardwareStep;
+                result.value().settled = only || kind == EncoderKind::Hardware || !hardwareLeft(profile);
                 return result;
             }
             last = result.error();

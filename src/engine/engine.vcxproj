@@ -20,5 +20,9 @@
     <ClInclude Include="**\*.h" />
     <ClCompile Include="**\*.cpp" />
   </ItemGroup>
+  <ItemGroup Condition="'$(SkStore)'=='true'">
+    <ClCompile Remove="platform\autostart.cpp" />
+    <ClCompile Include="..\..\installer\store\startup_task.cpp" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

@@ -33,6 +33,8 @@ public:
     virtual VideoFormat format() const = 0;  // parameterSets доступны после первого пакета
     virtual EncoderKind kind() const = 0;
     virtual EncoderIdentity identity() const = 0;
+    // Итог пробного кодирования. Кандидат, который её не проходит, скоро перестаёт открываться.
+    virtual void judge(const Error&) {}
 };
 
 // AAC-LC, 48 кГц, стерео. Один кодировщик на весь сеанс, поэтому на стыках фрагментов нет щелчков.
@@ -53,6 +55,7 @@ struct EncoderCheck {
     bool realtime = true;  // укладывается в 70% интервала кадра
     Error hardware;        // почему выбран не аппаратный
     const char* hardwareStep = "";  // на чём он остановился; пусто — не открылся
+    bool settled = true;   // ложь: отказ временный или остались непроверенные кандидаты, результат не запоминать
 };
 Result<EncoderCheck> checkEncoder(const EncodeProfile& profile, std::optional<EncoderKind> only = std::nullopt);
 

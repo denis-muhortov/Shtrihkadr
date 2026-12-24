@@ -47,13 +47,16 @@ void AppCore::connectSystem() {
     on.trayClick = [this] { execute(Command::ShowPanel); };
     on.trayMenu = [this](POINT at) { showTrayMenu(at); };
     on.taskbarCreated = [this] { if (tray_) { tray_->recreate(); refreshTray(); } };
-    on.displayChanged = [this] { post([this] { onDisplayChanged(); }); };
+    // События Windows в журнале объясняют, что происходило с программой, пока ею не пользовались.
+    on.displayChanged = [this] { journal("system.display"); post([this] { onDisplayChanged(); }); };
     on.appearanceChanged = [this] { refreshAppearance(); };
     on.sessionLocked = [this](bool locked) {
+        journal("system.session", locked ? "locked" : "unlocked");
         setAway(locked_, locked);
         if (recorder_) recorder_->onSessionLocked(locked);
     };
     on.suspended = [this](bool suspended) {
+        journal("system.power", suspended ? "suspend" : "resume");
         setAway(asleep_, suspended);
         if (recorder_) recorder_->onSuspend(suspended);
     };

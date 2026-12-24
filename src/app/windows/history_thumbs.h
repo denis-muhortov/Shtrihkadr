@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "../../core/files/history.h"
 
@@ -16,6 +17,7 @@ public:
     using Done = std::function<void(Picture const&)>;  // пустая картинка — файл не прочитан
 
     void request(const HistoryItem& item, Done done);
+    void keep(const std::vector<HistoryItem>& items);  // картинки остальных файлов освобождаются
     void clear();  // очередь и кэш пусты, результат прежней работы отбрасывается
 
 private:

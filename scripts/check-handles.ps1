@@ -8,15 +8,18 @@
 #   scripts\check-handles.ps1 -Series noPause,noCheck,screenshots -Cycles 20
 #   scripts\check-handles.ps1 -Series hotkeyLight,sound   # как uia, но командами клавиш; как quiet, но со звуком
 #   scripts\check-handles.ps1 -Series software,hardware    # та же запись, но вид кодировщика задан (с версии 1.0.1)
+#   scripts\check-handles.ps1 -Series idle,idleAfter,idleTray -IdleMinutes 20   # простой: без записей, после пяти, в трее
+#   scripts\check-handles.ps1 -Series messages     # экран, тема, блокировка и сон сообщениями своему окну
 #   scripts\check-handles.ps1 -Series system       # операции Windows по одной, без программы
 #
 # Итог в папке -Out: отчёт.txt, measurements.csv, types.txt, trace.txt. В них нет путей, заголовков окон и кадров.
 param(
     [string]$Exe = '',      # Shtrihkadr.exe; по умолчанию собранный, иначе установленный
     [string]$Probe = '',    # media_probe.exe: разбирает каждый ролик; без него проверяется только длина файла
-    [ValidateSet('uia', 'hotkey', 'quiet', 'menu', 'trace', 'noPause', 'noCheck', 'screenshots', 'lightQuiet', 'hotkeyLight', 'sound', 'software', 'hardware', 'system')]
+    [ValidateSet('uia', 'hotkey', 'quiet', 'menu', 'trace', 'noPause', 'noCheck', 'screenshots', 'lightQuiet', 'hotkeyLight', 'sound', 'software', 'hardware', 'idle', 'idleAfter', 'idleTray', 'messages', 'system')]
     [string[]]$Series = @('uia', 'hotkey', 'quiet', 'menu'),
     [ValidateRange(10, 500)][int]$Cycles = 50,
+    [ValidateRange(5, 600)][int]$IdleMinutes = 20,  # длина простоя в сериях idle
     [int[]]$After = @(4, 8, 30),  # через сколько секунд после серии посчитать ещё раз
     [string]$Out = 'artifacts\handles'
 )
@@ -35,6 +38,7 @@ if (Get-Process Shtrihkadr -ErrorAction SilentlyContinue) { throw 'Штрихк�
 . "$PSScriptRoot\ci\tone.ps1"
 . "$PSScriptRoot\handles\types.ps1"
 . "$PSScriptRoot\handles\growth.ps1"
+. "$PSScriptRoot\handles\idle.ps1"
 $Out = (New-Item -ItemType Directory -Force $reports).FullName
 Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
@@ -74,6 +78,10 @@ $plans = @{
     software    = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal'; encoder = 'software' }
     hardware    = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal'; encoder = 'hardware' }
     menu        = @{ theme = 'dark'; menu = $true }
+    idle        = @{ theme = 'dark'; idle = $true; records = 0 }
+    idleAfter   = @{ theme = 'dark'; idle = $true; records = 5; drive = 'hotkey'; watch = 'journal' }
+    idleTray    = @{ theme = 'dark'; idle = $true; records = 5; drive = 'hotkey'; watch = 'journal'; tray = $true }
+    messages    = @{ theme = 'dark'; messages = $true; drive = 'hotkey'; watch = 'journal' }
 }
 $rows = New-Object System.Collections.Generic.List[string]; $rows.Add('series,cycle,handles,private_MiB,elapsed_s,threads,user,gdi')
 $typeLines = New-Object System.Collections.Generic.List[string]; $encoders = @()
@@ -177,10 +185,10 @@ function Run-Recordings([string]$name, $plan) {
     }
     $passed = 0; $later = @()
     foreach ($second in $After) { Start-Sleep -Seconds ($second - $passed); $passed = $second; $later += "$second с: $((Add-Sample $name "+$second" $timer).Handles)" }
-    $types['end'] = [HandleTypes]::Count($script:App.Handle)
+    $types['после ожидания'] = [HandleTypes]::Count($script:App.Handle)
     $typeLines.Add("== $name"); $previous = 0
-    foreach ($i in ($marks | Where-Object { $types[$_] }) + 'end') { $typeLines.Add("цикл $previous -> ${i}: $([HandleTypes]::Growth($types[$previous], $types[$i]))"); $previous = $i }
-    $typeLines.Add("после пятого цикла: $([HandleTypes]::Growth($types[5], $types['end']))")
+    foreach ($i in ($marks | Where-Object { $types[$_] }) + 'после ожидания') { $typeLines.Add("цикл $previous -> ${i}: $([HandleTypes]::Growth($types[$previous], $types[$i]))"); $previous = $i }
+    $typeLines.Add("цикл 5 -> ${Cycles}, без ожидания: $([HandleTypes]::Growth($types[5], $types[$Cycles]))")
     if ($plan.trace) {
         $modules = @($script:App.Modules)
         $held = [HandleTypes]::Held($script:App.Handle, [long[]]@($modules | ForEach-Object { $_.BaseAddress.ToInt64() }), [long[]]@($modules | ForEach-Object { $_.ModuleMemorySize }), [string[]]@($modules | ForEach-Object ModuleName))
@@ -198,7 +206,7 @@ function Run-Recordings([string]$name, $plan) {
         Write-Host ('{0}: короткая серия, {1:n2} дескриптора за запись после пятой; {2}' -f $name, $pace, $before)
         $script:Report += ('{0}: короткая серия, {1:n2} дескриптора за запись после пятой; {2}' -f $name, $pace, $before)
     }
-    Write-Host "Типы после пятого цикла: $([HandleTypes]::Growth($types[5], $types['end']))"
+    Write-Host "Типы с пятого по последний цикл: $([HandleTypes]::Growth($types[5], $types[$Cycles]))"
     Test-Videos $name $Cycles
 }
 # Контроль: меню «Ещё» 30 раз. Esc уходит только своему окну: если впереди чужое, замер прекращается.
@@ -230,7 +238,7 @@ try {
         try {
             if ($plans[$name].speaker) { Start-Tone 440 600 }
             Start-Own $name $plans[$name]
-            if ($plans[$name].menu) { Run-Menu $name } else { Select-Own; Run-Recordings $name $plans[$name] }
+            if ($plans[$name].menu) { Run-Menu $name } elseif ($plans[$name].idle) { Run-Idle $name $plans[$name] $IdleMinutes } elseif ($plans[$name].messages) { Run-Messages $name $plans[$name] } else { Select-Own; Run-Recordings $name $plans[$name] }
         } catch { Check "$name выполняется до конца" $false "$($_.Exception.Message) (строка $($_.InvocationInfo.ScriptLineNumber))" }
         finally {
             Stop-Tone
@@ -243,7 +251,7 @@ try {
             $script:App = $null
         }
     }
-    $script:Report += "Кодировщик: $(if ($encoders) { @($encoders | Group-Object | ForEach-Object { "$($_.Name) ×$($_.Count)" }) -join '; ' } else { 'программа его не назвала (версия до 1.0.1)' })"
+    if ($Series | Where-Object { $_ -notin 'system', 'menu', 'idle' }) { $script:Report += "Кодировщик: $(if ($encoders) { @($encoders | Group-Object | ForEach-Object { "$($_.Name) ×$($_.Count)" }) -join '; ' } else { 'программа его не назвала (версия до 1.0.1)' })" }
 } finally {
     if ($scene -and -not $scene.HasExited) { $scene.Kill() }
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue

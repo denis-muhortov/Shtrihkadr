@@ -34,6 +34,27 @@ TEST(save_paths_resolve_by_mode) {
     CHECK(resolveFolder(MediaKind::Shot, f, known()) == pathFromUtf8("/img"));
 }
 
+// Папки сеансов удаляются после сборки: ни ролик, ни снимок внутрь них не попадают.
+TEST(save_paths_stay_outside_of_session_folders) {
+    const auto out = [](const char* path) { return outsideRecovery(pathFromUtf8(path)); };
+    CHECK(out("/v/Незавершённые записи/20261224-1") == pathFromUtf8("/v"));
+    CHECK(out("/v/Незавершённые записи/20261224-1/глубже") == pathFromUtf8("/v"));
+    CHECK(out("/v/Незавершённые записи") == pathFromUtf8("/v"));
+    CHECK(out("/v/Незавершённые записи 2/x") == pathFromUtf8("/v/Незавершённые записи 2/x"));
+    CHECK(out("/v/Штрихкадр") == pathFromUtf8("/v/Штрихкадр"));
+    CHECK(out("/v/a/") == pathFromUtf8("/v/a/"));
+    CHECK(out("").empty());
+    FolderSettings f;
+    f.mode = FolderMode::Separate;
+    f.videos = "/v/Незавершённые записи/20261224-1";
+    f.shots = f.videos;
+    CHECK(resolveFolder(MediaKind::Video, f, known()) == pathFromUtf8("/v"));
+    CHECK(resolveFolder(MediaKind::Shot, f, known()) == pathFromUtf8("/v"));
+    f.mode = FolderMode::Shared;
+    f.shared = f.videos;
+    CHECK(resolveFolder(MediaKind::Shot, f, known()) == pathFromUtf8("/v"));
+}
+
 static FolderPlace place(const char* path, const std::vector<const char*>& roots = {}) {
     std::vector<std::filesystem::path> sync;
     for (const char* r : roots) sync.push_back(pathFromUtf8(r));

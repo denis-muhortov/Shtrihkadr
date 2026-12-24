@@ -225,6 +225,29 @@ Section 'A16 · Крупный текст 150 %' {
     }
 }
 
+# Размер меняют, не закрывая программу: окно панели обязано догнать текст, когда бы XAML его ни пересчитал.
+Section 'A16 · Размер текста на ходу' {
+    $key = 'HKCU:\Software\Microsoft\Accessibility'; $prior = (Get-ItemProperty $key -ErrorAction SilentlyContinue).TextScaleFactor; $done = $false
+    $panel = { @(St-Root 'Grip')[0].Current.BoundingRectangle.Width }; $line = { (ById 'SourceTitle').Current.BoundingRectangle.Height }
+    try {
+        if (-not (Test-Path $key)) { [void](New-Item $key -Force) }; Set-ItemProperty $key -Name TextScaleFactor -Value 100 -Type DWord
+        St-Start 'a16l'; $width = & $panel; $height = & $line
+        foreach ($round in 1..3) {
+            Set-ItemProperty $key -Name TextScaleFactor -Value 150 -Type DWord
+            if (-not (WaitFor { (& $line) -gt $height * 1.25 } 8)) { Unchecked 'A16: размер текста на ходу' 'Windows не сообщила программе о смене размера'; break }
+            $cut = WaitFor { if (-not (St-Offscreen 'Source', 'Microphone', 'Speaker', 'Record', 'Camera', 'CameraModes', 'More')) { 'нет' } } 4
+            Check "A16: после 150 % на ходу кнопки панели видны, раз $round" ([bool]$cut) "ширина $width -> $(& $panel)"
+            if ($round -eq 1) { Shot 'A16-текст-на-ходу' }
+            Set-ItemProperty $key -Name TextScaleFactor -Value 100 -Type DWord
+            Check "A16: после возврата к 100 % нет лишнего отступа, раз $round" ([bool](WaitFor { [Math]::Abs((& $panel) - $width) -le 2 } 8)) "ширина $width -> $(& $panel)"
+        }
+        Stop-App; $done = $true
+    } finally {
+        St-Clean $done 'A16-на-ходу'
+        if ($prior) { Set-ItemProperty $key -Name TextScaleFactor -Value $prior -Type DWord } else { Remove-ItemProperty $key -Name TextScaleFactor -ErrorAction SilentlyContinue }
+    }
+}
+
 Section 'A16 · Контрастная тема' {
     $prior = [SkAcceptSettings]::ContrastFlags()
     $done = $false

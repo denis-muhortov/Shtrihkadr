@@ -11,6 +11,22 @@ public static class HandleTypes {
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
     [DllImport("user32.dll")] public static extern int GetGuiResources(IntPtr process, int kind);
 
+    // Имена всех типов по номеру (ObjectTypesInformation, раскладка x64): запас для типов, чей дескриптор не копируется.
+    static Dictionary<int, string> TypeNames() {
+        var names = new Dictionary<int, string>(); IntPtr data = Marshal.AllocHGlobal(1 << 16);
+        try {
+            if (NtQueryObject(IntPtr.Zero, 3, data, 1 << 16, IntPtr.Zero) < 0) return names;
+            int count = Marshal.ReadInt32(data); long at = data.ToInt64() + 8;
+            for (int i = 0; i < count; i++) {
+                IntPtr p = new IntPtr(at); int length = Marshal.ReadInt16(p), max = Marshal.ReadInt16(p, 2);
+                names[Marshal.ReadByte(p, 0x5A)] = Marshal.PtrToStringUni(Marshal.ReadIntPtr(p, 8), length / 2);
+                at += 0x68 + ((max + 7) & ~7);
+            }
+            return names;
+        } finally { Marshal.FreeHGlobal(data); }
+    }
+    static Dictionary<int, string> known;
+
     // Открытые сейчас: значение дескриптора и название типа (ProcessHandleInformation).
     public static Dictionary<long, string> Open(IntPtr process) {
         var open = new Dictionary<long, string>(); var names = new Dictionary<int, string>();
@@ -21,7 +37,8 @@ public static class HandleTypes {
             for (long i = 0; i < total; i++) {
                 IntPtr entry = new IntPtr(data.ToInt64() + 16 + i * 40), copy; int type = Marshal.ReadInt32(entry, 28); string name;
                 if (!names.TryGetValue(type, out name)) {
-                    name = "тип " + type;
+                    if (known == null) known = TypeNames();
+                    name = known.ContainsKey(type) ? known[type] : "тип " + type;
                     if (DuplicateHandle(process, Marshal.ReadIntPtr(entry), GetCurrentProcess(), out copy, 0, false, 2)) {
                         if (NtQueryObject(copy, 2, info, 1024, IntPtr.Zero) >= 0)
                             name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(info, 8), Marshal.ReadInt16(info) / 2);

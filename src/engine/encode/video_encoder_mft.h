@@ -3,12 +3,18 @@
 #include <deque>
 #include <memory>
 
+#include "../../core/video/candidate_memory.h"
 #include "encoders.h"
 #include "mf_util.h"
 
 #include <strmif.h>  // ICodecAPI
 
 namespace sk {
+
+// Сколько раз процесс активировал аппаратные кодировщики: по нему тест видит, что неподошедшие не открываются снова.
+std::uint64_t hardwareActivations();
+// Есть ли кого открыть для такого профиля: кандидаты, которых ещё не проверяли или отказавшие на время.
+bool hardwareLeft(const EncodeProfile& profile);
 
 class H264Encoder final : public VideoEncoder {
 public:
@@ -21,6 +27,7 @@ public:
     VideoFormat format() const override { return format_; }
     EncoderKind kind() const override { return kind_; }
     EncoderIdentity identity() const override { return identity_; }
+    void judge(const Error& why) override;
 
 private:
     struct Submitted {
@@ -55,6 +62,8 @@ private:
     EncoderKind kind_;
     VideoFormat format_;
     EncoderIdentity identity_;
+    CandidateId candidate_;  // только у аппаратного
+    std::size_t candidateIndex_ = 0;
     winrt::com_ptr<IMFActivate> activate_;
     winrt::com_ptr<IMFTransform> mft_;
     winrt::com_ptr<ICodecAPI> codec_;

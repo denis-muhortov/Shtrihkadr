@@ -154,6 +154,8 @@ void HistoryWindowView::rebuild() {
     const auto element = xaml && focused ? Input::FocusManager::GetFocusedElement(xaml).try_as<UIElement>() : nullptr;
     arrange(next);
     rows_ = std::move(next);
+    // Окно может неделями стоять открытым: миниатюры файлов, выпавших из истории, не нужны.
+    thumbnails_->keep(app().history().list(HistoryFilter::All));
     page_->showEmpty(filter_, rows_.empty(), app().settings().historyEnabled);
 
     if (!focused) return;

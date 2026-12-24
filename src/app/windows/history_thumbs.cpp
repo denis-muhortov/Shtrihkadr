@@ -60,6 +60,12 @@ void Thumbnails::request(const HistoryItem& item, Done done) {
     next();
 }
 
+void Thumbnails::keep(const std::vector<HistoryItem>& items) {
+    std::erase_if(cache_, [&](const auto& entry) {
+        return std::none_of(items.begin(), items.end(), [&](const HistoryItem& i) { return i.path == entry.first; });
+    });
+}
+
 void Thumbnails::clear() {
     ++generation_;
     queue_.clear();

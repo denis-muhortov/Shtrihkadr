@@ -205,6 +205,7 @@ private:
     winrt::Microsoft::UI::Dispatching::DispatcherQueue queue_{nullptr};
     winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer tick_{nullptr};
     winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer saveTimer_{nullptr};
+    winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer restoreTimer_{nullptr};  // после «Развернуть»
     std::vector<std::pair<int, Listener>> listeners_;
     int nextToken_ = 1;
 

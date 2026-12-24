@@ -103,6 +103,7 @@ void AppCore::quit() {
         stopped_ = true;
         tick_.Stop();
         saveTimer_.Stop();
+        if (restoreTimer_) restoreTimer_.Stop();
         listeners_.clear();
         hotkeys_.reset();
         tray_.reset();

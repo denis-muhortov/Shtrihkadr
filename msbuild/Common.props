@@ -25,6 +25,12 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(SkStore)'=='true'">
+    <!-- Не включаем абсолютные пути исходников в метаданные ошибок C++/WinRT. -->
+    <ClCompile>
+      <PreprocessorDefinitions>WINRT_NO_SOURCE_LOCATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <!-- Гибридная CRT: библиотеки C++ внутри EXE, UCRT системный. vc_redist не нужен. -->
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
     <ClCompile>
