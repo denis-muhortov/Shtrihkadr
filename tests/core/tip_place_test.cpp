@@ -40,3 +40,15 @@ TEST(tip_place_falls_back_to_element_and_sides_without_covering_it) {
     const RectI rightColumn{1884, 0, 36, 1040};
     CHECK(placeTip(rightColumn, rightColumn, kTip, kWork, 6) == (RectI{1678, 505, 200, 30}));
 }
+
+TEST(tip_place_beside_list_never_covers_it) {
+    const RectI card{100, 100, 400, 360}, row{114, 160, 372, 52};
+    CHECK(placeTipBeside(row, card, kTip, kWork, 6) == (RectI{506, 171, 200, 30}));
+    // Список у правого края: подсказка слева.
+    const RectI right{1500, 100, 400, 360}, rightRow{1514, 160, 372, 52};
+    CHECK(placeTipBeside(rightRow, right, kTip, kWork, 6) == (RectI{1294, 171, 200, 30}));
+    // Строка у нижнего края: подсказка остаётся на экране.
+    const RectI low{100, 700, 400, 340}, lowRow{114, 1030, 372, 10};
+    CHECK(placeTipBeside(lowRow, low, kTip, kWork, 6) == (RectI{506, 1010, 200, 30}));
+    CHECK(!placeTipBeside(row, {100, 100, 1700, 360}, kTip, kWork, 6));
+}

@@ -36,6 +36,7 @@ public:
     void show(bool activate);
     void hide();
     void setTopmost(bool on);
+    bool topmost() const { return options_.topmost; }  // заданное, а не то, что сейчас у Windows
 
     std::function<void()> dpiChanged;
     std::function<void()> deactivated;
@@ -45,11 +46,19 @@ private:
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
     void configureDwm();
     void updateRegion();
+    bool onTop() const;
+    void order();
+    void watchOrder();
+    void regainOrder();
 
     winrt::Microsoft::UI::Xaml::Window window_;
     HWND hwnd_ = nullptr;
     Options options_;
     RectI clip_;
+    bool ordering_ = false;   // порядок меняем мы сами
+    bool regaining_ = false;  // сообщение о возврате уже в очереди
+    int regained_ = 0;        // сколько раз подряд порядок возвращали
+    unsigned long long lastRegain_ = 0;  // GetTickCount64 последнего возврата
 };
 
 HWND windowHandle(winrt::Microsoft::UI::Xaml::Window const& window);

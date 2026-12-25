@@ -19,7 +19,7 @@ foreach ($directory in 'src','msbuild','tests','assets','installer\store') {
         Copy-Item -LiteralPath $file.FullName -Destination $dest
     }
 }
-foreach ($name in 'Shtrihkadr.sln','tools\gen-icons.ps1','scripts\build.ps1') {
+foreach ($name in 'Shtrihkadr.sln','LICENSE','THIRD_PARTY_NOTICES.md','tools\gen-icons.ps1','scripts\build.ps1','scripts\copy-installer-licenses.ps1') {
     $dest = Join-Path $run $name
     [void][IO.Directory]::CreateDirectory((Split-Path -Parent $dest))
     Copy-Item -LiteralPath (Join-Path $root $name) -Destination $dest

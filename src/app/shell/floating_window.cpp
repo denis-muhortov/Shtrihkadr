@@ -8,6 +8,7 @@
 
 #include <cmath>
 
+#include "../../engine/platform/journal.h"
 #include "capture_guard.h"
 
 namespace sk {
@@ -46,6 +47,13 @@ private:
 };
 
 constexpr UINT_PTR kSubclass = 1;
+constexpr int kRegains = 3;  // столько раз подряд возвращаем порядок: спорить с другой программой без конца нельзя
+constexpr ULONGLONG kRegainRest = 5000;  // мс; дольше держался — потеря уже не подряд
+
+UINT regainMessage() {
+    static const UINT id = RegisterWindowMessageW(L"Shtrihkadr.RegainOrder");
+    return id;
+}
 
 }  // namespace
 
@@ -147,14 +155,68 @@ void FloatingWindow::show(bool activate) {
 
 void FloatingWindow::hide() { window_.AppWindow().Hide(); }
 
+bool FloatingWindow::onTop() const { return (GetWindowLongPtrW(hwnd_, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; }
+
 void FloatingWindow::setTopmost(bool on) {
     options_.topmost = on;
-    SetWindowPos(hwnd_, on ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    regained_ = 0;
+    order();
+}
+
+// Порядком окна ведает и OverlappedPresenter. В 1.1.0 признак меняли только через SetWindowPos, и после второго
+// сворачивания язычок оставался без него, под чужим окном. Теперь сначала презентер, а SetWindowPos ещё и поднимает
+// окно среди таких же. Что вышло на деле, проверяется по стилю окна.
+void FloatingWindow::order() {
+    using winrt::Microsoft::UI::Windowing::OverlappedPresenter;
+    const bool on = options_.topmost;
+    const auto place = [this, on] {
+        SetWindowPos(hwnd_, on ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    };
+    ordering_ = true;
+    try {
+        const auto presenter = window_.AppWindow().Presenter().try_as<OverlappedPresenter>();
+        if (presenter && presenter.IsAlwaysOnTop() != on) presenter.IsAlwaysOnTop(on);
+        place();
+        if (presenter && onTop() != on) {
+            // Презентер помнит нужное значение, а у окна его нет: одно присваивание он пропустил бы.
+            presenter.IsAlwaysOnTop(!on);
+            presenter.IsAlwaysOnTop(on);
+            place();
+        }
+    } catch (const winrt::hresult_error&) {
+        place();  // окно закрывается, презентера уже нет
+    }
+    ordering_ = false;
+    if (onTop() == on) return;
+    journal("window.order", on ? "topmost refused" : "normal refused");
+    watchOrder();  // отказ мог быть минутным: ещё попытка, когда текущее сообщение обработано
+}
+
+// Признак могут снять и потом. Возвращаем отложенно: внутри перестановки окон менять порядок нельзя.
+void FloatingWindow::watchOrder() {
+    if (ordering_ || regaining_ || !options_.topmost || onTop()) return;
+    // Предел считает потери подряд: через час записи признак вернётся так же, как в первую минуту.
+    if (GetTickCount64() - lastRegain_ > kRegainRest) regained_ = 0;
+    if (regained_ >= kRegains) return;
+    regaining_ = PostMessageW(hwnd_, regainMessage(), 0, 0) != FALSE;
+}
+
+void FloatingWindow::regainOrder() {
+    regaining_ = false;
+    if (!options_.topmost || onTop()) return;
+    ++regained_;
+    lastRegain_ = GetTickCount64();
+    journal("window.order", "topmost lost");
+    order();
 }
 
 LRESULT CALLBACK FloatingWindow::proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR,
                                       DWORD_PTR data) {
     auto* self = reinterpret_cast<FloatingWindow*>(data);
+    if (message == regainMessage()) {
+        self->regainOrder();
+        return 0;
+    }
     switch (message) {
     // Без заголовка у окна остаётся системная рамка в 3 пикселя: она отнимала бы место у карточки,
     // а с регионом ещё и рисовалась белым. Содержимое занимает всё окно, рисовать вокруг нечего.
@@ -184,6 +246,11 @@ LRESULT CALLBACK FloatingWindow::proc(HWND hwnd, UINT message, WPARAM wParam, LP
         const LRESULT result = DefSubclassProc(hwnd, message, wParam, lParam);
         self->updateRegion();
         if (self->dpiChanged) self->dpiChanged();
+        return result;
+    }
+    case WM_WINDOWPOSCHANGED: {
+        const LRESULT result = DefSubclassProc(hwnd, message, wParam, lParam);
+        self->watchOrder();
         return result;
     }
     case WM_CLOSE:

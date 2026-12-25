@@ -55,6 +55,18 @@ foreach ($svg in $art) {
     Require-StoreFile $file
     Assert-StoreCondition ((Get-FileHash $svg.FullName).Hash -eq (Get-FileHash "$payload\$file").Hash) $file
 }
+# Папку licenses собирает copy-installer-licenses.ps1. Тексты проекта сверяются с корнем репозитория.
+$props = ([xml][IO.File]::ReadAllText("$root\msbuild\Versions.props")).Project.PropertyGroup
+$web = "microsoft.web.webview2\$($props.SkWebView2Version)"
+$legal = @('LICENSE','THIRD_PARTY_NOTICES.md',"microsoft.windows.cppwinrt\$($props.SkCppWinRTVersion)\LICENSE","$web\LICENSE.txt","$web\NOTICE.txt")
+foreach ($part in 'winui','base','foundation','interactiveexperiences') {
+    $legal += "microsoft.windowsappsdk.$part\$($props.SkWinUIVersion)\license.txt"
+    if ($part -in 'winui','base') { $legal += "microsoft.windowsappsdk.$part\$($props.SkWinUIVersion)\NOTICE.txt" }
+}
+foreach ($name in $legal) { Require-StoreFile "licenses\$name" }
+foreach ($name in 'LICENSE','THIRD_PARTY_NOTICES.md') {
+    Assert-StoreCondition ((Get-FileHash "$root\$name").Hash -eq (Get-FileHash "$payload\licenses\$name").Hash) "licenses\$name"
+}
 & "$tools\makepri.exe" dump /if "$payload\resources.pri" /of "$check\resources.xml" /o | Out-Null
 if ($LASTEXITCODE) { throw "MakePri dump: $LASTEXITCODE" }
 $pri = [IO.File]::ReadAllText("$check\resources.xml")
@@ -77,4 +89,4 @@ foreach ($logo in $manifestRoot.Properties.Logo,$app.VisualElements.Square44x44L
         finally { $png.Dispose() }
     }
 }
-Write-Host "PASS Store $($id.Version) x64. PRI XAML: $($pages.Count), SVG: $($art.Count), logos: 15. Installation not performed."
+Write-Host "PASS Store $($id.Version) x64. PRI XAML: $($pages.Count), SVG: $($art.Count), logos: 15, licenses: $($legal.Count). Installation not performed."

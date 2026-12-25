@@ -19,13 +19,7 @@
                                AutomationProperties.AccessibilityView="Raw"/>
                         <TextBlock Style="{StaticResource SkTextStrong}" Text="Настройки"/>
                     </StackPanel>
-                    <Grid>
-                        <StackPanel x:Name="NavList" Spacing="4" XYFocusKeyboardNavigation="Enabled"/>
-                        <!-- Указатель выбранного раздела: переезжает к новому пункту. -->
-                        <Border x:Name="NavMark" Width="3" Height="20" Margin="2,0,0,0" HorizontalAlignment="Left"
-                                VerticalAlignment="Top" CornerRadius="1.5" Background="{ThemeResource SkAccentBrush}"
-                                IsHitTestVisible="False" Opacity="0"/>
-                    </Grid>
+                    <StackPanel x:Name="NavList" Spacing="4" XYFocusKeyboardNavigation="Enabled"/>
                 </StackPanel>
             </ScrollViewer>
         </Border>

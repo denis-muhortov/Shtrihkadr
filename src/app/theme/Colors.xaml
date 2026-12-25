@@ -11,6 +11,9 @@
             <SolidColorBrush x:Key="SkTextBrush" Color="#18332F"/>
             <SolidColorBrush x:Key="SkTextSecondaryBrush" Color="#4B645F"/>
             <SolidColorBrush x:Key="SkDividerBrush" Color="#D7E3DF"/>
+            <!-- Подложка в покое: цвет наведения без непрозрачности. Transparent — прозрачный белый, и плавный переход
+                 от него в тёмной теме сначала вспыхивает светлым. -->
+            <SolidColorBrush x:Key="SkClearBrush" Color="#00F0F4F1"/>
             <SolidColorBrush x:Key="SkHoverBrush" Color="#F0F4F1"/>
             <SolidColorBrush x:Key="SkPressedBrush" Color="#E4EEEA"/>
             <SolidColorBrush x:Key="SkActiveBackBrush" Color="#E4F5ED"/>
@@ -29,6 +32,7 @@
             <SolidColorBrush x:Key="SkControlHoverBrush" Color="#E4EEEA"/>
             <SolidColorBrush x:Key="SkTabTrackBrush" Color="#F0F4F1"/>
             <SolidColorBrush x:Key="SkTabSelectedBrush" Color="#D1F1E4"/>
+            <SolidColorBrush x:Key="SkSegmentForeBrush" Color="#18332F"/>
             <SolidColorBrush x:Key="SkRowSelectedBrush" Color="#EBF8F2"/>
             <SolidColorBrush x:Key="SkAccentBrush" Color="#157362"/>
             <SolidColorBrush x:Key="SkAccentForeBrush" Color="#FFFFFF"/>
@@ -50,6 +54,7 @@
             <SolidColorBrush x:Key="SkTextBrush" Color="#EFF9F4"/>
             <SolidColorBrush x:Key="SkTextSecondaryBrush" Color="#ADBFBA"/>
             <SolidColorBrush x:Key="SkDividerBrush" Color="#455D58"/>
+            <SolidColorBrush x:Key="SkClearBrush" Color="#00263B39"/>
             <SolidColorBrush x:Key="SkHoverBrush" Color="#263B39"/>
             <SolidColorBrush x:Key="SkPressedBrush" Color="#304643"/>
             <SolidColorBrush x:Key="SkActiveBackBrush" Color="#92E2C5"/>
@@ -68,6 +73,7 @@
             <SolidColorBrush x:Key="SkControlHoverBrush" Color="#3B5350"/>
             <SolidColorBrush x:Key="SkTabTrackBrush" Color="#263B39"/>
             <SolidColorBrush x:Key="SkTabSelectedBrush" Color="#2F5A4F"/>
+            <SolidColorBrush x:Key="SkSegmentForeBrush" Color="#EFF9F4"/>
             <SolidColorBrush x:Key="SkRowSelectedBrush" Color="#24423D"/>
             <SolidColorBrush x:Key="SkAccentBrush" Color="#92E2C5"/>
             <SolidColorBrush x:Key="SkAccentForeBrush" Color="#153B34"/>
@@ -89,6 +95,7 @@
             <SolidColorBrush x:Key="SkTextBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
             <SolidColorBrush x:Key="SkTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
             <SolidColorBrush x:Key="SkDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="SkClearBrush" Color="#00000000"/>
             <SolidColorBrush x:Key="SkHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
             <SolidColorBrush x:Key="SkPressedBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
             <SolidColorBrush x:Key="SkActiveBackBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
@@ -108,6 +115,7 @@
             <SolidColorBrush x:Key="SkControlHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
             <SolidColorBrush x:Key="SkTabTrackBrush" Color="{ThemeResource SystemColorWindowColor}"/>
             <SolidColorBrush x:Key="SkTabSelectedBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+            <SolidColorBrush x:Key="SkSegmentForeBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>
             <SolidColorBrush x:Key="SkRowSelectedBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
             <SolidColorBrush x:Key="SkAccentBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
             <SolidColorBrush x:Key="SkAccentForeBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>

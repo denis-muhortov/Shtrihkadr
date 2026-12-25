@@ -1,6 +1,6 @@
 ﻿# Растут ли дескрипторы программы от записи к записи. Можно запускать на рабочем компьютере: сценарий работает
 # только со своей копией программы, своими окном, настройками и папкой, а мышь, чужие окна и параметры Windows не
-# трогает. Звук включает только серия sound: играет тихий тон и пишет звук компьютера, микрофон закрыт всегда.
+# трогает. Серии menu и panel шлют клавиши, только когда впереди своё окно. Звук включает только серия sound: играет тихий тон и пишет звук компьютера, микрофон закрыт всегда.
 # Серия из 50 записей идёт около двух минут, и всё это время Штрихкадром пользоваться нельзя.
 #
 #   scripts\check-handles.ps1                      # серии uia, hotkey, quiet по 50 циклов и меню
@@ -11,12 +11,14 @@
 #   scripts\check-handles.ps1 -Series idle,idleAfter,idleTray -IdleMinutes 20   # простой: без записей, после пяти, в трее
 #   scripts\check-handles.ps1 -Series messages     # экран, тема, блокировка и сон сообщениями своему окну
 #   scripts\check-handles.ps1 -Series system       # операции Windows по одной, без программы
+#   scripts\check-handles.ps1 -Series panel        # не дескрипторы: язычок поверх развёрнутого окна и подсказки (с версии 1.1.1)
+#   scripts\check-handles.ps1 -Series settings     # не дескрипторы: окно настроек открывается, все разделы работают
 #
 # Итог в папке -Out: отчёт.txt, measurements.csv, types.txt, trace.txt. В них нет путей, заголовков окон и кадров.
 param(
     [string]$Exe = '',      # Shtrihkadr.exe; по умолчанию собранный, иначе установленный
     [string]$Probe = '',    # media_probe.exe: разбирает каждый ролик; без него проверяется только длина файла
-    [ValidateSet('uia', 'hotkey', 'quiet', 'menu', 'trace', 'noPause', 'noCheck', 'screenshots', 'lightQuiet', 'hotkeyLight', 'sound', 'software', 'hardware', 'idle', 'idleAfter', 'idleTray', 'messages', 'system')]
+    [ValidateSet('uia', 'hotkey', 'quiet', 'menu', 'trace', 'noPause', 'noCheck', 'screenshots', 'lightQuiet', 'hotkeyLight', 'sound', 'software', 'hardware', 'idle', 'idleAfter', 'idleTray', 'messages', 'system', 'panel', 'settings')]
     [string[]]$Series = @('uia', 'hotkey', 'quiet', 'menu'),
     [ValidateRange(10, 500)][int]$Cycles = 50,
     [ValidateRange(5, 600)][int]$IdleMinutes = 20,  # длина простоя в сериях idle
@@ -39,6 +41,8 @@ if (Get-Process Shtrihkadr -ErrorAction SilentlyContinue) { throw 'Штрихк�
 . "$PSScriptRoot\handles\types.ps1"
 . "$PSScriptRoot\handles\growth.ps1"
 . "$PSScriptRoot\handles\idle.ps1"
+. "$PSScriptRoot\handles\panel.ps1"
+. "$PSScriptRoot\handles\settings.ps1"
 $Out = (New-Item -ItemType Directory -Force $reports).FullName
 Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
@@ -78,6 +82,8 @@ $plans = @{
     software    = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal'; encoder = 'software' }
     hardware    = @{ theme = 'dark'; drive = 'hotkey'; watch = 'journal'; encoder = 'hardware' }
     menu        = @{ theme = 'dark'; menu = $true }
+    panel       = @{ theme = 'dark'; panel = $true }   # панель откреплена и свёрнута
+    settings    = @{ theme = 'dark'; settings = $true; trace = $true }
     idle        = @{ theme = 'dark'; idle = $true; records = 0 }
     idleAfter   = @{ theme = 'dark'; idle = $true; records = 5; drive = 'hotkey'; watch = 'journal' }
     idleTray    = @{ theme = 'dark'; idle = $true; records = 5; drive = 'hotkey'; watch = 'journal'; tray = $true }
@@ -92,16 +98,16 @@ function Start-Own([string]$name, $plan) {
     $script:Data = Join-Path $work $name; $script:Files = Join-Path $script:Data 'files'
     New-Item -ItemType Directory -Force $script:Files | Out-Null
     $settings = @{
-        general = @{ theme = $plan.theme; firstRunDone = $true; autostartAsked = $true }; folders = @{ mode = 'shared'; shared = $script:Files }
+        general = @{ theme = $plan.theme; firstRunDone = $true; autostartAsked = $true; alwaysOnTop = -not $plan.panel }; panel = @{ compact = [bool]$plan.panel }; folders = @{ mode = 'shared'; shared = $script:Files }
         video = @{ countdown = 0; fps = 30; checkBeforeStart = -not $plan.noCheck }; pointer = @{ showCursor = $false }
         audio = @{ speaker = [bool]$plan.speaker; microphone = $false; windowAudioNoticeShown = $true }
     }
     [IO.File]::WriteAllText("$($script:Data)\settings.json", ($settings | ConvertTo-Json -Depth 5))
-    $saved = @{}; foreach ($key in 'SK_DATA_DIR', 'SK_UI_SCREENSHOTS', 'SK_TOUCH', 'SK_ENCODER') { $saved[$key] = [Environment]::GetEnvironmentVariable($key) }
-    $env:SK_DATA_DIR = $script:Data; $env:SK_TOUCH = $null; $env:SK_ENCODER = $plan.encoder; $env:SK_UI_SCREENSHOTS = $(if ($plan.screenshots) { '1' } else { $null })
+    $saved = @{}; foreach ($key in 'SK_DATA_DIR', 'SK_UI_SCREENSHOTS', 'SK_TOUCH', 'SK_ENCODER', 'SK_TRACE_ERRORS') { $saved[$key] = [Environment]::GetEnvironmentVariable($key) }
+    $env:SK_DATA_DIR = $script:Data; $env:SK_TOUCH = $null; $env:SK_ENCODER = $plan.encoder; $env:SK_TRACE_ERRORS = $(if ($plan.trace) { '1' } else { $null }); $env:SK_UI_SCREENSHOTS = $(if ($plan.screenshots) { '1' } else { $null })
     try { $script:App = Start-Process -FilePath $Exe -PassThru } finally { foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) } }
     [void]$script:App.Handle
-    if (-not (ById 'Record' 30)) { throw 'Программа не показала панель' }
+    if (-not (ById $(if ($plan.panel) { 'Expand' } else { 'Record' }) 30)) { throw 'Программа не показала панель' }
     $script:Host_ = [OwnWindow]::Find($script:App.Id, 'Shtrihkadr.Host')
     if ($script:Host_ -eq [IntPtr]::Zero) { throw 'Нет служебного окна программы' }
 }
@@ -240,7 +246,7 @@ try {
         try {
             if ($plans[$name].speaker) { Start-Tone 440 600 }
             Start-Own $name $plans[$name]
-            if ($plans[$name].menu) { Run-Menu $name } elseif ($plans[$name].idle) { Run-Idle $name $plans[$name] $IdleMinutes } elseif ($plans[$name].messages) { Run-Messages $name $plans[$name] } else { Select-Own; Run-Recordings $name $plans[$name] }
+            if ($plans[$name].menu) { Run-Menu $name } elseif ($plans[$name].panel) { Run-Panel $name } elseif ($plans[$name].settings) { Run-Settings $name } elseif ($plans[$name].idle) { Run-Idle $name $plans[$name] $IdleMinutes } elseif ($plans[$name].messages) { Run-Messages $name $plans[$name] } else { Select-Own; Run-Recordings $name $plans[$name] }
         } catch { Check "$name выполняется до конца" $false "$($_.Exception.Message) (строка $($_.InvocationInfo.ScriptLineNumber))" }
         finally {
             Stop-Tone
@@ -253,7 +259,7 @@ try {
             $script:App = $null
         }
     }
-    if ($Series | Where-Object { $_ -notin 'system', 'menu', 'idle' }) { $script:Report += "Кодировщик: $(if ($encoders) { @($encoders | Group-Object | ForEach-Object { "$($_.Name) ×$($_.Count)" }) -join '; ' } else { 'программа его не назвала (версия до 1.0.1)' })" }
+    if ($Series | Where-Object { $_ -notin 'system', 'menu', 'idle', 'panel', 'settings' }) { $script:Report += "Кодировщик: $(if ($encoders) { @($encoders | Group-Object | ForEach-Object { "$($_.Name) ×$($_.Count)" }) -join '; ' } else { 'программа его не назвала (версия до 1.0.1)' })" }
 } finally {
     if ($scene -and -not $scene.HasExited) { $scene.Kill() }
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue

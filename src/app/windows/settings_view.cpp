@@ -3,6 +3,7 @@
 #include <array>
 #include <memory>
 
+#include "../../engine/platform/journal.h"
 #include "../shell/standard_window.h"
 #include "SettingsWindow.xaml.h"
 #include "panel_lifetime.h"
@@ -15,7 +16,9 @@ namespace {
 using namespace winrt::Microsoft::UI::Xaml;
 using Factory = std::shared_ptr<prefs::Section> (*)(const prefs::SectionContext&);
 
-// Порядок совпадает с SettingsSection.
+// Имена разделов в журнале, порядок совпадает с SettingsSection.
+constexpr const char* kNames[] = {"general", "storage", "recording", "audio", "shots", "look", "keys", "data"};
+
 constexpr std::array<Factory, 8> kFactories{
     prefs::makeGeneralSection, prefs::makeStorageSection, prefs::makeRecordingSection,
     prefs::makeAudioSection,   prefs::makeShotsSection,   prefs::makeLookSection,
@@ -100,17 +103,27 @@ void SettingsWindowView::show(SettingsSection section) {
 void SettingsWindowView::open(SettingsSection section) {
     const auto index = static_cast<std::size_t>(section);
     if (index >= kFactories.size()) return;
+    // Если окно закроет программу, по последней строке видно, где: settings.open — построение или первая раскладка,
+    // settings.shown (Loaded приходит после неё) — отрисовка, settings.ready — позже. Две последние — раз на раздел.
+    journal("settings.open", kNames[index]);
+    const bool moved = current_ != static_cast<int>(index) && page_->Root().IsLoaded();
     if (!sections_[index]) build(index);
     current_ = static_cast<int>(index);
     for (std::size_t i = 0; i < hosts_.size(); ++i) {
         if (hosts_[i]) prefs::setVisible(hosts_[i], i == index);
     }
+    // Движется сам раздел, а не содержимое прокрутки. Первый показ окна без движения: дерево ещё не загружено.
+    if (moved) ui::slideIn(hosts_[index]);
     page_->select(section);
     sync();
 }
 
 void SettingsWindowView::build(std::size_t index) {
     hosts_[index] = prefs::column(0);
+    hosts_[index].Loaded([name = kNames[index]](auto&&, auto&&) {
+        journal("settings.shown", name);
+        app().post([name] { journal("settings.ready", name); });  // после отрисовки этого хода
+    });
     page_->SectionHost().Children().Append(hosts_[index]);
     prefs::SectionContext context;
     context.host = hosts_[index];

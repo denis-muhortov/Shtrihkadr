@@ -10,8 +10,10 @@
 #include <cmath>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "../../core/geometry/tip_place.h"
+#include "../../core/ui/tip_text.h"
 #include "../model/app_controller.h"
 #include "../overlay/overlay_draw.h"
 #include "../overlay/plain_window.h"
@@ -45,6 +47,7 @@ struct Anchor {
     HWND window = nullptr;
     RectI element;
     RectI avoid;  // элемент или вся невысокая карточка с ним
+    RectI tall;   // высокая карточка с элементом (выбор источника, стопка карточек); иначе пусто
 };
 
 // Как нарисована открытая подсказка.
@@ -65,6 +68,7 @@ struct Tips {
     Look look;
     RectI element;         // где был владелец, когда подсказку ставили
     bool open = false;
+    bool stepped = false;  // последний раз фокус перевели клавишей
     bool rounded = false;  // углы скругляет Windows 11
 };
 
@@ -83,6 +87,35 @@ Tips& tips() {
 hstring tipOf(FrameworkElement const& element) {
     const auto stored = element.Resources().TryLookup(winrt::box_value(hstring{kName}));
     return winrt::unbox_value_or<hstring>(stored, hstring{});
+}
+
+// Тексты, которые элемент показывает целиком. Обрезанный не в счёт, хоть многоточием, хоть краем самого элемента при
+// крупном тексте Windows: его конец открывает как раз подсказка.
+void readTexts(FrameworkElement const& owner, DependencyObject const& node, std::vector<std::wstring>& texts) {
+    if (const auto part = node.try_as<UIElement>(); part && part.Visibility() == Visibility::Collapsed) return;
+    if (const auto block = node.try_as<TextBlock>()) {
+        if (block.ActualWidth() <= 0 || block.IsTextTrimmed()) return;
+        const auto box = block.TransformToVisual(owner).TransformBounds(
+            {0, 0, static_cast<float>(block.ActualWidth()), static_cast<float>(block.ActualHeight())});
+        if (box.X >= -1 && box.X + box.Width <= owner.ActualWidth() + 1) texts.emplace_back(block.Text());
+        return;
+    }
+    const int count = Media::VisualTreeHelper::GetChildrenCount(node);
+    for (int i = 0; i < count; ++i) readTexts(owner, Media::VisualTreeHelper::GetChild(node, i), texts);
+}
+
+// Подсказка повторила бы подпись самой кнопки или строки: тогда она только закрывает соседей.
+bool repeats(FrameworkElement const& element, hstring const& value) {
+    std::vector<std::wstring> texts;
+    readTexts(element, element, texts);
+    return tipRepeats(value, std::move(texts));
+}
+
+// Фокус переводят клавишей прямо сейчас. Поставленный программой, например при открытии окна сочетанием, WinUI тоже
+// называет клавиатурным.
+bool steppingByKey() {
+    constexpr int kKeys[] = {VK_TAB, VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN, VK_HOME, VK_END, VK_PRIOR, VK_NEXT};
+    return std::any_of(std::begin(kKeys), std::end(kKeys), [](int key) { return ::GetKeyState(key) < 0; });
 }
 
 bool shown(FrameworkElement const& element) {
@@ -109,14 +142,17 @@ std::optional<Anchor> anchorOf(FrameworkElement const& owner) {
     const auto px = [scale](float value) { return static_cast<int>(std::lround(value * scale)); };
     POINT origin{};
     ::ClientToScreen(window, &origin);
-    Anchor anchor{window, {origin.x + px(bounds.X), origin.y + px(bounds.Y), px(bounds.Width), px(bounds.Height)}, {}};
+    Anchor anchor{window, {origin.x + px(bounds.X), origin.y + px(bounds.Y), px(bounds.Width), px(bounds.Height)}, {}, {}};
     anchor.avoid = anchor.element;
     RECT outer{};
     if ((::GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) && ::GetWindowRect(window, &outer)) {
         const UINT dpi = ::GetDpiForWindow(window);
         const RectI card = toRect(outer).inflate(-toPhysical(kShadow, dpi));
-        if (card.h <= toPhysical(kCardTall, dpi) && !intersect(card, anchor.element).empty()) {
-            const RectI& e = anchor.element;
+        const RectI& e = anchor.element;
+        if (intersect(card, e).empty()) return anchor;
+        if (card.h > toPhysical(kCardTall, dpi)) {
+            anchor.tall = card;
+        } else {
             anchor.avoid = RectI::fromEdges(std::min(card.x, e.x), std::min(card.y, e.y),
                                             std::max(card.right(), e.right()), std::max(card.bottom(), e.bottom()));
         }
@@ -202,8 +238,12 @@ bool place(FrameworkElement const& owner, hstring const& value) {
     MONITORINFO monitor{};
     monitor.cbSize = sizeof(monitor);
     if (!::GetMonitorInfoW(::MonitorFromRect(&element, MONITOR_DEFAULTTONEAREST), &monitor)) return false;
-    const RectI rect =
-        placeTip(anchor->element, anchor->avoid, size, toRect(monitor.rcWork), toPhysical(kGap, dpi));
+    const RectI work = toRect(monitor.rcWork);
+    const int gap = toPhysical(kGap, dpi);
+    // Над элементом высокой карточки стоят её же вкладки и строки: подсказке место сбоку от карточки.
+    const auto beside = anchor->tall.empty() ? std::nullopt
+                                             : placeTipBeside(anchor->element, anchor->tall, size, work, gap);
+    const RectI rect = beside ? *beside : placeTip(anchor->element, anchor->avoid, size, work, gap);
 
     const auto colors = overlayColors(app().state().darkTheme, app().state().highContrast);
     look.back = colorOf(colors.surface);
@@ -237,7 +277,7 @@ void hide() {
 
 void show(FrameworkElement const& owner) {
     const hstring value = tipOf(owner);
-    if (value.empty() || !place(owner, value)) return hide();
+    if (value.empty() || repeats(owner, value) || !place(owner, value)) return hide();
     Tips& state = tips();
     if (!state.window->visible()) {
         state.window->setAlpha(0);
@@ -302,10 +342,12 @@ void watch(FrameworkElement const& element) {
     // Кнопка помечает нажатия обработанными: обычный обработчик их не увидел бы.
     element.AddHandler(UIElement::PointerPressedEvent(), winrt::box_value(Input::PointerEventHandler(gone)), true);
     element.AddHandler(UIElement::KeyDownEvent(), winrt::box_value(Input::KeyEventHandler(gone)), true);
-    // Только фокус, пришедший с клавиатуры: после сочетания клавиш подсказка сама не выскакивает.
+    // Только фокус, который перевели клавишей: после сочетания и при открытии окна подсказка сама не выскакивает.
+    // GettingFocus приходит, пока клавиша ещё нажата, а GotFocus может и опоздать.
+    element.GettingFocus([](auto&&, auto&&) { tips().stepped = steppingByKey(); });
     element.GotFocus([](IInspectable const& sender, auto&&) {
         const auto control = sender.try_as<Control>();
-        if (control && control.FocusState() == FocusState::Keyboard) enter(sender);
+        if (control && control.FocusState() == FocusState::Keyboard && tips().stepped) enter(sender);
     });
 }
 
@@ -321,7 +363,7 @@ void setTip(FrameworkElement const& element, std::wstring_view value, bool descr
     resources.Insert(key, winrt::box_value(hstring{value}));
     if (!stored) return watch(element);
     if (!tips().open || tips().owner.get() != element) return;
-    if (value.empty() || !place(element, hstring{value})) hide();
+    if (value.empty() || repeats(element, hstring{value}) || !place(element, hstring{value})) hide();
 }
 
 }  // namespace sk::ui

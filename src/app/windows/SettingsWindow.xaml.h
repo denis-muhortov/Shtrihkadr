@@ -29,8 +29,6 @@ private:
     void buildNavigation();
     void mark();
     void arrange();
-    void moveMark(bool animate);
-    void appear();
 
     std::vector<Item> items_;
     std::function<void(sk::SettingsSection)> choose_;
@@ -39,11 +37,6 @@ private:
     bool narrow_ = false;
     bool listOpen_ = false;  // только в узком окне: список разделов вместо содержимого
     bool content_ = true;
-    bool shown_ = false;  // раздел уже показывался
-    double markY_ = -1;   // место указателя; меньше нуля — ещё не поставлен
-    Microsoft::UI::Xaml::Media::TranslateTransform markShift_{nullptr};
-    Microsoft::UI::Xaml::Media::TranslateTransform hostShift_{nullptr};
-    Microsoft::UI::Xaml::Media::Animation::Storyboard markSlide_{nullptr};
 };
 
 }  // namespace winrt::Shtrihkadr::implementation

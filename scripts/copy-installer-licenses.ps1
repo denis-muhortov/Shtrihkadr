@@ -1,7 +1,8 @@
 ﻿# Оригинальные лицензии поставки. Вызывается до упаковки, включая сборку с -SkipBuild.
+# Без -InnoCompiler получается состав для MSIX: в нём нет ничего от Inno Setup.
 param(
     [Parameter(Mandatory)][string]$AppDirectory,
-    [Parameter(Mandatory)][string]$InnoCompiler,
+    [string]$InnoCompiler = '',
     [string]$NuGetPackages = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -28,13 +29,23 @@ $webview = [string]$properties.SkWebView2Version
 foreach ($version in $winui, $cppwinrt, $webview) {
     if ($version -notmatch '^\d+(\.\d+){2,3}$') { throw 'Некорректная версия зависимости в Versions.props.' }
 }
-if (-not (Test-Path -LiteralPath $InnoCompiler -PathType Leaf)) { throw 'Не найден компилятор Inno Setup.' }
-$innoDirectory = Split-Path -Parent (Get-Item -LiteralPath $InnoCompiler).FullName
 $files = @(
     @{ Source = "$root\LICENSE"; Target = 'LICENSE' },
-    @{ Source = "$root\THIRD_PARTY_NOTICES.md"; Target = 'THIRD_PARTY_NOTICES.md' },
-    @{ Source = "$innoDirectory\license.txt"; Target = 'InnoSetup\license.txt' }
+    @{ Source = "$root\THIRD_PARTY_NOTICES.md"; Target = 'THIRD_PARTY_NOTICES.md' }
 )
+if ($InnoCompiler) {
+    if (-not (Test-Path -LiteralPath $InnoCompiler -PathType Leaf)) { throw 'Не найден компилятор Inno Setup.' }
+    # Chocolatey кладёт в PATH только ссылку на ISCC.exe, поэтому смотрим и в обычных папках Inno Setup.
+    $innoDirectories = @(
+        (Split-Path -Parent (Get-Item -LiteralPath $InnoCompiler).FullName),
+        "${env:ProgramFiles(x86)}\Inno Setup 6",
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6"
+    )
+    $innoLicense = $innoDirectories | ForEach-Object { "$_\license.txt" } |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (-not $innoLicense) { throw 'Не найдена лицензия Inno Setup: файл license.txt из его папки.' }
+    $files += @{ Source = $innoLicense; Target = 'InnoSetup\license.txt' }
+}
 $packages = @(
     @{ Id = 'microsoft.windowsappsdk.winui'; Version = $winui; Files = @('license.txt', 'NOTICE.txt') },
     @{ Id = 'microsoft.windowsappsdk.base'; Version = $winui; Files = @('license.txt', 'NOTICE.txt') },
@@ -85,7 +96,7 @@ if (Test-Path -LiteralPath $destination) {
             if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $expected) { $unchanged = $false; break }
         }
     } finally { $sha256.Dispose() }
-    if ($unchanged) { Write-Host "Лицензии для установщика: $($files.Count) файлов, изменений нет."; return }
+    if ($unchanged) { Write-Host "Лицензии поставки: $($files.Count) файлов, изменений нет."; return }
     # Путь проверен выше. Вся папка принадлежит этому сценарию и пересоздаётся без устаревших файлов.
     Remove-Item -LiteralPath $destination -Recurse -Force
 }
@@ -94,4 +105,4 @@ foreach ($file in $files) {
     [void][IO.Directory]::CreateDirectory((Split-Path -Parent $target))
     [IO.File]::WriteAllBytes($target, $file.Bytes)
 }
-Write-Host "Лицензии для установщика: $($files.Count) файлов."
+Write-Host "Лицензии поставки: $($files.Count) файлов."

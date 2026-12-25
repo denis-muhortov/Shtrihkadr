@@ -2,7 +2,9 @@
 #include "settings_cards.h"
 
 #include <algorithm>
+#include <memory>
 
+#include "../../engine/platform/journal.h"
 #include "../model/app_controller.h"
 #include "settings_rows.h"
 
@@ -11,6 +13,8 @@ namespace {
 
 using namespace winrt::Microsoft::UI::Xaml;
 using namespace winrt::Microsoft::UI::Xaml::Controls;
+
+constexpr int kPassLimit = 30;  // перестановок одной строки за одну раскладку окна
 
 void tidy(Border const& card) {
     bool first = true;
@@ -56,10 +60,20 @@ Border addSlot(Border const& card, UIElement const& element, Slot kind) {
 }
 
 void onWidth(FrameworkElement const& parent, FrameworkElement const& element, std::function<void(double)> place) {
+    // Перестановка меняет размер и снова приводит сюда. Обычно хватает двух-трёх раз. Если раскладка не сходится,
+    // WinUI на 250-м проходе закрывает программу, поэтому останавливаемся раньше и пишем в журнал.
+    // Счёт обнуляет отложенный вызов: он выполнится, только когда раскладка закончится.
     // Ширину берём у родителя: ряд, который не поместился, сам растянут по содержимому.
-    const auto run = [owner = winrt::make_weak(parent), place = std::move(place)](auto&&, auto&&) {
+    const auto run = [owner = winrt::make_weak(parent), place = std::move(place),
+                      passes = std::make_shared<int>(0)](auto&&, auto&&) {
         const auto box = owner.get();
-        if (box && box.ActualWidth() > 0) place(box.ActualWidth());
+        if (!box || box.ActualWidth() <= 0) return;
+        if (++*passes == 1) app().post([passes] { *passes = 0; });
+        if (*passes > kPassLimit) {
+            if (*passes == kPassLimit + 1) journal("settings.layout", "stopped");
+            return;
+        }
+        place(box.ActualWidth());
     };
     parent.SizeChanged(run);
     element.SizeChanged(run);
@@ -77,7 +91,11 @@ double naturalWidth(StackPanel const& line) {
 }
 
 void turn(StackPanel const& line, double width) {
-    const auto wanted = naturalWidth(line) > width + 0.5 ? Orientation::Vertical : Orientation::Horizontal;
+    // Одиночный элемент столбиком не ставим: его ширина там обрезается до доступной, и ряд переворачивался бы без конца.
+    int shown = 0;
+    for (const auto& child : line.Children()) shown += child.Visibility() == Visibility::Visible;
+    const bool wide = shown > 1 && naturalWidth(line) > width + 0.5;
+    const auto wanted = wide ? Orientation::Vertical : Orientation::Horizontal;
     if (line.Orientation() != wanted) line.Orientation(wanted);
 }
 
@@ -101,19 +119,21 @@ ToggleSwitch makeSwitch() {
 }
 
 void rowToggles(Grid const& row, ToggleSwitch const& box) {
-    row.Background(Media::SolidColorBrush(winrt::Windows::UI::Color{0, 0, 0, 0}));  // щелчок ловится и между элементами
-    BrushTransition fade;
-    fade.Duration(std::chrono::milliseconds(120));
-    row.BackgroundTransition(fade);
+    // Подложка есть и в покое: щелчок ловится и между элементами. Тема строки известна только после загрузки.
+    const auto rest = [](auto&& sender, auto&&) {
+        const auto grid = sender.template as<Grid>();
+        grid.Background(ui::brush(grid, L"SkClearBrush"));
+    };
+    rest(row, nullptr);
+    row.Loaded(rest);
+    row.ActualThemeChanged(rest);
     const auto weak = winrt::make_weak(box);
     row.PointerEntered([weak](auto&& sender, auto&&) {
         const auto target = weak.get();
         const auto grid = sender.template as<Grid>();
         if (target && target.IsEnabled()) grid.Background(ui::brush(grid, L"SkHoverBrush"));
     });
-    row.PointerExited([](auto&& sender, auto&&) {
-        sender.template as<Grid>().Background(Media::SolidColorBrush(winrt::Windows::UI::Color{0, 0, 0, 0}));
-    });
+    row.PointerExited(rest);
     row.Tapped([weak](auto&& sender, Input::TappedRoutedEventArgs const& e) {
         const auto target = weak.get();
         if (!target || !target.IsEnabled()) return;

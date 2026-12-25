@@ -399,7 +399,7 @@ void PanelWindow::applyTab() {
     const auto fore = sk::ui::brush(Root(), amber ? L"SkPauseForeBrush" : L"SkTextBrush");
     TabIcon().Foreground(fore);
     TabText().Foreground(fore);
-    TabButton().Background(amber ? sk::ui::brush(Root(), L"SkPauseBackBrush") : Media::SolidColorBrush(Windows::UI::Color{0, 0, 0, 0}));
+    TabButton().Background(sk::ui::brush(Root(), amber ? L"SkPauseBackBrush" : L"SkClearBrush"));
     sk::ui::describeElement(TabButton(), name + L"Развернуть панель", sk::ui::hotkeyOf(Command::ToggleCompact));
 }
 

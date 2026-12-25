@@ -42,7 +42,7 @@
     <!-- Рамка фокуса двойная: на мятной или зелёной кнопке внешняя сливается с фоном, внутренняя видна.
          Цвет подложки меняется плавно; сжатие содержимого под нажатием добавляет ui_motion.cpp. -->
     <Style x:Key="SkIconButton" TargetType="Button">
-        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Background" Value="{ThemeResource SkClearBrush}"/>
         <Setter Property="Foreground" Value="{ThemeResource SkTextBrush}"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="CornerRadius" Value="12"/>
@@ -324,7 +324,7 @@
         </Setter>
     </Style>
     <Style x:Key="SkIconToggle" TargetType="ToggleButton">
-        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Background" Value="{ThemeResource SkClearBrush}"/>
         <Setter Property="Foreground" Value="{ThemeResource SkTextBrush}"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="CornerRadius" Value="12"/>

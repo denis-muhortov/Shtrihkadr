@@ -27,6 +27,17 @@
       <DeploymentContent>true</DeploymentContent>
     </Image>
   </ItemGroup>
+  <!-- Папка licenses внутри пакета: те же документы, что у установщика, кроме лицензии Inno Setup. -->
+  <Target Name="SkStoreLicenses" AfterTargets="PrepareForBuild">
+    <MakeDir Directories="$(OutDir)" />
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(SkRoot)scripts\copy-installer-licenses.ps1&quot; -AppDirectory &quot;$(OutDir.TrimEnd('\'))&quot;" />
+    <ItemGroup>
+      <SkLicense Include="$(OutDir)licenses\**\*" />
+      <AppxPackagePayload Include="@(SkLicense)">
+        <TargetPath>licenses\%(SkLicense.RecursiveDir)%(SkLicense.Filename)%(SkLicense.Extension)</TargetPath>
+      </AppxPackagePayload>
+    </ItemGroup>
+  </Target>
   <ItemDefinitionGroup>
     <Link>
       <AdditionalOptions>/PDBALTPATH:%25_PDB%25 %(AdditionalOptions)</AdditionalOptions>

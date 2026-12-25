@@ -153,6 +153,13 @@ Section 'Свёрнутая панель: язычок у края' {
     Check 'При записи язычок показывает время вместо кнопок' ($timer -and $timer.Current.Name -match '\d' -and -not (ById 'Stop' 0.2)) "$(if ($timer) { $timer.Current.Name })"
     Shot 'Язычок-запись'; Press-Id 'Expand'; Check 'Развёрнутая при записи панель даёт остановить' ([bool](ById 'Stop' 5))
     Check 'Запись со свёрнутой панелью сохраняется' ([bool](St-Stop $script:Files)); Stop-App
+    # В 1.1.0 язычок откреплённой панели после второго сворачивания оставался под чужим окном.
+    St-Start 'unpinned' @{ general = @{ theme = 'light'; firstRunDone = $true; autostartAsked = $true; alwaysOnTop = $false } }; $styles = @()
+    foreach ($id in 'Collapse', 'Expand', 'Collapse', 'Expand', 'Collapse') {
+        Press-Id $id; $next = $(if ($id -eq 'Collapse') { 'Expand' } else { 'Collapse' }); [void](ById $next 5); Start-Sleep -Milliseconds 400
+        $styles += ([SkAcceptSettings]::GetWindowLong([IntPtr](St-Window $next).Current.NativeWindowHandle, -20) -band 8) -ne 0
+    }
+    Check 'Откреплённая панель: поверх окон только язычок' (($styles -join ' ') -eq 'True False True False True') ($styles -join ' '); Stop-App
 }
 
 Section 'Рамка вокруг источника и отметки меню' {

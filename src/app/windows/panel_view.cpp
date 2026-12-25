@@ -238,8 +238,9 @@ void Panel::changed(AppChange change) {
     const PanelMode before = mode_;
     const bool resized = page_->apply(change);
     announceMode();
-    // Язычок всегда поверх окон: под развёрнутым окном его было бы не найти.
-    if (has(change, AppChange::Panel)) host_->setTopmost(app().state().pinned || app().state().compact);
+    // Язычок всегда поверх окон: под развёрнутым окном его было бы не найти. Раньше раскладки: она уже двигает окно.
+    const bool top = app().state().pinned || app().state().compact;
+    if (has(change, AppChange::Panel) || host_->topmost() != top) host_->setTopmost(top);
     if (has(change, AppChange::Display)) placer_->displayChanged();
     if (resized) relayout(true);
     // Кнопка под фокусом могла скрыться вместе с прежним рядом.

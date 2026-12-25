@@ -104,6 +104,9 @@ try {
 $code = Install 'install'
 Check "Чистая установка без администратора и сети (код $code)" ($code -eq 0)
 Check 'Программа на месте' (Test-Path $exe)
+$missing = @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'InnoSetup\license.txt', 'microsoft.windowsappsdk.winui\*\NOTICE.txt' |
+    Where-Object { -not (Test-Path "$app\licenses\$_") })
+Check "Лицензии рядом с программой (нет файлов: $($missing.Count))" ($missing.Count -eq 0)
 Check 'Ярлык в меню «Пуск»' (Test-Path $link)
 Check 'Ярлык на рабочем столе' (Test-Path $desktop)
 Check 'Автозапуск с ключом --login' ((RunValue) -eq "`"$exe`" --login")

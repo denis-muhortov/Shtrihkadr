@@ -19,4 +19,11 @@ RectI placeTip(const RectI& element, const RectI& avoid, SizeI tip, const RectI&
     return {x, fitY(element.y - gap - tip.h), tip.w, tip.h};
 }
 
+std::optional<RectI> placeTipBeside(const RectI& row, const RectI& card, SizeI tip, const RectI& work, int gap) {
+    const int y = std::max(work.y, std::min(row.y + (row.h - tip.h) / 2, work.bottom() - tip.h));
+    if (const int x = card.right() + gap; x + tip.w <= work.right()) return RectI{x, y, tip.w, tip.h};
+    if (const int x = card.x - gap - tip.w; x >= work.x) return RectI{x, y, tip.w, tip.h};
+    return std::nullopt;
+}
+
 }  // namespace sk
