@@ -40,13 +40,13 @@ std::wstring buildReport() {
 
 void DiagnosticsPanel::build(Form& form, HWND window) {
     window_ = window;
-    form.note(L"Журнал событий хранится только на этом компьютере. В нём нет названий окон, путей, "
-              L"изображений, звука и нажатых клавиш.");
+    form.note(L"Журнал хранится только на этом компьютере. В нём нет названий окон, путей, изображений, "
+              L"звука и клавиш.");
     open_ = action(Icon::Eye, L"Показать отчёт", L"SettingsReportShow", [weak = weak_from_this()] {
         if (const auto self = weak.lock()) self->open();
     });
     open_.HorizontalAlignment(HorizontalAlignment::Left);
-    form.add(open_);
+    form.join(open_);
 
     preview_ = column(8);
     text_ = TextBox();
@@ -82,9 +82,9 @@ void DiagnosticsPanel::build(Form& form, HWND window) {
     buttons.Children().Append(copyButton);
     buttons.Children().Append(saveButton);
     buttons.Children().Append(hideButton);
-    preview_.Children().Append(buttons);
+    preview_.Children().Append(wrapping(buttons));
     setVisible(preview_, false);
-    form.add(preview_);
+    form.join(preview_);
     status_ = form.note(L"");
     setId(status_, L"SettingsReportStatus");
     setVisible(status_, false);

@@ -47,6 +47,47 @@ bool allNear(const std::vector<float>& v, std::int64_t from, std::int64_t to, fl
         if (std::fabs(left(v, i) - value) > 1e-5f) return false;
     return true;
 }
+
+// Поток как в записи: блоки по 10 мс, сведение порциями AAC с отставанием 200 мс. При выключенном канале устройство
+// закрыто и блоков нет, после включения они приходят спустя время открытия. Позиции — отсчёты от начала часов.
+struct Stream {
+    Lane l;
+    bool open = true;
+    std::int64_t captured = 0, read = 0, wrong = 0;
+    std::vector<std::pair<std::int64_t, std::int64_t>> sound;  // где в ролике обязан быть звук
+
+    void step() {
+        if (open) pushConst(l.lane, at(captured), kBlock, 0.5f);
+        captured += 480;
+        while (read + 1024 <= captured - 9600) {
+            const auto out = mix(l.lane, read, 1024);
+            for (std::int64_t i = 0; i < 1024; ++i) wrong += fits(read + i, left(out, i)) ? 0 : 1;
+            read += 1024;
+        }
+    }
+    void run(std::int64_t to) {
+        while (captured < to) step();
+    }
+    bool fits(std::int64_t s, float v) const {  // на краях — 5 мс затухания
+        for (const auto& [from, to] : sound) {
+            if (s < from || s >= to) continue;
+            return s < from + 240 || s >= to - 240 ? v >= 0.0f && v <= 0.50001f : std::fabs(v - 0.5f) < 1e-5f;
+        }
+        return v == 0.0f;
+    }
+    void off(std::int64_t position) {
+        run(position / 480 * 480);
+        l.lane.setEnabled(false, at(position));
+        step();  // буфер, в котором пришлась команда, ещё доезжает
+        open = false;
+    }
+    void on(std::int64_t position, std::int64_t opening) {
+        run(position / 480 * 480);
+        l.lane.setEnabled(true, at(position));
+        run((position + opening) / 480 * 480);
+        open = true;
+    }
+};
 }  // namespace
 
 TEST(audio_blocks_land_on_media_time) {
@@ -333,6 +374,91 @@ TEST(audio_push_and_mix_from_two_threads) {
     });
     writer.join();
     reader.join();
+}
+
+TEST(audio_enabled_after_long_silence_is_heard) {
+    for (const std::int64_t seconds : {1, 9, 11, 35, 300}) {
+        for (const std::int64_t opening : {0, 7200}) {
+            Stream s;
+            s.off(0);
+            const std::int64_t on = seconds * 48'000 + 123;
+            const std::int64_t first = opening == 0 ? on : (on + opening) / 480 * 480;  // открытие — целыми блоками
+            s.sound = {{first, on + 96'000}};
+            s.on(on, opening);
+            s.off(on + 96'000);
+            s.run(on + 144'000);
+            CHECK_EQ(s.wrong, 0);
+        }
+    }
+}
+
+TEST(audio_repeated_switching_keeps_every_interval) {
+    Stream s;
+    std::int64_t position = 48'000;
+    s.sound = {{0, position}};
+    s.off(position);
+    // Паузы от долей секунды до 20 с: короче и длиннее вместимости дорожки.
+    for (const std::int64_t gap : {4800, 480'000 + 7, 20 * 48'000, 960, 11 * 48'000, 48'000}) {
+        const std::int64_t on = position + gap + 31;
+        position = on + 24'000 + 17;
+        s.sound.emplace_back(on, position);
+        s.on(on, 0);
+        s.off(position);
+    }
+    s.run(position + 48'000);
+    CHECK_EQ(s.wrong, 0);
+    CHECK_EQ(s.l.lane.droppedSamples(), 0);
+}
+
+TEST(audio_enabled_on_pause_is_heard_after_resume) {
+    for (const std::int64_t paused : {24'000, 30 * 48'000}) {
+        AudioLane lane;
+        Timeline t = running();
+        lane.setTimeline(t);
+        t.pause(at(96'000));
+        lane.setTimeline(t);
+        lane.setEnabled(true, at(100'000));  // команда на паузе, устройство откроется при продолжении
+        t.resume(at(96'000 + paused));
+        lane.setTimeline(t);
+        for (std::int64_t from = 0; from < 9600; from += 480) pushConst(lane, at(96'000 + paused + from), kBlock, 0.5f);
+        mix(lane, 0, 96'000);
+        const auto out = mix(lane, 96'000, 9600);
+        CHECK(allNear(out, 240, 9600, 0.5f));
+    }
+}
+
+TEST(audio_enabled_before_timeline_starts_is_heard) {
+    AudioLane lane;
+    lane.setEnabled(true, at(-4800));  // ждём первый кадр
+    pushConst(lane, at(-960), kBlock, 0.5f);
+    lane.setTimeline(running());
+    pushConst(lane, at(-240), 960, 0.5f);
+    CHECK(allNear(mix(lane, 0, 960), 0, 720, 0.5f));
+}
+
+TEST(audio_receiving_needs_enabled_channel_and_fresh_blocks) {
+    Lane l;
+    CHECK(!l.lane.receiving(at(0)));
+    pushConst(l.lane, at(0), kBlock, 0.0f);  // тишина — тоже сигнал устройства
+    CHECK(l.lane.receiving(at(kBlock) + ms(500)));
+    CHECK(!l.lane.receiving(at(kBlock) + ms(501)));
+    l.lane.setEnabled(false, at(kBlock));
+    CHECK(!l.lane.receiving(at(kBlock)));
+    l.lane.setEnabled(true, at(2 * kBlock));
+    CHECK(!l.lane.receiving(at(2 * kBlock)));  // свежи только блоки до выключения: устройство ещё не открыто
+    pushConst(l.lane, at(2 * kBlock), kBlock, 0.5f);
+    CHECK(l.lane.receiving(at(3 * kBlock)));
+}
+
+// Время первого блока после открытия устройства — для журнала «сколько прошло от команды».
+TEST(audio_first_block_time_is_reported_once_per_opening) {
+    Lane l;
+    pushConst(l.lane, at(0), kBlock, 0.5f);
+    l.lane.awaitBlock();
+    CHECK_EQ(l.lane.firstBlock(), 0);
+    pushConst(l.lane, at(4800), kBlock, 0.5f);
+    pushConst(l.lane, at(5280), kBlock, 0.5f);
+    CHECK_EQ(l.lane.firstBlock(), at(4800));
 }
 
 TEST(audio_soft_limit_is_transparent_below_threshold) {

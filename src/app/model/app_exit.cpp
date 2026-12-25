@@ -29,7 +29,7 @@ void AppCore::requestExit() {
         quitting_ = true;  // выйти сразу после сохранения
         return;
     }
-    execute(Command::ShowPanel);
+    revealPanel();
     CardContent card;
     card.kind = CardKind::Attention;
     card.tag = "exit";
@@ -50,7 +50,7 @@ void AppCore::leave() {
         quit();
         return;
     }
-    execute(Command::ShowPanel);
+    revealPanel();
     CardContent card;
     card.kind = CardKind::Attention;
     card.tag = "exit";

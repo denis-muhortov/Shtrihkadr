@@ -89,7 +89,8 @@ void PaletteWindow::wireMenu(Primitives::ButtonBase const& button, Menu menu, bo
     if (onClick) {
         button.Click([this, menu](winrt::Windows::Foundation::IInspectable const& sender, auto&&) {
             apply();
-            showMenu(menu, sender.as<FrameworkElement>());
+            const auto anchor = sender.as<FrameworkElement>();
+            if (!sk::ui::closedNow(anchor)) showMenu(menu, anchor);
         });
         return;
     }

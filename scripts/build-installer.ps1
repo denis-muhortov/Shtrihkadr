@@ -34,7 +34,28 @@ $bytes = (Get-ChildItem $source -Recurse -File | Where-Object { $_.Extension -no
     Measure-Object Length -Sum).Sum
 $requiredMB = [int][math]::Ceiling($bytes * 1.1 / 1MB) + 20
 $tempMB = [int][math]::Ceiling((Get-Item $check).Length / 1MB) + 10
-& $iscc /Qp "/DAppVersion=$Version" "/DSourceDir=$source" "/DCheckExe=$check" "/DRequiredMB=$requiredMB" "/DTempMB=$tempMB" "$root\installer\shtrihkadr.iss"
+# ISCC дописывает файл постепенно, и открытое окно Проводника успевает запомнить для него пустой значок:
+# собираем в стороне и переносим уже готовый.
+$output = "$root\build\installer"
+$staging = "$root\build\installer-staging"
+$stem = "Shtrihkadr-Setup-$Version-x64"
+$name = "$stem.exe"
+$manifest = "$stem.manifest.txt"
+# Предыдущие незавершённые сборки и их файлы не трогаем.
+New-Item -ItemType Directory -Path $staging | Out-Null
+& $iscc /Qp "/O$staging" "/DAppVersion=$Version" "/DSourceDir=$source" "/DCheckExe=$check" "/DRequiredMB=$requiredMB" "/DTempMB=$tempMB" "$root\installer\shtrihkadr.iss"
 if ($LASTEXITCODE) { throw "Inno Setup завершился с кодом $LASTEXITCODE" }
-$setup = Get-Item "$root\build\installer\Shtrihkadr-Setup-$Version-x64.exe"
+New-Item -ItemType Directory -Force $output | Out-Null
+# Локальная проверка поставки использует список файлов именно из этой сборки.
+Move-Item -LiteralPath "$staging\$manifest" -Destination "$output\$manifest" -Force
+Move-Item -LiteralPath "$staging\$name" -Destination "$output\$name" -Force
+[IO.Directory]::Delete($staging, $false)
+$setup = Get-Item "$output\$name"
+# Пересборка пишет под прежним именем: просим Проводник перечитать значок этого файла, не трогая общий кэш.
+Add-Type -Namespace Sk -Name Explorer -MemberDefinition @'
+[DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+public static extern void SHChangeNotify(int eventId, uint flags, string item1, IntPtr item2);
+'@
+# SHCNE_UPDATEITEM; SHCNF_PATHW | SHCNF_FLUSH.
+[Sk.Explorer]::SHChangeNotify(0x2000, 0x1005, $setup.FullName, [IntPtr]::Zero)
 Write-Host ("Установщик: {0} ({1:n1} МБ), SHA-256 {2}" -f $setup.FullName, ($setup.Length / 1MB), (Get-FileHash $setup).Hash)

@@ -1,9 +1,20 @@
 #include "pch.h"
-// Подсказки при наведении и фокусе клавиатуры. Своя замена ToolTipService: тот создаёт окно на каждый показ, а
-// WinUI 2.7.2 не возвращает Windows по два объекта с каждого (см. ui_menu.cpp). Здесь на окно одна подсказка.
+// Подсказки при наведении и фокусе клавиатуры. Не ToolTipService и не Popup: WinUI кладёт окно подсказки поверх
+// верха кнопки и забирает щелчок, а ToolTipService ещё и не возвращает Windows объекты с каждого показа
+// (см. ui_menu.cpp). Здесь одно своё окно на программу: щелчки проходят насквозь, кнопку оно не закрывает.
+#include <dwmapi.h>
+#include <winrt/Microsoft.UI.Interop.h>
+
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <memory>
+#include <optional>
 
+#include "../../core/geometry/tip_place.h"
+#include "../model/app_controller.h"
+#include "../overlay/overlay_draw.h"
+#include "../overlay/plain_window.h"
 #include "ui_kit.h"
 
 namespace sk::ui {
@@ -21,13 +32,40 @@ constexpr auto kChain = std::chrono::milliseconds(400);
 constexpr auto kWatch = std::chrono::milliseconds(200);       // хозяина могли скрыть без ухода указателя
 constexpr auto kLongest = std::chrono::seconds(10);           // короче срок показа в параметрах Windows не сделает
 constexpr wchar_t kName[] = L"SkTip";
+constexpr wchar_t kClass[] = L"Shtrihkadr.Tip";  // по классу окно находят автотесты
+constexpr int kFade = 100;
+// Логические пиксели. kShadow и kCardTall: поле тени FloatingWindow и предел высоты карточки, целиком
+// оставляемой открытой (панель, палитра).
+constexpr double kShadow = 12, kCardTall = 120, kGap = 6, kMaxWidth = 320, kFontSize = 12;
+constexpr double kPadX = 8, kPadTop = 5, kPadBottom = 6, kRadius = 4;
+constexpr UINT kTextFormat = DT_LEFT | DT_TOP | DT_WORDBREAK | DT_EDITCONTROL | DT_NOPREFIX | DT_EXPANDTABS;
+
+// Где на экране стоит владелец подсказки, физические пиксели.
+struct Anchor {
+    HWND window = nullptr;
+    RectI element;
+    RectI avoid;  // элемент или вся невысокая карточка с ним
+};
+
+// Как нарисована открытая подсказка.
+struct Look {
+    std::wstring text;
+    HFONT font = nullptr;
+    int padX = 0, padTop = 0, border = 1, radius = 0;
+    COLORREF back = 0, edge = 0, fore = 0;
+};
 
 struct Tips {
     winrt::weak_ref<FrameworkElement> owner;  // ждёт подсказку или уже показывает её
-    winrt::weak_ref<Primitives::Popup> open;
     DispatcherTimer timer;
     Clock::time_point since{};   // когда открыта
     Clock::time_point closed{};  // когда закрыта предыдущая
+    std::unique_ptr<PlainWindow> window;
+    winrt::Windows::UI::ViewManagement::UISettings system;  // размер текста Windows
+    Look look;
+    RectI element;         // где был владелец, когда подсказку ставили
+    bool open = false;
+    bool rounded = false;  // углы скругляет Windows 11
 };
 
 void tick();
@@ -59,54 +97,155 @@ bool shown(FrameworkElement const& element) {
     return true;
 }
 
-// Лежит в корне окна: оттуда берёт тему и вместе с окном исчезает.
-Primitives::Popup popupFor(FrameworkElement const& owner) {
-    const auto root = owner.XamlRoot().Content().try_as<Panel>();
-    if (!root) return nullptr;
-    for (const auto& child : root.Children()) {
-        const auto found = child.try_as<Primitives::Popup>();
-        if (found && std::wstring_view{found.Name()} == kName) return found;
+std::optional<Anchor> anchorOf(FrameworkElement const& owner) {
+    const auto root = owner.XamlRoot();
+    const auto environment = root.ContentIslandEnvironment();
+    if (!environment) return std::nullopt;
+    const HWND window = winrt::Microsoft::UI::GetWindowFromWindowId(environment.AppWindowId());
+    if (!window || !::IsWindowVisible(window) || ::IsIconic(window)) return std::nullopt;
+    const auto bounds = owner.TransformToVisual(nullptr).TransformBounds(
+        {0, 0, static_cast<float>(owner.ActualWidth()), static_cast<float>(owner.ActualHeight())});
+    const double scale = root.RasterizationScale();
+    const auto px = [scale](float value) { return static_cast<int>(std::lround(value * scale)); };
+    POINT origin{};
+    ::ClientToScreen(window, &origin);
+    Anchor anchor{window, {origin.x + px(bounds.X), origin.y + px(bounds.Y), px(bounds.Width), px(bounds.Height)}, {}};
+    anchor.avoid = anchor.element;
+    RECT outer{};
+    if ((::GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) && ::GetWindowRect(window, &outer)) {
+        const UINT dpi = ::GetDpiForWindow(window);
+        const RectI card = toRect(outer).inflate(-toPhysical(kShadow, dpi));
+        if (card.h <= toPhysical(kCardTall, dpi) && !intersect(card, anchor.element).empty()) {
+            const RectI& e = anchor.element;
+            anchor.avoid = RectI::fromEdges(std::min(card.x, e.x), std::min(card.y, e.y),
+                                            std::max(card.right(), e.right()), std::max(card.bottom(), e.bottom()));
+        }
     }
-    const auto label = text({}, L"SkTipText");
-    Automation::AutomationProperties::SetAutomationId(label, L"Tip");
-    Border card;
-    card.Style(style(L"SkTipCard"));
-    card.Child(label);
-    Primitives::Popup popup;
-    popup.Name(kName);
-    popup.IsHitTestVisible(false);
-    popup.ShouldConstrainToRootBounds(false);
-    popup.DesiredPlacement(Primitives::PopupPlacementMode::Top);  // у края экрана WinUI сама выберет другую сторону
-    popup.Child(card);
-    root.Children().Append(popup);
-    return popup;
+    return anchor;
 }
 
-void setText(Primitives::Popup const& popup, hstring const& value) {
-    popup.Child().as<Border>().Child().as<TextBlock>().Text(value);
+// Раскрытое меню и выбор источника подсказками панели не закрываются; строкам самого выбора они нужны.
+bool allowed(HWND window) {
+    const PanelPopup popup = app().state().popup;
+    return popup == PanelPopup::None ||
+           (popup == PanelPopup::Sources && window != app().windows().panelHandle());
+}
+
+int fadeTime() { return app().state().reducedMotion ? 0 : kFade; }
+
+void paint(HDC dc, SizeI size) {
+    const Look& look = tips().look;
+    const RECT all{0, 0, size.w, size.h};
+    ::SetDCBrushColor(dc, look.back);
+    ::FillRect(dc, &all, static_cast<HBRUSH>(::GetStockObject(DC_BRUSH)));
+    if (const HPEN pen = ::CreatePen(PS_INSIDEFRAME, look.border, look.edge)) {
+        const HGDIOBJ previousPen = ::SelectObject(dc, pen);
+        const HGDIOBJ previousBrush = ::SelectObject(dc, ::GetStockObject(NULL_BRUSH));
+        ::RoundRect(dc, 0, 0, size.w, size.h, look.radius * 2, look.radius * 2);
+        ::SelectObject(dc, previousBrush);
+        ::SelectObject(dc, previousPen);
+        ::DeleteObject(pen);
+    }
+    if (!look.font) return;
+    const HGDIOBJ previousFont = ::SelectObject(dc, look.font);
+    ::SetBkMode(dc, TRANSPARENT);
+    ::SetTextColor(dc, look.fore);
+    RECT box{look.padX, look.padTop, size.w - look.padX, size.h};
+    ::DrawTextW(dc, look.text.c_str(), -1, &box, kTextFormat);
+    ::SelectObject(dc, previousFont);
+}
+
+COLORREF colorOf(D2D1_COLOR_F const& color) {
+    const auto channel = [](float value) { return static_cast<BYTE>(std::lround(value * 255)); };
+    return RGB(channel(color.r), channel(color.g), channel(color.b));
+}
+
+bool ensureWindow() {
+    Tips& state = tips();
+    if (state.window) return true;
+    state.window = PlainWindow::create({kClass, L"", true}, paint);
+    if (!state.window) return false;
+    const int corner = 3;  // DWMWCP_ROUNDSMALL; Windows 10 такого не знает и получает регион
+    state.rounded = SUCCEEDED(::DwmSetWindowAttribute(state.window->hwnd(), 33, &corner, sizeof(corner)));
+    return true;
+}
+
+// Размер и вид по тексту, место у владельца. false — показать негде или сейчас нельзя.
+bool place(FrameworkElement const& owner, hstring const& value) {
+    const auto anchor = anchorOf(owner);
+    if (!anchor || !allowed(anchor->window) || !ensureWindow()) return false;
+    Tips& state = tips();
+    Look& look = state.look;
+    const UINT dpi = ::GetDpiForWindow(anchor->window);
+    look.text = value;
+    look.padX = toPhysical(kPadX, dpi);
+    look.padTop = toPhysical(kPadTop, dpi);
+    look.border = std::max(1, toPhysical(1, dpi));
+    look.radius = toPhysical(kRadius, dpi);
+    if (look.font) ::DeleteObject(look.font);
+    look.font = ::CreateFontW(-toPhysical(kFontSize * state.system.TextScaleFactor(), dpi), 0, 0, 0, FW_NORMAL, FALSE,
+                              FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                              CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+    const HDC screen = ::GetDC(nullptr);
+    if (!look.font || !screen) {
+        if (screen) ::ReleaseDC(nullptr, screen);
+        return false;
+    }
+    RECT textBox{0, 0, toPhysical(kMaxWidth, dpi) - 2 * look.padX, 0};
+    const HGDIOBJ previous = ::SelectObject(screen, look.font);
+    ::DrawTextW(screen, look.text.c_str(), -1, &textBox, kTextFormat | DT_CALCRECT);
+    ::SelectObject(screen, previous);
+    ::ReleaseDC(nullptr, screen);
+    const SizeI size{textBox.right + 2 * look.padX, textBox.bottom + look.padTop + toPhysical(kPadBottom, dpi)};
+
+    const RECT element = toRECT(anchor->element);
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof(monitor);
+    if (!::GetMonitorInfoW(::MonitorFromRect(&element, MONITOR_DEFAULTTONEAREST), &monitor)) return false;
+    const RectI rect =
+        placeTip(anchor->element, anchor->avoid, size, toRect(monitor.rcWork), toPhysical(kGap, dpi));
+
+    const auto colors = overlayColors(app().state().darkTheme, app().state().highContrast);
+    look.back = colorOf(colors.surface);
+    look.edge = colorOf(colors.divider);
+    look.fore = colorOf(colors.text);
+    state.window->setTitle(look.text);
+    // Вместе с окном владельца: над панелью и карточками — поверх всех, над обычным окном — среди обычных.
+    state.window->place(rect, HWND_TOPMOST);
+    if (!(::GetWindowLongPtrW(anchor->window, GWL_EXSTYLE) & WS_EX_TOPMOST)) state.window->place(rect, HWND_NOTOPMOST);
+    if (state.rounded) {
+        ::DwmSetWindowAttribute(state.window->hwnd(), 34, &look.edge, sizeof(look.edge));  // DWMWA_BORDER_COLOR
+    } else {
+        const HRGN region =
+            ::CreateRoundRectRgn(0, 0, rect.w + 1, rect.h + 1, look.radius * 2, look.radius * 2);
+        // Принятым регионом владеет Windows.
+        if (region && !::SetWindowRgn(state.window->hwnd(), region, TRUE)) ::DeleteObject(region);
+    }
+    state.window->invalidate();
+    state.element = anchor->element;
+    return true;
 }
 
 void hide() {
     Tips& state = tips();
     state.timer.Stop();
     state.owner = nullptr;
-    const auto popup = std::exchange(state.open, nullptr).get();
-    if (!popup || !popup.IsOpen()) return;
-    popup.IsOpen(false);
+    if (!std::exchange(state.open, false)) return;
+    state.window->fadeTo(0, fadeTime());
     state.closed = Clock::now();
 }
 
 void show(FrameworkElement const& owner) {
     const hstring value = tipOf(owner);
-    const auto popup = value.empty() ? nullptr : popupFor(owner);
-    if (!popup) return hide();
+    if (value.empty() || !place(owner, value)) return hide();
     Tips& state = tips();
-    if (const auto old = state.open.get(); old && old != popup) old.IsOpen(false);  // подсказка другого окна
-    setText(popup, value);
-    popup.PlacementTarget(owner);
-    popup.IsOpen(true);
+    if (!state.window->visible()) {
+        state.window->setAlpha(0);
+        state.window->show();
+    }
+    state.window->fadeTo(255, fadeTime());
+    state.open = true;
     state.owner = winrt::make_weak(owner);
-    state.open = winrt::make_weak(popup);
     state.since = Clock::now();
     state.timer.Interval(kWatch);
     state.timer.Start();
@@ -115,11 +254,16 @@ void show(FrameworkElement const& owner) {
 void tick() {
     const auto owner = tips().owner.get();
     if (!owner || !shown(owner)) return hide();
-    if (!tips().open.get()) return show(owner);
+    if (!tips().open) return show(owner);
     // «Показывать уведомления в течение…» из специальных возможностей Windows.
     ULONG seconds = 0;
     SystemParametersInfoW(SPI_GETMESSAGEDURATION, 0, &seconds, 0);
-    if (Clock::now() - tips().since > std::max<Clock::duration>(kLongest, std::chrono::seconds(seconds))) hide();
+    if (Clock::now() - tips().since > std::max<Clock::duration>(kLongest, std::chrono::seconds(seconds)))
+        return hide();
+    // Меню раскрыли с клавиатуры или окно владельца переехало.
+    const auto anchor = anchorOf(owner);
+    if (!anchor || !allowed(anchor->window)) return hide();
+    if (anchor->element != tips().element && !place(owner, tipOf(owner))) hide();
 }
 
 void enter(IInspectable const& sender) {
@@ -176,10 +320,8 @@ void setTip(FrameworkElement const& element, std::wstring_view value, bool descr
     if (stored && std::wstring_view{winrt::unbox_value<hstring>(stored)} == value) return;
     resources.Insert(key, winrt::box_value(hstring{value}));
     if (!stored) return watch(element);
-    const auto popup = tips().open.get();
-    if (!popup || tips().owner.get() != element) return;
-    if (value.empty()) hide();
-    else setText(popup, hstring{value});
+    if (!tips().open || tips().owner.get() != element) return;
+    if (value.empty() || !place(element, hstring{value})) hide();
 }
 
 }  // namespace sk::ui

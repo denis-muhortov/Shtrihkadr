@@ -111,3 +111,47 @@ TEST(panel_card_never_covers_panel_or_leaves_work_area) {
     CHECK(portrait.work.contains(card));
     CHECK(intersect(card, panel).empty());
 }
+
+TEST(panel_tab_sticks_to_the_nearest_edge) {
+    const MonitorArea m = mainMonitor();
+    const SizeI tab{64, 28};
+    // Панель у верхнего края по центру: язычок под ней, вплотную к краю.
+    const RectI top{760, 16, 400, 56};
+    CHECK(nearestEdge(m, top) == DockEdge::Top);
+    CHECK(tabRect(m, top, tab, DockEdge::Top) == (RectI{928, 0, 64, 28}));
+    // В углу, где отступы равны, остаётся верх, а не бок.
+    CHECK(nearestEdge(m, {16, 16, 400, 56}) == DockEdge::Top);
+    CHECK(nearestEdge(m, {16, 400, 400, 56}) == DockEdge::Left);
+    CHECK(nearestEdge(m, {1504, 400, 400, 56}) == DockEdge::Right);
+    CHECK(nearestEdge(m, {700, m.work.bottom() - 72, 400, 56}) == DockEdge::Bottom);
+    // Вытянутая за край панель ближе всего к нему.
+    CHECK(nearestEdge(m, {-30, 400, 400, 56}) == DockEdge::Left);
+}
+
+TEST(panel_tab_stays_inside_work_area_on_every_edge) {
+    for (const MonitorArea& m : both()) {
+        for (const DockEdge edge : {DockEdge::Top, DockEdge::Bottom, DockEdge::Left, DockEdge::Right}) {
+            const bool side = edge == DockEdge::Left || edge == DockEdge::Right;
+            for (const PointI at : {PointI{m.work.x, m.work.y}, PointI{m.work.right() - 10, m.work.bottom() - 10}}) {
+                const RectI tab = tabRect(m, {at.x, at.y, 10, 10}, side ? SizeI{28, 64} : SizeI{64, 28}, edge);
+                CHECK(m.work.contains(tab));
+                CHECK(nearestEdge(m, tab) == edge);
+                // Меняется только размер: язычок не уползает вдоль края от каждой секунды таймера.
+                const RectI wider = tabRect(m, tab, side ? SizeI{28, 96} : SizeI{96, 28}, edge);
+                CHECK(m.work.contains(wider));
+                CHECK(nearestEdge(m, wider) == edge);
+            }
+        }
+    }
+}
+
+TEST(panel_opens_from_a_moved_tab_near_it) {
+    const MonitorArea m = mainMonitor();
+    const SizeI size{400, 56};
+    const RectI left = panelFromTab(m, {0, 500, 28, 64}, size, DockEdge::Left);
+    CHECK(left == (RectI{16, 504, 400, 56}));
+    const RectI top = panelFromTab(m, {928, 0, 64, 28}, size, DockEdge::Top);
+    CHECK(top == (RectI{760, 16, 400, 56}));
+    // У самого угла панель целиком остаётся на экране.
+    CHECK(m.work.contains(panelFromTab(m, {1840, 0, 64, 28}, size, DockEdge::Top)));
+}

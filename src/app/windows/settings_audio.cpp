@@ -18,9 +18,10 @@ public:
     void build() {
         output_->build(form_);
         input_->build(form_);
+        form_.footer(L"В наушниках не будет эха.");
         form_.heading(L"Между записями");
         form_.toggle({.title = L"Запоминать микрофон", .id = L"SettingsRememberMicrophone",
-                      .hint = L"Иначе микрофон выключается после записи"},
+                      .hint = L"Иначе выключается после записи"},
                      [] { return app().settings().audio.rememberMicrophone; },
                      [](bool on) {
                          app().updateSettings([on](Settings& s) {
@@ -28,7 +29,6 @@ public:
                              s.audio.microphone = on && app().state().microphone;
                          });
                      });
-        form_.note(L"Наушники уменьшают эхо в записи.");
     }
 
     void changed(AppChange) override {

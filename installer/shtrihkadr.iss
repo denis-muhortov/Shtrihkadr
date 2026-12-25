@@ -47,13 +47,15 @@ WizardSmallImageFileDynamicDark=..\assets\png\mark-256.png
 Compression=lzma2/ultra64
 SolidCompression=yes
 ShowLanguageDialog=no
+; Флажки при обновлении отражают то, что есть в системе сейчас (PresetTasks), а не прошлый выбор.
+UsePreviousTasks=no
 
 [Languages]
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
-Name: "startup"; Description: "Запускать при входе в Windows"
-Name: "topmost"; Description: "Показывать панель поверх окон"
+Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"
+Name: "startup"; Description: "Запускать вместе с Windows"
 
 [Files]
 Source: "{#CheckExe}"; Flags: dontcopy
@@ -61,10 +63,7 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.pdb,*.lib,*.exp,*.ilk";
 
 [Icons]
 Name: "{userprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "Запись экрана и снимки с разметкой"
-
-[Registry]
-; Обновление не возвращает автозапуск, который пользователь отключил.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Shtrihkadr"; ValueData: """{app}\{#AppExe}"" --login"; Tasks: startup; Check: IsFirstInstall
+Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "Запись экрана и снимки с разметкой"; Tasks: desktopicon; Check: ApplyChoices
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Открыть {#AppName}"; Flags: postinstall nowait skipifsilent
@@ -74,18 +73,90 @@ const
   RecordingMutex = 'Local\Shtrihkadr.Recording';
   InstanceMutex = 'Local\Shtrihkadr.Instance';
   MinBuild = 19041;
+  AppRegKey = 'Software\Shtrihkadr';
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  ApprovedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run';
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppKey}_is1';
+  RunName = 'Shtrihkadr';
 
 var
   CheckPage, SpacePage: TWizardPage;
   ProblemText, SpaceText: TNewStaticText;
   FeaturesButton: TNewButton;
   Upgrade: Boolean;
+  TasksPreset: Boolean;
   MediaProblem: Boolean;
   Summary: String; { итог проверки компьютера одной строкой для шапки страницы }
 
-function IsFirstInstall: Boolean;
+{ Значение параметра командной строки; имя вместе со знаком равенства. }
+function ParamValue(const Name: String; var Value: String): Boolean;
+var
+  I: Integer;
 begin
-  Result := not Upgrade;
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(Copy(ParamStr(I), 1, Length(Name)), Name) = 0 then begin
+      Value := Copy(ParamStr(I), Length(Name) + 1, Length(ParamStr(I)));
+      Result := True;
+    end;
+end;
+
+{ Меняет ли эта установка ярлык и автозапуск. Тихое обновление без флажков в командной строке их не трогает. }
+function ApplyChoices: Boolean;
+var
+  Value: String;
+begin
+  Result := not Upgrade or not WizardSilent or ParamValue('/TASKS=', Value) or ParamValue('/MERGETASKS=', Value);
+end;
+
+function DesktopLink: String;
+begin
+  Result := ExpandConstant('{userdesktop}\{#AppName}.lnk');
+end;
+
+{ Нечётный первый байт — запись выключена в «Автозагрузке» Windows. }
+function StartupDisabledInWindows: Boolean;
+var
+  Data: AnsiString;
+begin
+  Result := False;
+  if RegQueryBinaryValue(HKCU, ApprovedKey, RunName, Data) then
+    if Length(Data) > 0 then Result := (Ord(Data[1]) and 1) <> 0;
+end;
+
+{ Об автозапуске спрашивали, если это записал установщик или прежняя версия 1.1.0 и новее:
+  в ней спрашивает и сама программа, а выключают его в настройках. Читать до копирования файлов. }
+function AutostartWasAsked: Boolean;
+var
+  Previous: String;
+  Number: Int64;
+begin
+  Result := RegValueExists(HKCU, AppRegKey, 'AutostartAsked');
+  if Result then exit;
+  if RegQueryStringValue(HKCU, UninstallKey, 'DisplayVersion', Previous) then
+    if StrToVersion(Previous, Number) then
+      Result := ComparePackedVersion(Number, PackVersionComponents(1, 1, 0, 0)) >= 0;
+end;
+
+{ Начальные флажки берутся из того, что есть сейчас: ярлык и автозапуск меняют и без установщика.
+  Ярлык отмечен, если он есть или о нём ещё не спрашивали (значение DesktopIconAsked): удалённый не возвращается.
+  Автозапуск: выключен в «Автозагрузке» Windows — снят; значение Run есть — отмечен; значения нет — отмечен,
+  только если о нём ещё не спрашивали. Флажки из /TASKS главнее, /MERGETASKS накладывается поверх. }
+procedure PresetTasks;
+var
+  Value: String;
+begin
+  if ParamValue('/TASKS=', Value) then exit;
+  if FileExists(DesktopLink) or not RegValueExists(HKCU, AppRegKey, 'DesktopIconAsked') then
+    WizardSelectTasks('desktopicon')
+  else
+    WizardSelectTasks('!desktopicon');
+  if not StartupDisabledInWindows and (RegValueExists(HKCU, RunKey, RunName) or not AutostartWasAsked) then
+    WizardSelectTasks('startup')
+  else
+    WizardSelectTasks('!startup');
+  if ParamValue('/MERGETASKS=', Value) then
+    if Value <> '' then WizardSelectTasks(Value);
 end;
 
 { Пустая строка — места хватает. Самой папки может ещё не быть: спрашиваем ближайшую существующую.
@@ -273,7 +344,7 @@ procedure InitializeWizard;
 var
   RetryButton: TNewButton;
 begin
-  Upgrade := RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppKey}_is1');
+  Upgrade := RegKeyExists(HKCU, UninstallKey);
   CheckPage := CreateCustomPage(wpWelcome, 'Проверка компьютера', '');
   RetryButton := CreateRetryButton(CheckPage, ProblemText);
   { Место под программу проверяется после выбора папки: можно вернуться и взять другой диск. При обновлении
@@ -296,12 +367,15 @@ begin
   { Тихую установку страница остановила бы без объяснения: причину сообщает PrepareToInstall. }
   if PageID = CheckPage.ID then Result := WizardSilent or (FindProblem = '');
   if PageID = SpacePage.ID then Result := WizardSilent or (SpaceProblem(WizardDirValue) = '');
-  { При обновлении остаются прежние настройки, спрашивать о них заново незачем. }
-  if PageID = wpSelectTasks then Result := Upgrade;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
+  { Один раз: при возврате на страницу остаётся выбор пользователя. }
+  if (CurPageID = wpSelectTasks) and not TasksPreset then begin
+    TasksPreset := True;
+    PresetTasks;
+  end;
   RefreshPage(CurPageID);
 end;
 
@@ -338,16 +412,21 @@ begin
     Result := '«{#AppName}» ещё работает. Закройте его через значок возле часов и запустите установку снова.';
 end;
 
+{ Отмеченный ярлык создаёт раздел [Icons]. Здесь убирается снятый и пишется автозапуск в том же виде,
+  что и из настроек программы. }
 procedure CurStepChanged(CurStep: TSetupStep);
-var
-  Topmost: Cardinal;
 begin
-  { Программа прочитает выбор при первом запуске и удалит это значение. }
-  if (CurStep = ssPostInstall) and IsFirstInstall then begin
-    Topmost := 0;
-    if WizardIsTaskSelected('topmost') then Topmost := 1;
-    RegWriteDWordValue(HKCU, 'Software\Shtrihkadr', 'AlwaysOnTop', Topmost);
-  end;
+  if (CurStep <> ssPostInstall) or not ApplyChoices then exit;
+  if Upgrade and not WizardIsTaskSelected('desktopicon') then DeleteFile(DesktopLink);
+  if WizardIsTaskSelected('startup') then begin
+    RegWriteStringValue(HKCU, RunKey, RunName, '"' + ExpandConstant('{app}\{#AppExe}') + '" --login');
+    { Запрет Windows снимает только тот, кто сам видел страницу и оставил флажок отмеченным. }
+    if not WizardSilent then RegDeleteValue(HKCU, ApprovedKey, RunName);
+  end else if not StartupDisabledInWindows then
+    { Выключенная в Windows запись и так не запускается: остаётся, чтобы её можно было включить там же. }
+    RegDeleteValue(HKCU, RunKey, RunName);
+  RegWriteDWordValue(HKCU, AppRegKey, 'DesktopIconAsked', 1);
+  RegWriteDWordValue(HKCU, AppRegKey, 'AutostartAsked', 1);
 end;
 
 function InitializeUninstall: Boolean;
@@ -365,9 +444,9 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep <> usPostUninstall then exit;
   { Автозапуск мог быть включён уже в самой программе. }
-  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Shtrihkadr');
-  RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', 'Shtrihkadr');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Shtrihkadr');
+  RegDeleteValue(HKCU, RunKey, RunName);
+  RegDeleteValue(HKCU, ApprovedKey, RunName);
+  RegDeleteKeyIncludingSubkeys(HKCU, AppRegKey);
   { Настройки, история и незавершённые записи остаются у пользователя, журнал диагностики больше не нужен. }
   DelTree(ExpandConstant('{localappdata}\Shtrihkadr\logs'), True, True, True);
 end;

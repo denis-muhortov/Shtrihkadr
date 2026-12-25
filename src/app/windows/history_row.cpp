@@ -226,6 +226,7 @@ void HistoryRow::buildActions() {
 }
 
 void HistoryRow::openMore() {
+    if (ui::closedNow(more_)) return;
     const auto menu = ui::makeMenu(more_, L"HistoryMore");
     const auto weak = weak_from_this();
     const std::string path = item_.path;

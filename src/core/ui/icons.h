@@ -114,7 +114,7 @@ inline constexpr std::array<IconInfo, kIconCount> kIcons{{
     {Icon::Close, IconGroup::Windows, "close", L"Закрыть"},
     {Icon::Minimize, IconGroup::Windows, "minimize", L"Свернуть"},
     {Icon::Expand, IconGroup::Windows, "expand", L"Развернуть"},
-    {Icon::Compact, IconGroup::Windows, "compact", L"Компактный режим"},
+    {Icon::Compact, IconGroup::Windows, "compact", L"Свернуть панель"},
     {Icon::Plus, IconGroup::Windows, "plus", L"Увеличить"},
     {Icon::Minus, IconGroup::Windows, "minus", L"Уменьшить"},
     {Icon::SystemTheme, IconGroup::Windows, "system-theme", L"Системная тема"},

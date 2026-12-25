@@ -63,6 +63,9 @@ struct RecorderStatus {
     bool microphone = false;
     bool speakerFailed = false;
     bool microphoneFailed = false;
+    // Устройство открыто и отдаёт звук прямо сейчас: канал не просто включён, он действительно пишется.
+    bool speakerLive = false;
+    bool microphoneLive = false;
     AudioLevel speakerLevel;
     AudioLevel microphoneLevel;
     std::size_t maskCount = 0;

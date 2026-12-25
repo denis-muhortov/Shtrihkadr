@@ -23,6 +23,8 @@ struct GeneralSettings {
     bool rememberPosition = true;
     ThemeChoice theme = ThemeChoice::System;
     bool firstRunDone = false;
+    bool sourceFrame = true;        // рамка вокруг того, что будет записано
+    bool autostartAsked = false;    // про автозапуск уже спрашивали: в установщике или карточкой
     bool operator==(const GeneralSettings&) const = default;
 };
 // Автозапуск здесь не хранится: источник истины — реестр и состояние StartupApproved.
@@ -95,6 +97,7 @@ struct PanelPlacement {
     int x = 0, y = 0;              // логический сдвиг от рабочей области монитора
     DockEdge edge = DockEdge::Top;
     bool compact = false;
+    DockEdge tab = DockEdge::None;  // край, к которому язычок перенёс сам пользователь; None — ближайший к панели
     bool operator==(const PanelPlacement&) const = default;
 };
 

@@ -92,7 +92,7 @@ function Start-Own([string]$name, $plan) {
     $script:Data = Join-Path $work $name; $script:Files = Join-Path $script:Data 'files'
     New-Item -ItemType Directory -Force $script:Files | Out-Null
     $settings = @{
-        general = @{ theme = $plan.theme; firstRunDone = $true }; folders = @{ mode = 'shared'; shared = $script:Files }
+        general = @{ theme = $plan.theme; firstRunDone = $true; autostartAsked = $true }; folders = @{ mode = 'shared'; shared = $script:Files }
         video = @{ countdown = 0; fps = 30; checkBeforeStart = -not $plan.noCheck }; pointer = @{ showCursor = $false }
         audio = @{ speaker = [bool]$plan.speaker; microphone = $false; windowAudioNoticeShown = $true }
     }
@@ -216,6 +216,8 @@ function Run-Menu([string]$name) {
         [void](Use-Element (ById 'More')); if (-not (ById 'MorePointer' 5)) { throw 'Меню «Ещё» не открылось' }
         if ([OwnWindow]::Owner([Native]::GetForegroundWindow()) -ne $script:App.Id) { Unchecked 'Меню 30 раз без роста' 'впереди чужое окно, клавиша Esc не отправлена'; return }
         [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 400
+        # Незакрытое меню следующий вызов «Ещё» закрыл бы вместо того, чтобы открыть.
+        if (ById 'MorePointer' 0) { throw 'Меню «Ещё» не закрылось по Esc' }
         if ($i -gt 3) { $values += (Add-Sample $name "$($i - 3)" $timer).Handles }
     }
     Check 'Меню 30 раз без роста дескрипторов' ($values[-1] - $values[0] -lt 15) "ряд: $($values -join ' ')"

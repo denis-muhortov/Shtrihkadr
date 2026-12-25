@@ -8,6 +8,7 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls"/>
                 <ResourceDictionary Source="ms-appx:///theme/Colors.xaml"/>
                 <ResourceDictionary Source="ms-appx:///theme/Styles.xaml"/>
+                <ResourceDictionary Source="ms-appx:///theme/SettingsStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <!-- Акцент стандартных элементов WinUI в цветах Штрихкадра. -->
             <Color x:Key="SystemAccentColor">#157362</Color>

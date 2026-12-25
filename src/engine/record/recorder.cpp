@@ -148,6 +148,7 @@ Transition RecorderImpl::start(RecordRequest request) {
             c.requested = *device[i];
             c.pinned.clear();
             ++c.revision;
+            c.commanded = now();
             c.gain = gain[i];
             c.lane = lanes[i];
             c.lane->setGain(c.gain);
@@ -210,6 +211,7 @@ Transition RecorderImpl::resume() {
         const std::uint64_t serial = serial_;
         const std::uint64_t run = ++run_;
         journal("record.state", stateName(t.to));
+        for (Channel& c : channels_) c.commanded = now();
         post([this, serial, run] { resumeMedia(serial, run); });
         postChangedLocked();
     }
@@ -237,8 +239,19 @@ void RecorderImpl::waitFinished() {
 void RecorderImpl::setChannel(std::size_t index, bool on) {
     const std::lock_guard lock(mutex_);
     Channel& c = channels_[index];
+    const bool enabling = on && (!c.on || c.failed);
+    const bool changed = enabling || c.on != on;
     c.on = on;
-    if (on) c.failed = false;
+    // Явное включение звука компьютера берёт нынешнее устройство по умолчанию: за время тишины наушники могли
+    // смениться. Микрофон остаётся прежним (PRODUCT.md, раздел 5), новый берётся, только если прежний отказал.
+    // Пауза и продолжение закрепление сохраняют.
+    if (enabling) {
+        if (index == kSpeaker || c.failed) c.pinned.clear();
+        c.failed = false;
+        ++c.revision;
+        c.commanded = now();
+    }
+    if (changed && machine_.state() != SessionState::Idle) journalAudio(index, on ? "on" : "off");
     // Момент команды, а не открытия устройства: выключенное не должно попасть в ролик.
     if (c.lane) c.lane->setEnabled(on, now());
     const std::uint64_t serial = serial_;
@@ -253,6 +266,7 @@ void RecorderImpl::setDevice(std::size_t index, const std::string& id) {
     c.pinned.clear();
     ++c.revision;
     c.failed = false;
+    c.commanded = now();
     const std::uint64_t serial = serial_;
     post([this, serial] { syncAudio(serial); });
     postChangedLocked();
@@ -312,6 +326,12 @@ RecorderStatus RecorderImpl::status() const {
     s.microphoneFailed = channels_[kMicrophone].failed;
     if (channels_[kSpeaker].lane) s.speakerLevel = channels_[kSpeaker].lane->level(now());
     if (channels_[kMicrophone].lane) s.microphoneLevel = channels_[kMicrophone].lane->level(now());
+    const auto live = [&s](const Channel& c) {  // устройства открыты только при запуске и записи
+        const bool open = s.state == SessionState::Starting || s.state == SessionState::Recording;
+        return open && !c.failed && c.lane && c.lane->receiving(now());
+    };
+    s.speakerLive = live(channels_[kSpeaker]);
+    s.microphoneLive = live(channels_[kMicrophone]);
     s.maskCount = masks_->masks.size();
     s.savingProgress = savingProgress_;
     s.source = sourceSize_;

@@ -34,6 +34,7 @@ public:
     void show() override;
     void pickMonitor(std::function<void(std::optional<std::wstring>)> done) override;
     void pickWindow(std::function<void(HWND)> done) override;
+    void closeTabs() override;
     void close() override;
 
 private:
@@ -214,6 +215,8 @@ void Picker::open(Mode mode, Tab tab) {
     relayout();
     host_->show(true);
     relayout();
+    ui::slideIn(page_->Card(), host_->card().y >= app().windows().panelRect().y ? -6 : 6);
+    app().setPopup(PanelPopup::Sources, mode_ == Mode::Tabs);  // разовый выбор мог заменить открытые вкладки
     focusContent();
 }
 
@@ -279,6 +282,7 @@ void Picker::hide() {
     wantFocus_ = false;
     host_->hide();
     list_->clear();
+    app().setPopup(PanelPopup::Sources, false);
 }
 
 void Picker::cancelPending() {
@@ -296,6 +300,12 @@ void Picker::dismiss(bool returnFocus) {
     }
     hide();
     cancelPending();
+}
+
+void Picker::closeTabs() {
+    if (!visible() || mode_ != Mode::Tabs) return;
+    restoreForeground();
+    hide();
 }
 
 void Picker::close() {

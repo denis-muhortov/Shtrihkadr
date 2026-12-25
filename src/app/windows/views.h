@@ -11,13 +11,15 @@
 // Все методы вызываются в потоке интерфейса; окна создаются при первом показе.
 namespace sk {
 
-// Панель: готовность, отсчёт, запись, пауза, внимание, сохранение, компактный вид.
+// Панель: готовность, отсчёт, запись, пауза, внимание, сохранение, язычок у края экрана.
 class PanelView {
 public:
     static std::unique_ptr<PanelView> create();
     virtual ~PanelView() = default;
     virtual void show(bool activate) = 0;
     virtual void hide() = 0;
+    virtual void leave() = 0;        // вернуть ввод окну, которое было активным до панели
+    virtual void closeMenus() = 0;
     virtual HWND handle() const = 0;
     virtual RectI rect() const = 0;  // карточка без поля тени; пусто, если скрыта
 };
@@ -30,6 +32,7 @@ public:
     virtual void show() = 0;
     virtual void pickMonitor(std::function<void(std::optional<std::wstring>)> done) = 0;
     virtual void pickWindow(std::function<void(HWND)> done) = 0;
+    virtual void closeTabs() = 0;    // только вкладки у панели: разовый выбор для снимка остаётся
     virtual void close() = 0;        // незавершённый выбор отменяется
 };
 

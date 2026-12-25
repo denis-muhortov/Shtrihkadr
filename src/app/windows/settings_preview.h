@@ -23,7 +23,6 @@ private:
     winrt::Microsoft::UI::Xaml::Shapes::Ellipse halo_{nullptr};
     winrt::Microsoft::UI::Xaml::Controls::Border hint_{nullptr};
     winrt::Microsoft::UI::Xaml::Controls::TextBlock hintText_{nullptr};
-    winrt::Microsoft::UI::Xaml::Controls::TextBlock cursorNote_{nullptr};
     winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer hintTimer_{nullptr};
 };
 

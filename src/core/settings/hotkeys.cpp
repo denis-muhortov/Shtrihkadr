@@ -21,7 +21,7 @@ struct Command {
 };
 // Порядок совпадает с HotkeyCommand.
 constexpr Command kCommands[kHotkeyCount] = {
-    {"togglePanel", L"Показать или скрыть панель", kSpace},
+    {"togglePanel", L"Развернуть или свернуть панель", kSpace},
     {"startRecording", L"Начать запись", 'R'},
     {"togglePause", L"Пауза и продолжение", 'P'},
     {"stopRecording", L"Остановить и сохранить", 'S'},

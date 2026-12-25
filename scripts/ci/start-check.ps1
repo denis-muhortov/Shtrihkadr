@@ -6,7 +6,8 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\ui-lib.ps1"
 if ($Setup) {
     $log = "$(New-Item -ItemType Directory -Force artifacts\installer)\for-ui.log"
-    $p = Start-Process $Setup -PassThru -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=topmost',
+    # Без ярлыка и автозапуска: кавычки доходят до установщика как есть и дают пустой список задач.
+    $p = Start-Process $Setup -PassThru -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=""',
         "/DIR=$pwd\build\bin\Release\Shtrihkadr", "/LOG=$log"
     Check 'Установщик ставит программу' ($p.ExitCode -eq 0) "код $($p.ExitCode)"
     if ($p.ExitCode) { Get-Content $log -Encoding UTF8 -Tail 20 | Write-Host; exit 1 }

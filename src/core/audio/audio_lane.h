@@ -39,6 +39,11 @@ public:
     // Уровень последних ~50 мс после громкости. Тишина при выключении и если блоков нет дольше 300 мс:
     // на паузе и после потери устройства индикатор не должен застыть на последнем звуке.
     AudioLevel level(Ticks now) const;
+    // Канал включён, и после включения приходят блоки (в том числе тихие): последний — не старше 500 мс.
+    bool receiving(Ticks now) const;
+    // Для журнала: ждать первый блок заново открытого устройства и время его начала; 0 — блока ещё не было.
+    void awaitBlock();
+    Ticks firstBlock() const;
     std::int64_t droppedSamples() const;
 
 private:
@@ -74,6 +79,7 @@ private:
     float gain_ = 1.0f;
     AudioLevel level_{};
     Ticks heardUntil_ = 0;              // конец последнего полученного блока
+    Ticks first_ = 0;                   // начало первого блока после awaitBlock
     std::int64_t dropped_ = 0;
     std::size_t lastSpan_ = 0, lastGate_ = 0;  // чьё продолжение можно приклеить
     std::vector<std::int64_t> entrances_;      // где звук начался позже включения или продолжения: нужно нарастание

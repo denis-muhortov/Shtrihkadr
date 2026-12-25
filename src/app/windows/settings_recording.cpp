@@ -42,7 +42,7 @@ public:
                         [] { openSettingsUri(L"ms-settings:privacy-graphicscapturewithoutborder"); });
         allow_.HorizontalAlignment(HorizontalAlignment::Left);
         setVisible(allow_, false);
-        form().add(allow_);
+        form().join(allow_);
     }
     void shown() override { readBorder(); }
     void activated() override { readBorder(); }
@@ -58,10 +58,9 @@ private:
 
     void showBorder(CaptureBorder border) {
         constexpr const wchar_t* kDenied =
-            L"Windows рисует вокруг источника жёлтую рамку: убирать её программам запрещено. "
-            L"Рамка видна и в записи экрана.";
+            L"Windows не разрешает убрать жёлтую рамку. Она видна и в записи экрана.";
         constexpr const wchar_t* kAlways =
-            L"Эта версия Windows рисует вокруг источника жёлтую рамку. Убрать её нельзя, она видна и в записи экрана.";
+            L"Эта версия Windows всегда показывает жёлтую рамку. Она видна и в записи экрана.";
         border_.show(border == CaptureBorder::Denied ? kDenied : border == CaptureBorder::Always ? kAlways : L"");
         setVisible(allow_, border == CaptureBorder::Denied);
     }
@@ -75,10 +74,7 @@ private:
 std::shared_ptr<Section> makeRecordingSection(const SectionContext& context) {
     auto section = std::make_shared<RecordingSection>(context.host);
     Form& form = section->form();
-    form.note(L"Изменения применяются со следующей записи.");
-    form.combo({.title = L"Размер кадра", .id = L"SettingsVideoSize", .hint = L"Со следующей записи",
-                .icon = Icon::Video},
-               {L"Не больше 1920 × 1080", L"Исходный размер"},
+    form.combo({.title = L"Размер кадра", .id = L"SettingsVideoSize"}, {L"Не больше 1920 × 1080", L"Исходный размер"},
                [] { return static_cast<int>(app().settings().video.size); },
                [](int index) {
                    app().updateSettings([index](Settings& s) { s.video.size = static_cast<SizeProfile>(index); });
@@ -99,10 +95,11 @@ std::shared_ptr<Section> makeRecordingSection(const SectionContext& context) {
     setId(size, L"SettingsSizeEstimate");
     form.watch([size] { size.Text(winrt::hstring{estimate()}); });
     section->buildBorder();
+    form.footer(L"Изменения действуют со следующей записи.");
 
     form.heading(L"Перед стартом");
-    form.segments({.title = L"Отсчёт", .id = L"SettingsCountdown", .icon = Icon::Countdown},
-                  {{L"Без отсчёта", L"0"}, {L"3 секунды", L"3"}, {L"5 секунд", L"5"}},
+    form.segments({.title = L"Отсчёт", .id = L"SettingsCountdown"},
+                  {{L"Нет", L"0"}, {L"3 с", L"3"}, {L"5 с", L"5"}},
                   [] {
                       const int seconds = app().settings().video.countdown;
                       return seconds == 0 ? 0 : seconds == 5 ? 2 : 1;
@@ -112,7 +109,7 @@ std::shared_ptr<Section> makeRecordingSection(const SectionContext& context) {
                           [index](Settings& s) { s.video.countdown = index == 0 ? 0 : index == 2 ? 5 : 3; });
                   });
     form.toggle({.title = L"Проверять перед записью", .id = L"SettingsCheckBeforeStart",
-                 .hint = L"Короткая проверка кодировщика и свободного места"},
+                 .hint = L"Хватит ли места и пойдёт ли запись"},
                 [] { return app().settings().video.checkBeforeStart; },
                 [](bool on) { app().updateSettings([on](Settings& s) { s.video.checkBeforeStart = on; }); });
     return section;

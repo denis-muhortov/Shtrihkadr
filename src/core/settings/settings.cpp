@@ -113,6 +113,7 @@ void normalize(Settings& s) {
     for (auto& tool : s.ink.tools) tool.width = std::clamp(tool.width, 1, 64);
     s.ink.fontSize = std::clamp(s.ink.fontSize, 8, 96);
     clampEnum(s.panel.edge, kEdges, DockEdge::Top);
+    clampEnum(s.panel.tab, kEdges, DockEdge::None);
     s.panel.x = std::clamp(s.panel.x, -kMaxPanelOffset, kMaxPanelOffset);
     s.panel.y = std::clamp(s.panel.y, -kMaxPanelOffset, kMaxPanelOffset);
     normalizeHotkeys(s.hotkeys);
@@ -135,7 +136,8 @@ Json settingsToJson(const Settings& s) {
         {"version", Settings::kVersion},
         {"general", object({{"showPanelAtLogin", g.showPanelAtLogin}, {"alwaysOnTop", g.alwaysOnTop},
                             {"rememberPosition", g.rememberPosition}, {"theme", enumName(g.theme, kThemes)},
-                            {"firstRunDone", g.firstRunDone}})},
+                            {"firstRunDone", g.firstRunDone}, {"sourceFrame", g.sourceFrame},
+                            {"autostartAsked", g.autostartAsked}})},
         {"folders", object({{"mode", enumName(f.mode, kFolderModes)}, {"shared", f.shared}, {"videos", f.videos},
                             {"shots", f.shots}, {"videosConfirmed", f.videosConfirmed},
                             {"shotsConfirmed", f.shotsConfirmed}})},
@@ -158,7 +160,7 @@ Json settingsToJson(const Settings& s) {
                         {"fontSize", s.ink.fontSize}})},
         {"panel", object({{"known", s.panel.known}, {"monitor", s.panel.monitor}, {"x", s.panel.x},
                           {"y", s.panel.y}, {"edge", enumName(s.panel.edge, kEdges)},
-                          {"compact", s.panel.compact}})},
+                          {"compact", s.panel.compact}, {"tab", enumName(s.panel.tab, kEdges)}})},
         {"hotkeys", hotkeys},
         {"historyEnabled", s.historyEnabled},
         {"reducedMotion", s.reducedMotion},
@@ -173,6 +175,8 @@ Settings settingsFromJson(const Json& json) {
     read(g["rememberPosition"], s.general.rememberPosition);
     read(g["theme"], s.general.theme, kThemes);
     read(g["firstRunDone"], s.general.firstRunDone);
+    read(g["sourceFrame"], s.general.sourceFrame);
+    read(g["autostartAsked"], s.general.autostartAsked);
 
     const Json& f = json["folders"];
     read(f["mode"], s.folders.mode, kFolderModes);
@@ -236,6 +240,7 @@ Settings settingsFromJson(const Json& json) {
     read(panel["y"], s.panel.y);
     read(panel["edge"], s.panel.edge, kEdges);
     read(panel["compact"], s.panel.compact);
+    read(panel["tab"], s.panel.tab, kEdges);
 
     for (std::size_t i = 0; i < kHotkeyCount; ++i) {
         const Json& text = json["hotkeys"][hotkeyId(static_cast<HotkeyCommand>(i))];

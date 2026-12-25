@@ -30,6 +30,8 @@ public:
     // Положение видимой карточки в физических пикселях; поле тени добавляется само.
     void place(const RectI& card);
     RectI card() const;
+    // Окно не выходит за эту границу даже полем тени; пусто — без ограничения.
+    void clip(const RectI& bounds);
 
     void show(bool activate);
     void hide();
@@ -47,6 +49,7 @@ private:
     winrt::Microsoft::UI::Xaml::Window window_;
     HWND hwnd_ = nullptr;
     Options options_;
+    RectI clip_;
 };
 
 HWND windowHandle(winrt::Microsoft::UI::Xaml::Window const& window);

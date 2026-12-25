@@ -29,15 +29,9 @@ void setTip(mux::FrameworkElement const& element, std::wstring_view value, bool 
 
 // Пустое меню окна, в котором стоит anchor: одно на вид (kind), его надо заполнить и показать. Раскрывается отдельным
 // окном и не обрезается панелью. Обработчики самого меню не копить: оно то же самое при следующем вызове.
-// nested получает прежние вложенные меню для nestedMenu: они тоже раскрываются окнами и служат повторно.
-mux::Controls::MenuFlyout makeMenu(mux::FrameworkElement const& anchor, std::wstring_view kind,
-                                   std::vector<mux::Controls::MenuFlyoutSubItem>* nested = nullptr);
-mux::Controls::MenuFlyoutSubItem nestedMenu(const std::vector<mux::Controls::MenuFlyoutSubItem>& nested, Icon icon,
-                                            std::wstring_view title, std::wstring_view automationId);
-mux::Controls::Flyout makeFlyout(mux::FrameworkElement const& anchor, std::wstring_view kind,
-                                 mux::UIElement const& content);
-// Пункт меню со значком, подписью и сочетанием.
-mux::Controls::MenuFlyoutItem menuItem(Command command);
+mux::Controls::MenuFlyout makeMenu(mux::FrameworkElement const& anchor, std::wstring_view kind);
+// Меню этой кнопки закрыл тот же щелчок: открывать его снова не нужно. Спрашивать в обработчике Click.
+bool closedNow(mux::FrameworkElement const& anchor);
 mux::Controls::MenuFlyoutItem menuItem(Icon icon, std::wstring_view title, std::function<void()> run,
                                        bool enabled = true);
 mux::Controls::ToggleMenuFlyoutItem menuToggle(Icon icon, std::wstring_view title, bool on,
@@ -54,7 +48,8 @@ mux::Style style(std::wstring_view key);
 // Зона нажатия из раздела 13: 36 × 36 задана стилями, в сенсорном режиме — 44 × 44. Подгоняет всё, что разметка
 // и код окна положили под root; вне сенсорного режима вид не меняется. Вызывать перед измерением по содержимому.
 void applyTouch(mux::FrameworkElement const& root);
-// То же само: при открытии окна, смене режима и появлении новых строк. Держать полем окна.
+// То же само: при открытии окна, смене режима и появлении новых строк. Заодно даёт кнопкам отклик на нажатие.
+// Держать полем окна.
 class TouchLink {
 public:
     explicit TouchLink(mux::FrameworkElement const& root);
@@ -78,7 +73,13 @@ mux::Media::ImageSource toBitmap(const Image& image, int maxSide = 0);
 
 // Сообщение экранному диктору без перевода фокуса. important прерывает текущую речь.
 void announce(mux::UIElement const& element, std::wstring_view message, bool important = false);
-// Появление за 140 мс со сдвигом 4 пикселя; при уменьшенном движении — сразу.
-void slideIn(mux::UIElement const& element);
+
+// Движение (ui_motion.cpp). Появление за 140 мс со сдвигом на несколько пикселей; при уменьшенном движении — сразу.
+void slideIn(mux::UIElement const& element, double fromY = 4);
+void fadeIn(mux::UIElement const& element);
+// Повернуть значок: стрелка раскрытого меню смотрит вверх.
+void turnTo(mux::UIElement const& element, double angle);
+// Содержимое кнопок под root чуть сжимается под нажатием. Подключает TouchLink, отдельно вызывать не нужно.
+void pressFeedback(mux::UIElement const& root);
 
 }  // namespace sk::ui

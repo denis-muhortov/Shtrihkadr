@@ -17,7 +17,7 @@ function St-Tour([string]$tag) {
         if ($cut) { Start-Sleep -Seconds 6; $cut = St-Cut $files }  # надпись могла закрыть подсказка, она уходит сама
         Check "A16 $tag`: $what без сокращённых надписей" (-not $cut) $cut
     }
-    Pick-Scene; St-Visible 'панель' 'Source', 'Microphone', 'Speaker', 'Record', 'Camera', 'CameraModes', 'More'; St-Names "панель, $tag"; Shot "A16-$tag-панель"
+    Pick-Scene; St-Visible 'панель' 'Source', 'Microphone', 'Speaker', 'Record', 'Camera', 'CameraModes', 'More', 'Collapse'; St-Names "панель, $tag"; Shot "A16-$tag-панель"
     Press-Id 'More'; St-Names "меню, $tag"; Keys '{ESC}'
     Press-Id 'Source'  # у вкладки «Окно» строки — названия чужих окон, поэтому надписи проверяются на двух других
     foreach ($tab in 'Screen', 'Region') { Press-Id "SourceTab$tab"; Start-Sleep -Milliseconds 500; St-Visible "выбор источника, $tab" 'SourceTabScreen', 'SourceTabWindow', 'SourceTabRegion', 'SourceMasks', 'SourceSummary', 'SourceDone'; Shot "A16-$tag-источник-$tab" }
@@ -37,12 +37,12 @@ function St-Tour([string]$tag) {
 # Панель без источника: готовая надпись видна целиком в обычном виде, у края экрана и после сворачивания.
 function St-Label([string]$tag) {
     function St-Whole([string]$where) {
-        $title = ById 'SourceTitle' 5; $ok = $title -and $title.Current.Name -eq 'Выбрать источник' -and -not (St-Dotted $title); $cut = St-Cut; $lost = St-Offscreen 'Source', 'Record', 'More'
+        $title = ById 'SourceTitle' 5; $ok = $title -and $title.Current.Name -eq 'Выбрать источник' -and -not (St-Dotted $title); $cut = St-Cut; $lost = St-Offscreen 'Source', 'Record', 'More', 'Collapse'
         Check "A16 $tag`: «Выбрать источник» целиком $where" ($ok -and -not $cut -and -not $lost) "ширина $(if ($title) { [int]$title.Current.BoundingRectangle.Width }); сокращено: $cut; за краем: $lost"
     }
     [void][Native]::SetCursorPos(5, 900); St-Whole 'на панели'; Shot "A16-$tag-без-источника"
     Front-Window @(St-Root 'Grip')[0]; (ById 'Grip').SetFocus(); [System.Windows.Forms.SendKeys]::SendWait('+{RIGHT 60}'); Start-Sleep -Milliseconds 700; St-Whole 'у правого края'; Shot "A16-$tag-у-края"
-    Press-Id 'More'; Press-Id 'MoreCompact'; [void](ById 'Expand' 5); Press-Id 'Expand'; [void](ById 'Source' 5); Start-Sleep -Milliseconds 500; St-Whole 'после сворачивания'
+    Press-Id 'Collapse'; [void](ById 'Expand' 5); Press-Id 'Expand'; [void](ById 'Source' 5); Start-Sleep -Milliseconds 500; St-Whole 'после сворачивания'
 }
 # Название окна пользователя сокращается, но полностью доступно по имени. Заодно видно, что проверка надписей умеет находить многоточие.
 function St-LongName([string]$tag) {
@@ -53,17 +53,18 @@ function St-LongName([string]$tag) {
         $byProcess = St-Condition $UIA::ProcessIdProperty $extra.Id; [void](WaitFor { $UIA::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $byProcess) } 20); Start-Sleep -Milliseconds 700
         Press-Id 'Source'; Press-Id 'SourceTabWindow'; $row = WaitFor { $r = Search-Like 'SourceWindow' "*$long*"; if (-not $r) { [void](Use-Element (ById 'SourceRefresh' 0.2)) }; $r } 20
         [void](Use-Element $row); Start-Sleep -Milliseconds 500; [void](Use-Element (ById 'SourceDone' 2)); Start-Sleep -Milliseconds 700; $title = ById 'SourceTitle' 3; Shot "A16-$tag-длинное-имя"
-        Check "A16 $tag`: длинное название сокращено, полное доступно" ($title -and (St-Dotted $title) -and (ById 'Source').Current.Name -like "*$long*" -and -not (St-Offscreen 'Source', 'Record', 'More')) "$((ById 'Source').Current.Name)"
+        Check "A16 $tag`: длинное название сокращено, полное доступно" ($title -and (St-Dotted $title) -and (ById 'Source').Current.Name -like "*$long*" -and -not (St-Offscreen 'Source', 'Record', 'More', 'Collapse')) "$((ById 'Source').Current.Name)"
     } finally { if (-not $extra.HasExited) { $extra.Kill() } }
 }
 
 Section 'A16 · Клавиатура и фокус' {
     Unchecked 'A16: экранный диктор' 'речь Narrator здесь не проверить; проверяются только имена элементов'; $done = $false
     try {
-        St-Start 'a16k'; [void][Native]::SetCursorPos(5, 900); Keys '^% '; [void](WaitFor { -not (ById 'Record' 0.2) } 5); Keys '^% '; [void](ById 'Record' 5)
-        Check 'После вызова панели фокус на источнике' ([bool](WaitFor { (St-Focused) -eq 'Source' } 4)) (St-Focused)
+        # Из трея: сочетание свёрнутой панели оставило бы клавиатуру на «Свернуть».
+        St-Start 'a16k'; [void][Native]::SetCursorPos(5, 900); Press-Id 'More'; Press-Id 'MoreHide'; [void](WaitFor { -not (ById 'Record' 0.2) } 5); Keys '^% '; [void](ById 'Record' 5)
+        Check 'После вызова панели из трея фокус на источнике' ([bool](WaitFor { (St-Focused) -eq 'Source' } 4)) (St-Focused)
         Keys '{TAB}'; Keys '+{TAB}'  # рамку проверяем у фокуса, пришедшего с клавиатуры
-        $order = 'Source', 'Microphone', 'Speaker', 'Record', 'Camera', 'CameraModes', 'More', 'Grip'; $seen = @(); $faint = @(); $left = @()
+        $order = 'Source', 'Microphone', 'Speaker', 'Record', 'Camera', 'CameraModes', 'More', 'Collapse', 'Grip'; $seen = @(); $faint = @(); $left = @()
         for ($i = 0; $i -lt $order.Count; $i++) {
             $element = [System.Windows.Automation.AutomationElement]::FocusedElement; $id = $element.Current.AutomationId; $b = $element.Current.BoundingRectangle
             $seen += $id; $left += $b.X; $lit = [SkAcceptSettings]::Screen($b.X - 5, $b.Y - 5, $b.Width + 10, $b.Height + 10)
@@ -71,10 +72,10 @@ Section 'A16 · Клавиатура и фокус' {
             $n = [SkAcceptSettings]::Differ($lit, $plain, 40); if ($n -lt 40) { $faint += "$id=$n" }
         }
         Check 'Tab обходит панель по порядку и по кругу' (($seen -join ',') -eq ($order -join ',') -and (St-Focused) -eq 'Source') ($seen -join ',')
-        $sorted = @($left[0..6] | Sort-Object)
-        Check 'Порядок Tab совпадает с порядком на экране' (($left[0..6] -join ',') -eq ($sorted -join ',')) ($left -join ',')
-        Check 'Фокус виден на каждой кнопке' ($seen.Count -eq 8 -and $faint.Count -eq 0) ($faint -join '; ')
-        $back = @(for ($i = 0; $i -lt 8; $i++) { Keys '+{TAB}'; St-Focused }); $expected = 'Grip,More,CameraModes,Camera,Record,Speaker,Microphone,Source'
+        $sorted = @($left[0..7] | Sort-Object)
+        Check 'Порядок Tab совпадает с порядком на экране' (($left[0..7] -join ',') -eq ($sorted -join ',')) ($left -join ',')
+        Check 'Фокус виден на каждой кнопке' ($seen.Count -eq 9 -and $faint.Count -eq 0) ($faint -join '; ')
+        $back = @(for ($i = 0; $i -lt 9; $i++) { Keys '+{TAB}'; St-Focused }); $expected = 'Grip,Collapse,More,CameraModes,Camera,Record,Speaker,Microphone,Source'
         Check 'Shift+Tab идёт в обратном порядке' (($back -join ',') -eq $expected) ($back -join ','); $unnamed = @(Unnamed)
         Check 'У всех элементов панели есть имена' ($unnamed.Count -eq 0) ($unnamed -join '; ')
 
@@ -95,7 +96,7 @@ Section 'A16 · Основные действия клавиатурой в об
     foreach ($theme in 'light', 'dark') {
         $done = $false
         try {
-            St-Start "a16m-$theme" @{ general = @{ theme = $theme; firstRunDone = $true } }; [void][Native]::SetCursorPos(5, 900); St-Recall 'Record'
+            St-Start "a16m-$theme" @{ general = @{ theme = $theme; firstRunDone = $true; autostartAsked = $true } }; [void][Native]::SetCursorPos(5, 900); St-Recall 'Record'
             St-Key $theme 'Source'; [void](ById 'SourceTabWindow' 6); [void](St-Reach 'SourceTabScreen'); Keys '{RIGHT}'
             Check "A16 $theme`: вкладка «Окно» выбрана стрелкой" ((St-Now).AutomationId -eq 'SourceTabWindow' -and (ById 'SourceSearch' 5)) (St-Now).AutomationId
             [void](WaitFor { Search-Like 'SourceWindow' '*Тестовая сцена*' } 10); [void](St-Reach 'SourceSearch'); Keys '{DOWN}'
@@ -121,11 +122,10 @@ Section 'A16 · Фокус после действий' {
     $done = $false; $folder = Join-Path $env:LOCALAPPDATA 'sk-a16-видео'; New-Item -ItemType Directory -Force $folder | Out-Null
     $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $run = { (Get-ItemProperty $key -ErrorAction SilentlyContinue).Shtrihkadr }; $prior = & $run
     try {
-        St-Start 'a16f' @{ folders = @{ mode = 'separate'; videos = $folder }; video = @{ countdown = 5 }; general = @{ theme = 'light'; firstRunDone = $false } }; [void][Native]::SetCursorPos(5, 900); St-Recall 'Record'
-        [void](St-Reach 'More'); Keys '{ENTER}'; [void](ById 'MoreCompact' 5)
-        for ($i = 0; $i -lt 20 -and (St-Focused) -ne 'MoreCompact'; $i++) { Keys '{DOWN}' }; Keys '{ENTER}'
+        St-Start 'a16f' @{ folders = @{ mode = 'separate'; videos = $folder }; video = @{ countdown = 5 }; general = @{ theme = 'light'; firstRunDone = $false; autostartAsked = $true } }; [void][Native]::SetCursorPos(5, 900); St-Recall 'Record'
+        [void](St-Reach 'Collapse'); Keys '{ENTER}'
         Check 'Фокус: панель свёрнута, клавиатура на «Развернуть»' ([bool](WaitFor { (St-Focused) -eq 'Expand' } 4)) (St-Focused); Keys '{ENTER}'
-        Check 'Фокус: панель развёрнута, клавиатура на «Ещё»' ([bool](WaitFor { (St-Focused) -eq 'More' } 4)) (St-Focused)
+        Check 'Фокус: панель развёрнута, клавиатура на «Свернуть»' ([bool](WaitFor { (St-Focused) -eq 'Collapse' } 4)) (St-Focused)
         Check 'Фокус: подсказка первого запуска на экране' ([bool](ById 'CardClose-welcome' 5)); St-Monitor-Shot; $ok = ById 'CardClose-shot' 10; St-Recall 'Record'; Keys '{F6}'
         $ok = $ok -and (St-Reach 'CardClose-shot'); Keys '{ENTER}'; [void](WaitFor { -not (ById 'CardClose-shot' 0.2) } 5)
         Check 'Фокус: закрытая карточка отдала клавиатуру крестику соседней' ($ok -and [bool](WaitFor { (St-Focused) -eq 'CardClose-welcome' } 4)) (St-Focused); Keys '{ENTER}'
@@ -191,8 +191,8 @@ Section 'A16 · Занятое сочетание' {
         $condition = St-Condition $UIA::NameProperty 'Сочетание занято'
         $busy = @(St-Root 'SettingsTitle' | ForEach-Object { $_.FindAll($Descendants, $condition) })
         Check 'Занятым отмечено только одно сочетание' ($busy.Count -eq 1) "отметок: $($busy.Count)"; Shot 'A16-занято-настройки'; St-Close '*Настройки*'
-        Keys '^% '; Check 'Ctrl+Alt+Space работает' ([bool](WaitFor { -not (ById 'Record' 0.2) } 5)); Keys '^% '
-        Check 'Ctrl+Alt+Space возвращает панель' ([bool](ById 'Record' 5)); $first = (ById 'Microphone').Current.Name; Keys '^%m'
+        Keys '^% '; Check 'Ctrl+Alt+Space сворачивает панель' ([bool](ById 'Expand' 5) -and -not (ById 'Record' 0.2)); Keys '^% '
+        Check 'Ctrl+Alt+Space разворачивает панель' ([bool](ById 'Record' 5)); $first = (ById 'Microphone').Current.Name; Keys '^%m'
         Check 'Ctrl+Alt+M работает' ([bool](WaitFor { (ById 'Microphone').Current.Name -ne $first } 5))
         Pick-Scene; Press-Id 'Record'; Check 'Под конфликтом запись начинается кнопкой' ([bool](ById 'Stop' 10))
         Keys '^%p'; Check 'Под конфликтом Ctrl+Alt+P ставит паузу' ([bool](ById 'Resume' 5))
@@ -217,7 +217,7 @@ Section 'A16 · Крупный текст 150 %' {
         St-Settings 'SettingsNavGeneral'; $large = (ById 'SettingsTitle').Current.BoundingRectangle.Height; St-Close '*Настройки*'
         Check 'Крупный текст действует на программу' ($large -gt $small * 1.25) "высота заголовка $small -> $large"; St-Tour 'крупный-текст'; Stop-App
         St-Start 'a16t'; St-Label 'крупный-текст'; St-LongName 'крупный-текст'; Stop-App
-        St-Start 'a16t' @{ general = @{ theme = 'dark'; firstRunDone = $true } }; St-Label 'крупный-текст-тёмная'; Stop-App; $done = $true
+        St-Start 'a16t' @{ general = @{ theme = 'dark'; firstRunDone = $true; autostartAsked = $true } }; St-Label 'крупный-текст-тёмная'; Stop-App; $done = $true
     } finally {
         St-Clean $done 'A16-крупный-текст'
         if ($prior) { Set-ItemProperty $key -Name TextScaleFactor -Value $prior -Type DWord }
@@ -235,7 +235,7 @@ Section 'A16 · Размер текста на ходу' {
         foreach ($round in 1..3) {
             Set-ItemProperty $key -Name TextScaleFactor -Value 150 -Type DWord
             if (-not (WaitFor { (& $line) -gt $height * 1.25 } 8)) { Unchecked 'A16: размер текста на ходу' 'Windows не сообщила программе о смене размера'; break }
-            $cut = WaitFor { if (-not (St-Offscreen 'Source', 'Microphone', 'Speaker', 'Record', 'Camera', 'CameraModes', 'More')) { 'нет' } } 4
+            $cut = WaitFor { if (-not (St-Offscreen 'Source', 'Microphone', 'Speaker', 'Record', 'Camera', 'CameraModes', 'More', 'Collapse')) { 'нет' } } 4
             Check "A16: после 150 % на ходу кнопки панели видны, раз $round" ([bool]$cut) "ширина $width -> $(& $panel)"
             if ($round -eq 1) { Shot 'A16-текст-на-ходу' }
             Set-ItemProperty $key -Name TextScaleFactor -Value 100 -Type DWord

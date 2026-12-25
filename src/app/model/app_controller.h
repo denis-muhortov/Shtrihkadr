@@ -21,7 +21,9 @@ public:
 
     virtual void showPanel(bool activate) = 0;
     virtual void hidePanel() = 0;
+    virtual void leavePanel() = 0;                       // ввод возвращается окну, с которым работали до панели
     virtual void showSourcePicker() = 0;                 // вкладки «Экран», «Окно», «Область»
+    virtual void closePopups() = 0;                      // меню панели и выбор источника
     virtual void showCard(CardContent card) = 0;
     virtual void closeCard(const std::string& tag) = 0;
     virtual void showSettings(int section) = 0;          // индекс раздела, см. SettingsSection
@@ -119,6 +121,7 @@ public:
     virtual void copyShot(const Image& image, std::function<void(bool)> done) = 0;
 
     virtual AppWindows& windows() = 0;
+    virtual void setPopup(PanelPopup popup, bool open) = 0;    // закрытие чужого раскрытого не меняет состояния
     virtual InkController& ink() = 0;
     virtual ShotService* shots() = 0;
     virtual void applyMasks(const MaskSet& masks) = 0;

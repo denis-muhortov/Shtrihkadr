@@ -15,6 +15,7 @@ constexpr std::size_t kMeterChunk = 480;
 constexpr std::size_t kMeterWindow = 2400;  // ~50 мс
 constexpr float kLimiterKnee = 0.8f;
 constexpr Ticks kLevelHold = 300 * kTicksPerMs;
+constexpr Ticks kReceivingHold = 500 * kTicksPerMs;
 
 // Перевод с округлением к ближайшему: метки получены из номеров сэмплов с отбрасыванием дроби,
 // и обратное отбрасывание сдвигало бы границы пауз на сэмпл.
@@ -91,6 +92,7 @@ void AudioLane::push(const float* stereo, std::size_t frames, Ticks captureTime)
     const Ticks end = captureTime + samplesToTicks(static_cast<std::int64_t>(frames));
     if (captureTime - heardUntil_ > kLevelHold) meter_.clear();  // звук до перерыва к новому уровню не относится
     heardUntil_ = std::max(heardUntil_, end);
+    if (first_ == 0) first_ = captureTime;
 
     // Блок делится по всем моментам, где меняется его судьба.
     std::vector<Ticks> edges;
@@ -343,6 +345,22 @@ AudioLevel AudioLane::level(Ticks now) const {
     if (gates_.empty() || !gates_.back().on) return {};
     if (now - heardUntil_ > kLevelHold) return {};
     return level_;
+}
+
+bool AudioLane::receiving(Ticks now) const {
+    const std::lock_guard lock(mutex_);
+    if (gates_.empty() || !gates_.back().on) return false;
+    return heardUntil_ > gates_.back().at && now - heardUntil_ <= kReceivingHold;
+}
+
+void AudioLane::awaitBlock() {
+    const std::lock_guard lock(mutex_);
+    first_ = 0;
+}
+
+Ticks AudioLane::firstBlock() const {
+    const std::lock_guard lock(mutex_);
+    return first_;
 }
 
 std::int64_t AudioLane::droppedSamples() const {

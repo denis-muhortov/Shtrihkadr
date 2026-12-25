@@ -50,8 +50,9 @@ function Run-Idle([string]$name, $plan, [int]$minutes) {
     if ($plan.records) { Select-Own; for ($i = 1; $i -le $plan.records; $i++) { Run-Cycle $plan $i } }
     if ($plan.tray) {
         [void](Use-Element (ById 'CardClose-saved' 2))
-        [void][OwnWindow]::PostMessage($script:Host_, 0x312, [IntPtr]1, [IntPtr]::Zero)  # «Показать или скрыть панель»: остаётся значок в трее
-        if (-not (WaitFor { -not (ById 'Grip' 0) } 10)) { throw 'Панель не скрылась' }
+        # Сочетание панели теперь только сворачивает её: в трей убирает пункт меню.
+        [void](Use-Element (ById 'More')); if (-not (Use-Element (ById 'MoreHide' 5))) { throw 'Нет пункта «Убрать в трей»' }
+        if (-not (WaitFor { -not (ById 'Grip' 0) -and -not (ById 'Expand' 0) } 10)) { throw 'Панель не скрылась' }
     }
     [void](Add-Sample $name 'до простоя' $timer); $events = @(Journal-Lines).Count
     Start-Sleep -Seconds 60

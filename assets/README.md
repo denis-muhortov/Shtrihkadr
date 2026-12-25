@@ -149,7 +149,7 @@
 | Закрыть | [close](ui/close.svg) |
 | Свернуть | [minimize](ui/minimize.svg) |
 | Развернуть | [expand](ui/expand.svg) |
-| Компактный режим | [compact](ui/compact.svg) |
+| Свернуть панель | [compact](ui/compact.svg) |
 | Увеличить | [plus](ui/plus.svg) |
 | Уменьшить | [minus](ui/minus.svg) |
 | Системная тема | [system-theme](ui/system-theme.svg) |

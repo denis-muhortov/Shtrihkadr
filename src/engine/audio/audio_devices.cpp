@@ -142,6 +142,21 @@ std::vector<AudioDevice> audioDevices(AudioFlow flow) {
     return result;
 }
 
+std::string defaultAudioDevice(AudioFlow flow) {
+    const ComScope com;
+    try {
+        winrt::com_ptr<IMMDeviceEnumerator> enumerator;
+        winrt::com_ptr<IMMDevice> device;
+        if (FAILED(createDeviceEnumerator(enumerator)) ||
+            FAILED(enumerator->GetDefaultAudioEndpoint(dataFlow(flow), eConsole, device.put()))) {
+            return {};
+        }
+        return endpointId(device.get());
+    } catch (...) {
+        return {};
+    }
+}
+
 std::unique_ptr<AudioDeviceWatcher> AudioDeviceWatcher::create(std::function<void()> changed) {
     try {
         auto watcher = std::make_unique<Watcher>();

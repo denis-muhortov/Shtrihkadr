@@ -8,7 +8,7 @@ using namespace sk;
 
 static Settings changed() {
     Settings s;
-    s.general = {false, false, false, ThemeChoice::Dark, true};
+    s.general = {false, false, false, ThemeChoice::Dark, true, false, true};
     s.folders = {FolderMode::Separate, "D:\\Общее", "D:\\Видео", "E:\\Снимки", true, false};
     s.video = {SizeProfile::Source, 60, Quality::High, 5, false};
     s.audio = {true, true, true, "out-{1}", "in-{2}", 0.3f, 1.7f, true};
@@ -18,7 +18,7 @@ static Settings changed() {
     s.ink.tools[1] = {0x55FFFF00u, 24};
     s.ink.fillShapes = true;
     s.ink.fontSize = 40;
-    s.panel = {true, "\\\\.\\DISPLAY2", -15, 240, DockEdge::Left, true};
+    s.panel = {true, "\\\\.\\DISPLAY2", -15, 240, DockEdge::Left, true, DockEdge::Right};
     s.hotkeys[0] = {Hotkey::kCtrl | Hotkey::kShift, 0x77, true};
     s.hotkeys[1].enabled = false;
     s.hotkeys[2] = {};
@@ -86,7 +86,7 @@ TEST(settings_bad_field_keeps_neighbours) {
 TEST(settings_unknown_enum_and_wrong_numbers) {
     const auto json = Json::parse(
         R"({"general":{"theme":"pink","alwaysOnTop":false},"video":{"fps":45,"countdown":4,"quality":17,"size":"huge"},)"
-        R"("folders":{"mode":"cloud","shared":"D:\\x"},"shots":{"idleAction":""},"panel":{"edge":"middle","x":1e300},)"
+        R"("folders":{"mode":"cloud","shared":"D:\\x"},"shots":{"idleAction":""},"panel":{"edge":"middle","tab":7,"x":1e300},)"
         R"("pointer":{"haloColor":-1,"allowedShortcuts":["ctrl+c",5,"rm -rf","ctrl+c"]},"reducedMotion":7})");
     REQUIRE(json.has_value());
     const Settings s = settingsFromJson(*json);
@@ -100,6 +100,7 @@ TEST(settings_unknown_enum_and_wrong_numbers) {
     CHECK_EQ(s.folders.shared, std::string("D:\\x"));
     CHECK(s.shots.idleAction == CameraAction::NewRegion);
     CHECK(s.panel.edge == DockEdge::Top);
+    CHECK(s.panel.tab == DockEdge::None);
     CHECK_EQ(s.panel.x, 0);
     CHECK_EQ(s.pointer.haloColor, 0xFFFFDF88u);
     CHECK(s.pointer.allowedShortcuts == std::vector<std::string>{"ctrl+c"});

@@ -18,8 +18,6 @@ struct Started {
     Error error;
 };
 
-constexpr std::wstring_view kProbeHint = L"Шкала работает только во время проверки";
-
 // Пробу пускают до записи и на паузе: тогда уровень больше нигде не виден.
 bool probeAllowed() {
     const AppState& state = app().state();
@@ -54,8 +52,7 @@ void AudioChannel::build(Form& form) {
     form.heading(out ? L"Звук компьютера" : L"Микрофон");
     const std::wstring toggleId = prefix + L"Record";
     form.toggle({.title = out ? L"Записывать звук компьютера" : L"Записывать микрофон", .id = toggleId,
-                 .hint = out ? L"Будет слышно всё, что играет в этих наушниках или колонках" : L"",
-                 .icon = out ? Icon::Speaker : Icon::Microphone},
+                 .hint = out ? L"Всё, что слышно в наушниках или колонках" : L""},
                 [out] { return out ? app().state().speaker : app().state().microphone; },
                 [command](bool) { app().execute(command); });
 
@@ -65,7 +62,8 @@ void AudioChannel::build(Form& form) {
     devices_.MinHeight(36);
     devices_.IsEnabled(false);
     const std::wstring deviceId = prefix + L"Device";
-    form.row({.title = out ? L"Устройство вывода" : L"Устройство ввода", .id = deviceId}, devices_, true);
+    form.row({.title = L"Устройство", .id = deviceId, .spoken = out ? L"Устройство вывода" : L"Устройство ввода"},
+             devices_, true);
     devices_.SelectionChanged([weak = weak_from_this()](auto&&, auto&&) {
         const auto self = weak.lock();
         if (!self || Form::refreshing()) return;
@@ -84,7 +82,7 @@ void AudioChannel::build(Form& form) {
     const std::wstring gainId = prefix + L"Gain";
     const std::wstring gainTitle = out ? L"Громкость звука компьютера в записи" : L"Громкость микрофона в записи";
     const AudioFlow flow = flow_;
-    form.slider({.title = gainTitle, .id = gainId, .icon = Icon::Volume}, {0, 200, 5, L"%"},
+    form.slider({.title = L"Громкость в записи", .id = gainId, .spoken = gainTitle}, {0, 200, 5, L"%"},
                 [out] {
                     const AudioSettings& audio = app().settings().audio;
                     return std::round(static_cast<double>(out ? audio.outputGain : audio.inputGain) * 100);
@@ -99,17 +97,18 @@ void AudioChannel::build(Form& form) {
     meter_.Minimum(0);
     meter_.Maximum(1);
     meter_.Width(180);
+    meter_.HorizontalAlignment(HorizontalAlignment::Left);
     meter_.VerticalAlignment(VerticalAlignment::Center);
     setId(meter_, prefix + L"Level");
     Automation::AutomationProperties::SetName(meter_, out ? L"Уровень звука компьютера" : L"Уровень микрофона");
     status_ = ui::text(L"", L"SkCaption");
     status_.VerticalAlignment(VerticalAlignment::Center);
-    status_.MaxWidth(200);
-    check.Margin({0, 8, 0, 4});
+    status_.Width(200);  // постоянная ширина: ряд не перестраивается от смены текста
+    status_.HorizontalAlignment(HorizontalAlignment::Left);
     check.Children().Append(probeButton_);
     check.Children().Append(meter_);
     check.Children().Append(status_);
-    form.add(check);
+    form.add(wrapping(check));
     problem_ = form.warning();
 
     if (!out) {
@@ -120,9 +119,9 @@ void AudioChannel::build(Form& form) {
         allow.HorizontalAlignment(HorizontalAlignment::Left);
         access_.Children().Append(allow);
         setVisible(access_, false);
-        form.add(access_);
+        form.join(access_);
     }
-    showLevel(0, kProbeHint, false);
+    showLevel(0, L"", false);
 }
 
 void AudioChannel::setDevices(std::vector<AudioDevice> devices) {
@@ -174,7 +173,7 @@ void AudioChannel::sync() {
     // Проба с паузы не переживает паузу, даже если запись оборвалась сразу в готовность.
     if (!allowed || (app().state().mode == PanelMode::Ready) != probeReady_) stopProbe();
     if (!allowed) showLevel(0, blockedHint(), false);
-    else if (!probeButton_.IsEnabled()) showLevel(0, kProbeHint, false);
+    else if (!probeButton_.IsEnabled()) showLevel(0, L"", false);
     probeButton_.IsEnabled(allowed);
 }
 

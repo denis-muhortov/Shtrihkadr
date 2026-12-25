@@ -104,13 +104,6 @@ MenuFlyoutItem menuItem(Icon icon, std::wstring_view title, std::function<void()
     return item;
 }
 
-MenuFlyoutItem menuItem(Command command) {
-    const auto info = describe(command, app().state());
-    auto item = menuItem(info.icon, info.title, [command] { app().execute(command); }, app().canExecute(command));
-    if (const auto keys = hotkeyOf(command); !keys.empty()) item.KeyboardAcceleratorTextOverride(hstring{keys});
-    return item;
-}
-
 ToggleMenuFlyoutItem menuToggle(Icon icon, std::wstring_view title, bool on, std::function<void()> run) {
     ToggleMenuFlyoutItem item;
     item.Text(hstring{title});
@@ -136,6 +129,7 @@ TouchLink::TouchLink(FrameworkElement const& root) {
     token_ = app().subscribe([apply](AppChange change) {
         if (has(change, AppChange::Theme)) apply();
     });
+    pressFeedback(root);
 }
 
 TouchLink::~TouchLink() { app().unsubscribe(token_); }
@@ -236,32 +230,6 @@ void announce(UIElement const& element, std::wstring_view message, bool importan
                                 important ? AutomationNotificationProcessing::ImportantMostRecent
                                           : AutomationNotificationProcessing::MostRecent,
                                 hstring{message}, L"SkStatus");
-}
-
-void slideIn(UIElement const& element) {
-    if (app().state().reducedMotion) {
-        element.Opacity(1);
-        return;
-    }
-    using namespace Media::Animation;
-    Media::TranslateTransform shift;
-    element.RenderTransform(shift);
-    const auto animate = [](DependencyObject const& target, const wchar_t* property, double from, double to) {
-        DoubleAnimation a;
-        a.From(from);
-        a.To(to);
-        a.Duration(DurationHelper::FromTimeSpan(std::chrono::milliseconds(140)));
-        CubicEase ease;
-        ease.EasingMode(EasingMode::EaseOut);
-        a.EasingFunction(ease);
-        Storyboard::SetTarget(a, target);
-        Storyboard::SetTargetProperty(a, property);
-        return a;
-    };
-    Storyboard board;
-    board.Children().Append(animate(element, L"Opacity", 0, 1));
-    board.Children().Append(animate(shift, L"Y", 4, 0));
-    board.Begin();
 }
 
 }  // namespace sk::ui

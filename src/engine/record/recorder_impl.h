@@ -9,6 +9,7 @@
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -36,8 +37,12 @@ struct Channel {
     std::string pinned;          // конкретное устройство после первого открытия
     std::uint32_t revision = 0;  // растёт при смене выбора: захват переоткрывается
     float gain = 1;
+    Ticks commanded = 0;         // когда велено открыть устройство, для журнала
     std::shared_ptr<AudioLane> lane;
 };
+
+// Строка журнала «record.audio speaker …»; имён и идентификаторов устройств в ней нет.
+void journalAudio(std::size_t index, const char* what, std::optional<Ticks> elapsed = std::nullopt);
 
 // Конвейер одного сеанса. Принадлежит потоку control. Порядок полей задаёт порядок разрушения.
 struct Session {
@@ -53,6 +58,8 @@ struct Session {
     std::array<std::unique_ptr<AudioCapture>, kChannelCount> captures;
     std::array<std::uint32_t, kChannelCount> revisions{};
     std::array<std::uint64_t, kChannelCount> captureIds{};
+    std::array<bool, kChannelCount> awaitingFirst{};  // открыто, первого блока ещё не было
+    std::unique_ptr<AudioDeviceWatcher> devices;      // смена колонок по умолчанию
 
     DiskBudget budget;
     std::uint64_t sourceGeneration = 0;
@@ -150,6 +157,10 @@ private:
     // recorder_audio.cpp
     void syncAudio(std::uint64_t serial);
     void channelFailed(std::size_t index, const Error& error);
+    void followDefaultOutput(std::uint64_t serial);
+    // true — закрепление сброшено: устройство по умолчанию уже другое.
+    bool moveToDefault(std::size_t index);
+    void noteFirstBlocks(Session& s);
 
     // recorder_source.cpp
     FrameSource::Callback sourceCallback(std::uint64_t serial, std::uint64_t generation);

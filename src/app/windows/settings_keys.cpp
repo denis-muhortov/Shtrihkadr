@@ -42,7 +42,6 @@ public:
     explicit KeysSection(StackPanel host) : form_(std::move(host)) {}
 
     void build() {
-        form_.note(L"Нажмите «Изменить» и новое сочетание с Ctrl, Alt или Win. Esc отменяет ввод.");
         for (std::size_t i = 0; i < kHotkeyCount; ++i) buildLine(i);
         auto reset = action(Icon::Restore, L"Сбросить", L"SettingsHotkeysReset", [weak = weak_from_this()] {
             const auto self = weak.lock();
@@ -53,8 +52,8 @@ public:
         });
         ui::describeElement(reset, L"Сбросить все сочетания");
         reset.HorizontalAlignment(HorizontalAlignment::Left);
-        reset.Margin({0, 12, 0, 0});
         form_.add(reset);
+        form_.footer(L"Новое сочетание — с Ctrl, Alt или Win. Esc отменяет ввод.");
         sync();
     }
 
@@ -77,44 +76,27 @@ private:
         const std::wstring title = hotkeyTitle(command);
         const std::wstring prefix = L"SettingsHotkey" + toWide(hotkeyId(command));
 
-        Grid grid;
-        grid.ColumnSpacing(12);
-        grid.Padding({0, 6, 0, 6});
-        for (const double width : {0.0, 150.0, 150.0, 0.0}) {
-            ColumnDefinition part;
-            if (width > 0) part.Width({width, GridUnitType::Pixel});
-            else part.Width({1, grid.ColumnDefinitions().Size() == 0 ? GridUnitType::Star : GridUnitType::Auto});
-            grid.ColumnDefinitions().Append(part);
-        }
-        auto name = ui::text(title);
-        name.VerticalAlignment(VerticalAlignment::Center);
         entry.keys = ui::text(L"", L"SkTextStrong");
         entry.keys.VerticalAlignment(VerticalAlignment::Center);
+        entry.keys.MinWidth(130);
         setId(entry.keys, prefix + L"Keys");
 
         entry.change = Button();
         entry.change.Style(ui::style(L"SkTextButton"));
-        entry.change.HorizontalAlignment(HorizontalAlignment::Stretch);
+        entry.change.MinWidth(150);  // с «Нажмите клавиши…» ряд не прыгает
         entry.change.Content(winrt::box_value(winrt::hstring{kChange}));
         ui::describeElement(entry.change, L"Изменить сочетание: " + title);
         setId(entry.change, prefix + L"Change");
 
-        entry.enabled = ToggleSwitch();
-        entry.enabled.MinWidth(0);
-        entry.enabled.MinHeight(36);
-        entry.enabled.OnContent(winrt::box_value(L"Вкл."));
-        entry.enabled.OffContent(winrt::box_value(L"Выкл."));
+        entry.enabled = makeSwitch();
         Automation::AutomationProperties::SetName(entry.enabled, winrt::hstring{L"Использовать сочетание: " + title});
         setId(entry.enabled, prefix + L"Enabled");
 
-        Grid::SetColumn(entry.keys, 1);
-        Grid::SetColumn(entry.change, 2);
-        Grid::SetColumn(entry.enabled, 3);
-        grid.Children().Append(name);
-        grid.Children().Append(entry.keys);
-        grid.Children().Append(entry.change);
-        grid.Children().Append(entry.enabled);
-        form_.add(grid);
+        auto pair = line(12);
+        pair.Children().Append(entry.keys);
+        pair.Children().Append(entry.change);
+        pair.Children().Append(entry.enabled);
+        form_.row({.title = title, .id = L""}, pair);
         entry.status = form_.warning();
 
         const auto weak = weak_from_this();

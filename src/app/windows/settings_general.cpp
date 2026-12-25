@@ -19,18 +19,24 @@ public:
     void build() {
         buildAutostart();
         form_.segments({.title = L"После входа в Windows", .id = L"SettingsLoginPanel"},
-                       {{L"Показывать панель", L"Panel"}, {L"Только значок в трее", L"Tray"}},
+                       {{L"Панель", L"Panel"}, {L"Только значок", L"Tray"}},
                        [] { return app().settings().general.showPanelAtLogin ? 0 : 1; },
                        [](int index) {
                            app().updateSettings([index](Settings& s) { s.general.showPanelAtLogin = index == 0; });
                        });
+        login_ = form_.last();
+        setVisible(login_, false);  // выбор имеет смысл только при включённом автозапуске
         form_.heading(L"Панель");
-        form_.toggle({.title = L"Поверх окон", .id = L"SettingsTopmost", .icon = Icon::Pin},
+        form_.toggle({.title = L"Поверх окон", .id = L"SettingsTopmost"},
                      [] { return app().settings().general.alwaysOnTop; },
                      [](bool on) { app().updateSettings([on](Settings& s) { s.general.alwaysOnTop = on; }); });
-        form_.toggle({.title = L"Запоминать положение панели", .id = L"SettingsRememberPosition"},
+        form_.toggle({.title = L"Запоминать положение", .id = L"SettingsRememberPosition"},
                      [] { return app().settings().general.rememberPosition; },
                      [](bool on) { app().updateSettings([on](Settings& s) { s.general.rememberPosition = on; }); });
+        form_.toggle({.title = L"Показывать рамку вокруг записываемого", .id = L"SettingsSourceFrame",
+                      .hint = L"Видна только вам"},
+                     [] { return app().settings().general.sourceFrame; },
+                     [](bool on) { app().updateSettings([on](Settings& s) { s.general.sourceFrame = on; }); });
         form_.heading(L"Вид");
         form_.segments({.title = L"Тема", .id = L"SettingsTheme"},
                        {{L"Как в Windows", L"System", Icon::SystemTheme},
@@ -41,6 +47,16 @@ public:
                            app().updateSettings(
                                [index](Settings& s) { s.general.theme = static_cast<ThemeChoice>(index); });
                        });
+        form_.combo({.title = L"Уменьшенное движение", .id = L"SettingsReducedMotion"},
+                    {L"Как в Windows", L"Включено", L"Выключено"},
+                    [] {
+                        const int value = app().settings().reducedMotion;
+                        return value < 0 ? 0 : value == 1 ? 1 : 2;
+                    },
+                    [](int index) {
+                        app().updateSettings(
+                            [index](Settings& s) { s.reducedMotion = index == 0 ? -1 : index == 1 ? 1 : 0; });
+                    });
     }
 
     void changed(AppChange) override { form_.refresh(); }
@@ -50,20 +66,15 @@ public:
 
 private:
     void buildAutostart() {
-        autostart_ = ToggleSwitch();
-        autostart_.MinWidth(0);
-        autostart_.MinHeight(36);
-        autostart_.OnContent(winrt::box_value(L"Вкл."));
-        autostart_.OffContent(winrt::box_value(L"Выкл."));
+        autostart_ = makeSwitch();
         autostart_.IsEnabled(false);
-        form_.row({.title = L"Запускать при входе в Windows", .id = L"SettingsAutostart", .icon = Icon::Startup},
-                  autostart_);
+        form_.switchRow({.title = L"Запускать при входе в Windows", .id = L"SettingsAutostart"}, autostart_);
         problem_ = form_.warning();
         openStartup_ = action(Icon::ExternalLink, L"Открыть «Автозагрузку»", L"SettingsOpenStartup",
                               [] { openSettingsUri(L"ms-settings:startupapps"); });
         openStartup_.HorizontalAlignment(HorizontalAlignment::Left);
         setVisible(openStartup_, false);
-        form_.add(openStartup_);
+        form_.join(openStartup_);
         autostart_.Toggled([weak = weak_from_this()](auto&&, auto&&) {
             const auto self = weak.lock();
             if (self && !Form::refreshing()) self->writeAutostart(self->autostart_.IsOn());
@@ -112,12 +123,14 @@ private:
         else if (error) problem_.show(L"Не удалось изменить автозапуск: " + errorText(error) + L".");
         else problem_.show(L"");
         setVisible(openStartup_, blocked);
+        reveal(login_, state == AutostartState::On);
     }
 
     Form form_;
     ToggleSwitch autostart_{nullptr};
     Warning problem_;
     Button openStartup_{nullptr};
+    UIElement login_{nullptr};  // строка «После входа в Windows»
     int generation_ = 0;
     bool writing_ = false;
 };

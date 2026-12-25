@@ -14,7 +14,8 @@ namespace sk {
 // AppController::execute, поэтому поведение не зависит от способа вызова.
 enum class Command : std::uint8_t {
     // Панель
-    TogglePanel, ShowPanel, HidePanel, ToggleCompact, TogglePin,
+    // Свёрнутая панель остаётся язычком у края экрана, спрятанная — только значком в трее.
+    TogglePanel, ShowPanel, HidePanel, ToggleCompact, TogglePin, ToggleFrame,
     // Запись
     ChooseSource, StartRecording, SkipCountdown, RestartCountdown, CancelCountdown,
     TogglePause, RestoreSource, StopRecording, ToggleMicrophone, ToggleSpeaker,
@@ -72,6 +73,9 @@ struct CardContent {
 
 enum class PanelMode : std::uint8_t { Ready, Countdown, Recording, Paused, Attention, Saving };
 
+// Что сейчас раскрыто у панели. По нему поворачиваются стрелки, а повторный щелчок закрывает раскрытое.
+enum class PanelPopup : std::uint8_t { None, Sources, Camera, More, Microphone, Speaker };
+
 // Единый снимок состояния для интерфейса. Меняет только AppController в потоке интерфейса.
 struct AppState {
     PanelMode mode = PanelMode::Ready;
@@ -84,7 +88,8 @@ struct AppState {
     InkTool tool = InkTool::Pen;
     std::size_t maskCount = 0;
     bool panelVisible = true;
-    bool compact = false;
+    bool compact = false;         // панель свёрнута в язычок у края экрана
+    PanelPopup popup = PanelPopup::None;
     bool pinned = true;
     // Причина для PanelMode::Attention. На обычной паузе пусто; в Paused может быть «Пауза для проверки».
     std::wstring attention;
@@ -98,6 +103,7 @@ enum class AppChange : std::uint32_t {
     Mode = 1, Source = 2, Audio = 4, Drawing = 8, Masks = 16, Panel = 32,
     Settings = 64, History = 128, Theme = 256, Tick = 512,  // Tick — таймер и уровни, ~10 раз в секунду
     Display = 1024,  // изменился набор мониторов или их масштаб
+    Popup = 2048,    // раскрылось или закрылось меню либо выбор источника
     All = 0xFFFFFFFF,
 };
 constexpr AppChange operator|(AppChange a, AppChange b) {

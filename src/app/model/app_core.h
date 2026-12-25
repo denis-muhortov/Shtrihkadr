@@ -26,7 +26,7 @@ struct Consent {
 };
 
 // Реализация AppController. Все поля принадлежат потоку интерфейса, кроме отмеченных.
-// Методы разнесены по файлам: app_core (запуск, события, настройки), app_exit (завершение),
+// Методы разнесены по файлам: app_core (запуск, события, настройки), app_welcome (карточки запуска), app_exit (завершение),
 // app_commands (команды и подписи), app_start (до первого кадра), app_recording (источник и ролик),
 // app_audio, app_masks (маски, рисование, проверка кадра), app_shots (снимки), app_held (снимки без файла),
 // app_files (папки, история, восстановление).
@@ -45,6 +45,7 @@ public:
     void resetHotkeys() override;
     bool hotkeyBusy(HotkeyCommand command) const override { return hotkeys_ && hotkeys_->busy(command); }
     void suspendHotkeys(bool suspended) override;
+    void setPopup(PanelPopup popup, bool open) override;
 
     void selectSource(const CaptureTarget& target) override;
     std::wstring currentShotBlocker() override;
@@ -88,12 +89,13 @@ private:
     // app_core.cpp
     void connectSystem();
     void createServices();
-    void showStartupCards();
-    void showPanelCards();         // первая подсказка и занятые сочетания: вместе с панелью
     void notify(AppChange change);
     void refreshMode();
     void refreshAppearance();
     void refreshTray();
+    void setCompact(bool on);
+    void revealPanel();
+    void readRecorder();
     void showTrayMenu(POINT at);
     void onHotkey(int index);
     void setAway(bool& reason, bool on);
@@ -102,6 +104,10 @@ private:
     void flush();
     bool active() const { return state_.recorder.state != SessionState::Idle; }
     HWND owner() const;
+
+    // app_welcome.cpp
+    void showStartupCards();
+    void showPanelCards();         // первая подсказка, автозапуск и занятые сочетания: вместе с панелью
 
     // app_exit.cpp
     std::size_t heldShots() const;  // снимки, которые есть только в памяти

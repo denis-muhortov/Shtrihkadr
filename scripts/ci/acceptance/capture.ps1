@@ -7,8 +7,8 @@ Section 'A03 · Экран, окно и область' {
         Cap-App 'a03' $false   # без SK_UI_SCREENSHOTS: окна программы исключены из захвата, как у пользователя
         $sc = Cap-Scene
         # Под панелью однотонная подложка: в ролике на этом месте должна быть она.
-        $grip = (ById 'Grip').Current.BoundingRectangle; $dots = (ById 'More').Current.BoundingRectangle
-        [void](Cap-Form 0xC06000 ([int]$grip.X - 150) 0 ([int]($dots.Right - $grip.X) + 300) 150 $false)
+        $grip = (ById 'Grip').Current.BoundingRectangle; $tail = (ById 'Collapse').Current.BoundingRectangle
+        [void](Cap-Form 0xC06000 ([int]$grip.X - 150) 0 ([int]($tail.Right - $grip.X) + 300) 150 $false)
         $cover = Cap-Form 0xC020C0 ($sc.X + 230) ($sc.Y + 60) 330 200 $true; [void][Native]::SetCursorPos(1880, 900)
 
         Press-Id 'Source'; Press-Id 'SourceTabScreen'; [void](Use-Element (ById 'SourceMonitor1' 5)); Start-Sleep -Milliseconds 500; Keys '{ESC}'
@@ -89,8 +89,8 @@ Section 'A04 · Точная область, PNG, ролик и перо' {
 Section 'A08 · Стрелка, круг, отмена линии; в ролике нет палитры' {
     Cap-Run 'A08' {
         Cap-App 'a08' $false; $sc = Cap-Scene; [void][Native]::SetCursorPos(1880, 1000)
-        $grip = (ById 'Grip').Current.BoundingRectangle; $dots = (ById 'More').Current.BoundingRectangle
-        [void](Cap-Form 0xC06000 ([int]$grip.X - 150) 0 ([int]($dots.Right - $grip.X) + 300) 150 $false)
+        $grip = (ById 'Grip').Current.BoundingRectangle; $tail = (ById 'Collapse').Current.BoundingRectangle
+        [void](Cap-Form 0xC06000 ([int]$grip.X - 150) 0 ([int]($tail.Right - $grip.X) + 300) 150 $false)
         Press-Id 'Source'; Press-Id 'SourceTabScreen'; [void](Use-Element (ById 'SourceMonitor1' 5)); Start-Sleep -Milliseconds 500; Keys '{ESC}'
         $clicks = SceneClicks
         # Кнопки «Рисовать» в «Готово» на панели нет: палитра открывается уже при записи.
@@ -150,8 +150,8 @@ Section 'A07 · Снимки без остановки видео' {
         Cap-App 'a07' $false @{ audio = @{ speaker = $true } }; $sc = Cap-Scene; [void][Native]::SetCursorPos(1880, 1000)
         # Видео пишет область экрана: в неё попали бы затемнение и рамка, а кадры отличаются размером от остальных.
         # Область накрывает панель: под ней однотонная подложка, и в ролике на этом месте должна быть она.
-        $grip = (ById 'Grip').Current.BoundingRectangle; $dots = (ById 'More').Current.BoundingRectangle
-        [void](Cap-Form 0xC06000 ([int]$grip.X - 150) 0 ([int]($dots.Right - $grip.X) + 300) 150 $false)
+        $grip = (ById 'Grip').Current.BoundingRectangle; $tail = (ById 'Collapse').Current.BoundingRectangle
+        [void](Cap-Form 0xC06000 ([int]$grip.X - 150) 0 ([int]($tail.Right - $grip.X) + 300) 150 $false)
         Cap-Region 200 0 1400 1020; $reference = Cap-Grab ($sc.X + 40) ($sc.Y + 40) 360 240; Cap-ShotSet $sc $reference 'В ожидании' $false
         Start-Tone 440; Cap-Record; $clock = [Diagnostics.Stopwatch]::StartNew()
         $a = (ById 'Pause').Current.BoundingRectangle; $b = (ById 'Stop').Current.BoundingRectangle

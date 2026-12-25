@@ -56,7 +56,7 @@ public:
     StorageSection(StackPanel host, HWND window) : form_(std::move(host)), window_(window) {}
 
     void build() {
-        form_.combo({.title = L"Куда сохранять", .id = L"SettingsFolderMode", .icon = Icon::Folder},
+        form_.combo({.title = L"Куда сохранять", .id = L"SettingsFolderMode"},
                     {L"Стандартные папки", L"Одна папка для всего", L"Отдельные папки"},
                     [] { return static_cast<int>(app().settings().folders.mode); },
                     [](int index) {
@@ -65,9 +65,9 @@ public:
                     });
         sharedHint_ = form_.note(L"Общая папка пока не выбрана: используются стандартные.");
         buildBlock(MediaKind::Video, L"Видео", L"Video");
-        form_.note(L"Со следующей записи");
+        form_.footer(L"Действует со следующей записи.");
         buildBlock(MediaKind::Shot, L"Снимки", L"Shot");
-        form_.note(L"Смена папки не переносит прежние файлы.");
+        form_.footer(L"При смене папки прежние файлы остаются на месте.");
         form_.watch([this] {
             const FolderSettings& folders = app().settings().folders;
             setVisible(sharedHint_, folders.mode == FolderMode::Shared && folders.shared.empty());
@@ -94,13 +94,7 @@ private:
         Block& block = blocks_[static_cast<std::size_t>(kind)];
         const std::wstring prefix = L"SettingsFolder" + std::wstring(id);
         const std::wstring lower = kind == MediaKind::Video ? L"видео" : L"снимков";
-        auto head = line(10);
-        head.Margin({0, 16, 0, 4});
-        head.Children().Append(makeIcon(kind == MediaKind::Video ? Icon::FileVideo : Icon::FileImage, 20));
-        auto caption = ui::text(title, L"SkTextStrong");
-        Automation::AutomationProperties::SetHeadingLevel(caption, Automation::Peers::AutomationHeadingLevel::Level2);
-        head.Children().Append(caption);
-        form_.add(head);
+        form_.heading(title);
 
         block.path = ui::text(L"");
         block.path.IsTextSelectionEnabled(true);
@@ -126,7 +120,7 @@ private:
         buttons.Children().Append(choose);
         buttons.Children().Append(open);
         buttons.Children().Append(block.restore);
-        form_.add(buttons);
+        form_.join(wrapping(buttons));
     }
 
     void pick(MediaKind kind) {

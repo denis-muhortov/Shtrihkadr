@@ -17,6 +17,8 @@ struct AudioDevice {
 };
 
 std::vector<AudioDevice> audioDevices(AudioFlow flow);
+// Идентификатор устройства по умолчанию на сейчас; пусто — устройства нет.
+std::string defaultAudioDevice(AudioFlow flow);
 
 // Изменения списка устройств. Callback приходит из потока COM; в нём нельзя блокироваться.
 class AudioDeviceWatcher {

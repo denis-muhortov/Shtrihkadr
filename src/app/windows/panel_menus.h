@@ -1,15 +1,28 @@
 #pragma once
-#include <winrt/Microsoft.UI.Xaml.h>
+#include <memory>
 
-#include "../model/app_controller.h"
+#include "menu_window.h"
 
-namespace sk::panel {
+namespace sk {
 
-// Меню панели. owner — окно панели: щелчок его не активирует, а меню без активации не закрылось бы
-// щелчком мимо и не получало бы клавиши.
-void showCameraMenu(winrt::Microsoft::UI::Xaml::FrameworkElement const& anchor, HWND owner);
-void showMoreMenu(winrt::Microsoft::UI::Xaml::FrameworkElement const& anchor, HWND owner, int overflow);
-// Контекстное меню микрофона и динамика: устройство, громкость в записи, проверка уровня.
-void showAudioMenu(winrt::Microsoft::UI::Xaml::FrameworkElement const& anchor, HWND owner, AudioFlow flow);
+// Меню панели: снимки, «Ещё», микрофон и динамик. Повторный щелчок по кнопке закрывает её меню.
+class PanelMenus {
+public:
+    using Anchor = winrt::Microsoft::UI::Xaml::FrameworkElement;
 
-}  // namespace sk::panel
+    void showCamera(Anchor const& anchor, HWND owner);
+    // overflow — что не поместилось на панели, см. PanelWindow::arrange.
+    void showMore(Anchor const& anchor, HWND owner, int overflow);
+    // Устройство, громкость в записи, проверка уровня.
+    void showAudio(Anchor const& anchor, HWND owner, AudioFlow flow);
+    void close();
+
+private:
+    MenuWindow& window();
+
+    std::unique_ptr<MenuWindow> window_;
+    unsigned devicesAsked_ = 0;  // список устройств приходит из фона: показывается только последний
+    Lifetime life_;
+};
+
+}  // namespace sk

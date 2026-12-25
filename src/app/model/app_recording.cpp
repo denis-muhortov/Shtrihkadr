@@ -224,7 +224,7 @@ void AppCore::showResult(const RecordResult& result, bool leaving) {
     CardContent card = result.error ? unassembledCard(result) : savedCard(result);
     if (leaving && !complete(result)) {
         windows_->closeCard("exit");
-        execute(Command::ShowPanel);
+        revealPanel();
         if (card.actions.size() > 3) card.actions.erase(card.actions.begin() + 1);  // в карточке до четырёх действий
         card.actions.push_back({L"Всё равно выйти", Icon::Exit, [this] { execute(Command::Exit); }});
     }

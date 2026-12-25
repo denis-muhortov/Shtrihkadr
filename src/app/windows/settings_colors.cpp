@@ -31,24 +31,28 @@ Media::SolidColorBrush solid(std::uint32_t argb) {
 
 }  // namespace
 
-void colorPicker(Form& form, const Label& label, std::function<std::uint32_t()> get,
-                 std::function<void(std::uint32_t)> set) {
+Button colorButton(Form& form, std::wstring_view title, std::wstring_view id, std::function<std::uint32_t()> get,
+                   std::function<void(std::uint32_t)> set, bool compact) {
     Button button;
     button.Style(ui::style(L"SkTextButton"));
+    button.VerticalAlignment(VerticalAlignment::Center);
     Shapes::Ellipse dot;
-    dot.Width(18);
-    dot.Height(18);
+    dot.Width(compact ? 20 : 18);
+    dot.Height(compact ? 20 : 18);
     dot.StrokeThickness(1);
     auto name = TextBlock();
     name.VerticalAlignment(VerticalAlignment::Center);
+    setVisible(name, !compact);
     auto content = line(8);
     content.Children().Append(dot);
     content.Children().Append(name);
     content.Children().Append(makeIcon(Icon::ChevronDown, 16));
     button.Content(content);
+    setId(button, id);
 
     button.Click([get, set](auto&& sender, auto&&) {
         const auto anchor = sender.template as<FrameworkElement>();
+        if (ui::closedNow(anchor)) return;
         const auto menu = ui::makeMenu(anchor, L"Color");
         const std::uint32_t current = get();
         for (const Swatch& swatch : kPalette) {
@@ -59,16 +63,25 @@ void colorPicker(Form& form, const Label& label, std::function<std::uint32_t()> 
         }
         menu.ShowAt(anchor);
     });
-    form.row(label, button);
 
-    const std::wstring title(label.title);
-    form.watch([get, button, dot, name, title] {
+    form.watch([get, button, dot, name, caption = std::wstring(title)] {
         const std::uint32_t color = get();
         dot.Fill(solid(color));
         dot.Stroke(ui::brush(button, L"SkTextBrush"));
         name.Text(colorName(color));
-        const std::wstring full = title + L": " + colorName(color);
+        const std::wstring full = caption + L": " + colorName(color);
         ui::describeElement(button, full);
+    });
+    return button;
+}
+
+void colorPicker(Form& form, const Label& label, std::function<std::uint32_t()> get,
+                 std::function<void(std::uint32_t)> set) {
+    const auto button = colorButton(form, label.title, label.id, get, std::move(set), false);
+    form.row(label, button);
+    // Строка назвала кнопку своей подписью: вернуть имя с цветом.
+    form.watch([button, get, caption = std::wstring(label.title)] {
+        ui::describeElement(button, caption + L": " + colorName(get()));
     });
 }
 

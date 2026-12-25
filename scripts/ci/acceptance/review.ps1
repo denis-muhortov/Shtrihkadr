@@ -45,7 +45,7 @@ Section 'Занятое сочетание при запуске в трей' { 
     $taken = [ReviewNative]::RegisterHotKey([IntPtr]::Zero, 77, 3, 0x52)   # Ctrl+Alt+R
     try {
         Get-Process Shtrihkadr -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 300
-        Start-App 'light' $true '--login' @{ general = @{ theme = 'light'; firstRunDone = $true; showPanelAtLogin = $false } } '-ses-tray'; Start-Sleep 4
+        Start-App 'light' $true '--login' @{ general = @{ theme = 'light'; firstRunDone = $true; autostartAsked = $true; showPanelAtLogin = $false } } '-ses-tray'; Start-Sleep 4
         Check 'Программа стартовала без панели' ($taken -and -not $script:App.HasExited -and -not (Ses-Wait 'Record' 0))
         [void](Start-Process $rvExe -PassThru).WaitForExit(15000); Check 'Панель открылась' ([bool](Ses-Wait 'Record' 8)); $title = Card-Title 'hotkeys' 5
         Check 'При первом показе панели сказано о занятом сочетании' ($title -like '*Сочетание занято') "$title $(Ses-Text 'CardText-hotkeys')"; Shot 'сочетание-занято'
@@ -86,7 +86,7 @@ Section 'Планшетный режим: кнопки 44 × 44' { Ses-Guard 'п
     $env:SK_TOUCH = '1'
     try {
         Ses-Start 'touch'; Pick-Scene; $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-        foreach ($state in @(@{ n = 'готов'; ids = 'Source', 'Microphone', 'Speaker', 'Record', 'Camera', 'CameraModes', 'More' }, @{ n = 'запись'; ids = 'Pause', 'Stop', 'Draw', 'Camera', 'More' })) {
+        foreach ($state in @(@{ n = 'готов'; ids = 'Source', 'Microphone', 'Speaker', 'Record', 'Camera', 'CameraModes', 'More', 'Collapse' }, @{ n = 'запись'; ids = 'Pause', 'Stop', 'Draw', 'Camera', 'More', 'Collapse' })) {
             if ($state.n -eq 'запись') { $clock = Ses-Record; Ses-At $clock 1 }
             $bad = foreach ($id in $state.ids) {
                 $e = Ses-Wait $id 3; if (-not $e) { "$id нет"; continue }; $r = $e.Current.BoundingRectangle
@@ -124,7 +124,8 @@ Section 'Жёлтая рамка Windows вокруг источника' { Ses-
     function Rv-Frame { $r = Scene-Rect; $b = Ses-Grab (Rv-Tile ($r.X - 6) ($r.Y + 420) 14 120); $n = 0
         for ($y = 0; $y -lt $b.Height; $y++) { for ($x = 0; $x -lt $b.Width; $x++) { $p = $b.GetPixel($x, $y); if ($p.R -gt 180 -and $p.G -gt 150 -and $p.B -lt 110) { $n++ } } }; $b.Dispose(); $n }
     function Rv-Border([string]$rvState) {
-        Ses-Start "border-$rvState"; Pick-Scene; $clock = Ses-Record; Ses-At $clock 1.5; $n = Rv-Frame; Shot "рамка-$rvState"; [void](Ses-Stop)
+        # Своя рамка программы легла бы поверх рамки Windows и спрятала её от замера.
+        Ses-Start "border-$rvState" @{ general = @{ theme = 'light'; firstRunDone = $true; autostartAsked = $true; sourceFrame = $false } }; Pick-Scene; $clock = Ses-Record; Ses-At $clock 1.5; $n = Rv-Frame; Shot "рамка-$rvState"; [void](Ses-Stop)
         Press-Id 'More'; Press-Id 'MoreSettings'; [void](Ses-Wait 'SettingsNavRecording' 10); Press-Id 'SettingsNavRecording'; Start-Sleep 1; Shot "рамка-$rvState-настройки"; $n
     }
     try {

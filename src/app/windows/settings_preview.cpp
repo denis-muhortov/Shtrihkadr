@@ -28,8 +28,8 @@ void put(FrameworkElement const& element, const Point& centre) {
 }  // namespace
 
 void PointerPreview::build(Form& form) {
-    form.heading(L"Тестовый участок");
-    form.note(L"Наведите указатель и щёлкните левой или правой кнопкой. Сочетания проверяются после щелчка.");
+    form.heading(L"Проверка");
+    form.note(L"Щёлкните здесь, чтобы проверить указатель и сочетания.");
 
     area_ = Grid();
     area_.Height(180);
@@ -64,9 +64,7 @@ void PointerPreview::build(Form& form) {
     hint_.Child(hintText_);
     setVisible(hint_, false);
     area_.Children().Append(hint_);
-    form.add(area_);
-
-    cursorNote_ = form.note(L"");
+    form.join(area_);
 
     const auto weak = weak_from_this();
     area_.PointerMoved([weak](auto&&, Input::PointerRoutedEventArgs const& e) {
@@ -97,7 +95,6 @@ void PointerPreview::sync() {
     halo_.Height(pointer.haloSize);
     halo_.Fill(haloBrush(pointer.haloOpacity / 100.0));
     if (!pointer.halo) setVisible(halo_, false);
-    cursorNote_.Text(pointer.showCursor ? L"Курсор в ролике виден." : L"Курсор в ролике не виден, эффекты остаются.");
 }
 
 void PointerPreview::move(const Point& at) {

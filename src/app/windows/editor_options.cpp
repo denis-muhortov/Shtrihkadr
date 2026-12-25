@@ -34,6 +34,7 @@ void relabel(muxc::Button const& button, Icon icon, const std::wstring& title, c
 }
 
 void open(muxc::MenuFlyout const& menu, muxc::Button const& anchor) {
+    if (ui::closedNow(anchor)) return;
     menu.Placement(muxc::Primitives::FlyoutPlacementMode::BottomEdgeAlignedLeft);
     menu.ShowAt(anchor);
 }

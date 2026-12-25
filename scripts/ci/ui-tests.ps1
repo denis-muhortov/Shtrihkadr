@@ -91,9 +91,9 @@ function Safety-Scenario {
 # Горячие клавиши работают без панели в фокусе.
 function Hotkey-Scenario {
     Keys '^% '
-    Check 'Ctrl+Alt+Space скрывает панель' ([bool](WaitFor { -not (ById 'Record' 0.2) } 5))
+    Check 'Ctrl+Alt+Space сворачивает панель в язычок' ([bool](ById 'Expand' 5) -and -not (ById 'Record' 0.2))
     Keys '^% '
-    Check 'Ctrl+Alt+Space возвращает панель' ([bool](ById 'Record' 5))
+    Check 'Ctrl+Alt+Space разворачивает панель' ([bool](ById 'Record' 5) -and -not (ById 'Expand' 0.2))
     Keys '^%r'
     Check 'Ctrl+Alt+R начинает запись' ([bool](ById 'Stop' 10))
     Start-Sleep 1
@@ -107,9 +107,12 @@ function Hotkey-Scenario {
 function Protection-Scenario {
     Start-App 'light' $false
     [void](ById 'Record' 10)
+    Pick-Scene
+    Check 'Вокруг источника стоит рамка' ([bool](WaitFor { (Frame-Strips)[0] -eq 4 } 5)) "полос $((Frame-Strips)[0])"
     Press-Id 'More'; Start-Sleep -Milliseconds 300
     $open = [Native]::Affinity($script:App.Id)
     $bad = @($open | Where-Object { $_ -notlike '*=11' })
+    Check 'Среди видимых окон есть меню и рамка' (@($open -like 'Shtrihkadr.Plain=*').Count -eq 4 -and [bool](ById 'MoreSettings' 2)) ($open -join ', ')
     Check 'Все видимые окна исключены из захвата' ($open.Count -gt 0 -and $bad.Count -eq 0) ($open -join ', ')
     Shot '40-защита-окон'
     Keys '{ESC}'

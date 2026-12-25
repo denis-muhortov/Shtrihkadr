@@ -69,6 +69,22 @@ public static class Native {
         }, IntPtr.Zero);
         return result;
     }
+    // Видимые окна процесса этого класса: сколько их и общий прямоугольник (слева, сверху, справа, снизу).
+    public static int[] Around(int process, string className) {
+        var all = new int[] { 0, int.MaxValue, int.MaxValue, int.MinValue, int.MinValue };
+        EnumWindows((w, d) => {
+            uint owner; GetWindowThreadProcessId(w, out owner);
+            if (owner != process || !IsWindowVisible(w)) return true;
+            var name = new System.Text.StringBuilder(128); GetClassName(w, name, 128);
+            if (name.ToString() != className) return true;
+            Box box; GetWindowRect(w, out box);
+            all[0]++;
+            all[1] = Math.Min(all[1], box.L); all[2] = Math.Min(all[2], box.T);
+            all[3] = Math.Max(all[3], box.R); all[4] = Math.Max(all[4], box.B);
+            return true;
+        }, IntPtr.Zero);
+        return all;
+    }
     // Видимые окна процесса и признак исключения из захвата (0x11).
     public static List<string> Affinity(int process) {
         var result = new List<string>();
@@ -118,6 +134,10 @@ function Roots {
     $mine = New-Object System.Windows.Automation.PropertyCondition $UIA::ProcessIdProperty, $script:App.Id
     $UIA::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)
 }
+# Подсказка — своё окно верхнего уровня, его имя равно тексту подсказки.
+function Tip-Window { Roots | Where-Object { $_.Current.ClassName -eq 'Shtrihkadr.Tip' -and -not $_.Current.IsOffscreen } | Select-Object -First 1 }
+# Полосы рамки вокруг источника: [0] — сколько видно, дальше общий прямоугольник.
+function Frame-Strips { [Native]::Around($script:App.Id, 'Shtrihkadr.Plain') }
 function Search([System.Windows.Automation.Condition]$condition) {
     foreach ($root in Roots) {
         try { $found = $root.FindFirst($Descendants, $condition) } catch { $found = $null }
@@ -215,7 +235,7 @@ function Start-App([string]$theme, [bool]$visibleInShots, [string]$arguments = '
     $env:SK_TRACE_ERRORS = '1'
     $env:SK_UI_SCREENSHOTS = $(if ($visibleInShots) { '1' } else { $null })
     if (-not $Keep) {
-        $settings = @{ general = @{ theme = $theme; firstRunDone = $true }; folders = @{ mode = 'shared'; shared = $script:Files }; video = @{ countdown = 0 } }
+        $settings = @{ general = @{ theme = $theme; firstRunDone = $true; autostartAsked = $true }; folders = @{ mode = 'shared'; shared = $script:Files }; video = @{ countdown = 0 } }
         foreach ($key in $more.Keys) { $settings[$key] = $more[$key] }
         [IO.File]::WriteAllText("$($script:Data)\settings.json", ($settings | ConvertTo-Json -Depth 5))
     }

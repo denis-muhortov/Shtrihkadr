@@ -76,6 +76,7 @@ void RecorderImpl::runTimers() {
             return;
         }
     }
+    noteFirstBlocks(s);
     if (state == SessionState::Starting) {
         if (s.openDeadline != 0) pollFirstFrame(s);
         return;

@@ -1,4 +1,5 @@
-﻿# Приёмка A01, A02, A08: запуск и ярлык, скрытие и возврат панели, палитра; отсчёт, история, редактор, диагностика.
+﻿# Приёмка A01, A02, A08: запуск и ярлык, скрытие и возврат панели, палитра; отсчёт, язычок, рамка, история, редактор,
+# первый запуск, диагностика.
 # Подключается из ui-acceptance.ps1. Пиксели экрана читаются, поэтому окна программы видны в захвате.
 . "$PSScriptRoot\settings-lib.ps1"
 $stYellow = 0xFFDF88  # цвет пера по умолчанию
@@ -130,14 +131,67 @@ Section 'Отсчёт: начать сразу, отменить, заново' 
     [void](St-Stop $script:Files); Stop-App
 }
 
-Section 'Компактный режим' {
-    St-Start 'compact'; $full = @(St-Root 'Record')[0].Current.BoundingRectangle.Width; Press-Id 'More'; Press-Id 'MoreCompact'; $expand = ById 'Expand' 5
-    Start-Sleep -Milliseconds 600  # ширина меняется плавно
-    $narrow = @(St-Root 'Record')[0].Current.BoundingRectangle.Width
-    Check 'Панель стала компактной' ($expand -and $narrow -lt $full -and -not (ById 'Microphone' 0.2)) "ширина $full -> $narrow"
-    Check 'В компактной есть запись и снимок' ((ById 'Record' 2) -and (ById 'Camera' 2)); Shot 'Компактный'; Press-Id 'Expand'
-    Check 'Панель развёрнута обратно' ([bool](ById 'Microphone' 5)); Start-Sleep -Milliseconds 600; $again = @(St-Root 'Record')[0].Current.BoundingRectangle.Width
-    Check 'Ширина восстановилась' ([Math]::Abs($again - $full) -le 2) "$full -> $again"; Stop-App
+Section 'Свёрнутая панель: язычок у края' {
+    function St-Window([string]$id) { @(St-Root $id)[0] }
+    St-Start 'compact'; Start-Sleep -Milliseconds 600; $window = St-Window 'Grip'; $full = $window.Current.BoundingRectangle
+    $k = [SkAcceptSettings]::GetDpiForWindow([IntPtr]$window.Current.NativeWindowHandle) / 96.0
+    Press-Id 'Collapse'; $expand = ById 'Expand' 5; Start-Sleep -Milliseconds 600  # панель сворачивается плавно
+    Check 'Панель свёрнута в язычок' ($expand -and -not (ById 'Record' 0.2) -and -not (ById 'Camera' 0.2))
+    if (-not $expand) { throw 'Нет язычка' }
+    $tab = $expand.Current.BoundingRectangle; $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    Check 'Язычок узкий' ($tab.Width -le 80 * $k) ('{0:n0} точек, предел {1:n0}' -f $tab.Width, (80 * $k))
+    Check 'Язычок прижат к верхнему краю рабочей области' ([Math]::Abs($tab.Top - $work.Top) -le 2 * $k) "верх $($tab.Top), край $($work.Top)"
+    Shot 'Язычок'; St-Click $expand  # настоящий щелчок: панель становится активной
+    Check 'Панель развёрнута обратно' ([bool](ById 'Microphone' 5) -and -not (ById 'Expand' 0.2)); Start-Sleep -Milliseconds 600
+    $again = (St-Window 'Grip').Current.BoundingRectangle
+    $moved = @(($again.X - $full.X), ($again.Y - $full.Y), ($again.Width - $full.Width), ($again.Height - $full.Height) | ForEach-Object { [Math]::Abs($_) })
+    Check 'Панель вернулась на прежнее место' (($moved | Measure-Object -Maximum).Maximum -le 2) "$full -> $again"
+    if ([Native]::GetForegroundWindow() -eq [IntPtr](St-Window 'Grip').Current.NativeWindowHandle) {
+        Keys '%{F4}'; Check 'Alt+F4 сворачивает панель, а не закрывает программу' ([bool](ById 'Expand' 5) -and -not $script:App.HasExited); Press-Id 'Expand'
+    } else { Unchecked 'Alt+F4 на панели' 'панель не стала активной' }
+    Pick-Scene; Press-Id 'Record'; [void](ById 'Stop' 10); Press-Id 'Collapse'; $timer = ById 'TabTimer' 5
+    Check 'При записи язычок показывает время вместо кнопок' ($timer -and $timer.Current.Name -match '\d' -and -not (ById 'Stop' 0.2)) "$(if ($timer) { $timer.Current.Name })"
+    Shot 'Язычок-запись'; Press-Id 'Expand'; Check 'Развёрнутая при записи панель даёт остановить' ([bool](ById 'Stop' 5))
+    Check 'Запись со свёрнутой панелью сохраняется' ([bool](St-Stop $script:Files)); Stop-App
+}
+
+Section 'Рамка вокруг источника и отметки меню' {
+    St-Start 'frame'; Check 'Без источника рамки нет' ((Frame-Strips)[0] -eq 0)
+    Pick-Scene; Check 'У выбранного источника есть рамка' ([bool](WaitFor { (Frame-Strips)[0] -eq 4 } 5)) "полос: $((Frame-Strips)[0])"
+    $window = Scene-Rect; $f = Frame-Strips; $k = [SkAcceptSettings]::GetDpiForWindow([IntPtr]$sceneWindow.Current.NativeWindowHandle) / 96.0
+    # Границы окна у UI Automation и видимые (DWM) расходятся на несколько точек.
+    $gaps = @(($f[1] - $window.Left), ($f[2] - $window.Top), ($f[3] - $window.Right), ($f[4] - $window.Bottom) | ForEach-Object { [Math]::Abs($_) })
+    Check 'Рамка стоит вокруг окна сцены' (($gaps | Measure-Object -Maximum).Maximum -le 16 * $k) "отступы: $($gaps -join ', ')"
+    Shot 'Рамка'; Press-Id 'More'; Press-Id 'MoreFrame'
+    Check 'Пункт «Рамка вокруг записи» убирает рамку' ([bool](WaitFor { (Frame-Strips)[0] -eq 0 } 5)) "полос: $((Frame-Strips)[0])"
+    Check 'Меню после отметки осталось открытым' ([bool](ById 'MoreFrame' 1))
+    Check 'Выключенная рамка записана в настройки' ([bool](WaitFor { (St-Json).general.sourceFrame -eq $false } 5))
+    Press-Id 'MoreFrame'
+    Check 'Вторая отметка подряд возвращает рамку' ([bool](WaitFor { (Frame-Strips)[0] -eq 4 } 5)) "полос: $((Frame-Strips)[0])"
+    Check 'Меню после двух отметок всё ещё открыто' ([bool](ById 'MoreSettings' 1))
+    Keys '{ESC}'; Check 'Esc закрывает меню одним нажатием' ([bool](WaitFor { -not (ById 'MoreSettings' 0.2) } 5)); Stop-App
+}
+
+Section 'Повторное нажатие и щелчок мышью при раскрытом' {
+    St-Start 'clicks'; Start-Sleep -Milliseconds 600
+    foreach ($pair in @('Source', 'SourceTabWindow'), @('More', 'MoreSettings')) {
+        $button, $inside = $pair
+        St-Click (ById $button); Check "Щелчок по $button раскрывает" ([bool](ById $inside 5))
+        St-Click (ById $button); Start-Sleep -Milliseconds 700
+        Check "Повторный щелчок по $button закрывает" (-not (ById $inside 0.5))
+    }
+    function St-Sound { (ById 'Speaker').Current.Name }
+    if (-not (ById 'Speaker').Current.IsEnabled) { Unchecked 'Щелчок по кнопке мимо подсказки и меню' 'звук компьютера недоступен' }
+    else {
+        [Native]::Hover(5, 900); Start-Sleep -Milliseconds 500  # новая подсказка — только после ухода указателя
+        $b = (ById 'More').Current.BoundingRectangle; [Native]::Hover($b.X + 14, $b.Y + 14)
+        Check 'Показана подсказка соседней кнопки' ([bool](WaitFor { Tip-Window } 4)); $was = St-Sound; St-Click (ById 'Speaker')
+        Check 'Щелчок при видимой подсказке срабатывает с первого раза' ([bool](WaitFor { (St-Sound) -ne $was } 4)) "$was -> $(St-Sound)"
+        St-Click (ById 'More'); Check 'Меню открыто перед щелчком по панели' ([bool](ById 'MoreSettings' 5)); $was = St-Sound; St-Click (ById 'Speaker')
+        Check 'Щелчок при открытом меню срабатывает с первого раза' ([bool](WaitFor { (St-Sound) -ne $was } 4)) "$was -> $(St-Sound)"
+        Check 'Этот же щелчок закрыл меню' ([bool](WaitFor { -not (ById 'MoreSettings' 0.2) } 5))
+    }
+    Stop-App
 }
 
 Section 'История и копирование файла' {
@@ -207,13 +261,31 @@ Section 'Редактор снимка' {
 }
 
 Section 'Первый запуск' {
-    St-Start 'first' @{ general = @{ theme = 'light'; firstRunDone = $false } }
-    Check 'Показана подсказка первого запуска' ((Card-Title 'welcome' 8) -like '*Выберите, что записать'); $text = ById 'CardText-welcome' 2
-    Check 'В подсказке названы папки' ([bool]($text -and $text.Current.Name.Contains($script:Files))) "$(if ($text) { $text.Current.Name })"
-    foreach ($i in 0..2) { Check "Есть действие $i подсказки" ([bool](ById "CardAction-welcome-$i" 2)) }
-    Check 'Ничего не записано и не снято' ((-not (ById 'Stop' 0.2)) -and (Videos).Count -eq 0 -and (Pictures).Count -eq 0); Shot 'Первый-запуск'
-    Press-Id 'CardAction-welcome-0'; Check 'Ответ запомнен' ([bool](WaitFor { (St-Json).general.firstRunDone } 5)); Stop-App; St-Again
-    Check 'После перезапуска подсказки нет' (-not (ById 'CardTitle-welcome' 2)); Stop-App
+    $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $prior = (Get-ItemProperty $run -ErrorAction SilentlyContinue).Shtrihkadr
+    $mark = 'HKCU:\Software\Shtrihkadr'; $asked = (Get-ItemProperty $mark -ErrorAction SilentlyContinue).AutostartAsked
+    try {
+        # Без отметки установщика и прежнего автозапуска: иначе вопрос об автозапуске не задаётся.
+        Remove-ItemProperty $mark -Name AutostartAsked -ErrorAction SilentlyContinue; Remove-ItemProperty $run -Name Shtrihkadr -ErrorAction SilentlyContinue
+        St-Start 'first' @{ general = @{ theme = 'light'; firstRunDone = $false } }
+        Check 'Показана подсказка первого запуска' ((Card-Title 'welcome' 8) -like '*Выберите, что записать'); $text = ById 'CardText-welcome' 2
+        $tail = Join-Path (Split-Path (Split-Path $script:Files) -Leaf) (Split-Path $script:Files -Leaf)   # путь показан коротко
+        Check 'В подсказке названы папки' ([bool]($text -and $text.Current.Name.Contains($tail))) "$(if ($text) { $text.Current.Name })"
+        foreach ($i in 0..2) { Check "Есть действие $i подсказки" ([bool](ById "CardAction-welcome-$i" 2)) }
+        Check 'Ничего не записано и не снято' ((-not (ById 'Stop' 0.2)) -and (Videos).Count -eq 0 -and (Pictures).Count -eq 0); Shot 'Первый-запуск'
+        Press-Id 'CardAction-welcome-0'; Check 'Ответ запомнен' ([bool](WaitFor { (St-Json).general.firstRunDone } 5))
+        Check 'После подсказки спрашивают о запуске вместе с Windows' ((Card-Title 'autostart' 8) -like '*вместе с Windows?'); Shot 'Вопрос-автозапуска'
+        foreach ($i in 0..1) { Check "Есть ответ $i об автозапуске" ([bool](ById "CardAction-autostart-$i" 2)) }
+        Press-Id 'CardAction-autostart-1'; Check 'Отказ от автозапуска запомнен' ([bool](WaitFor { (St-Json).general.autostartAsked } 5))
+        Check 'После отказа автозапуск не включён' (-not (Get-ItemProperty $run -ErrorAction SilentlyContinue).Shtrihkadr); Stop-App; St-Again
+        Check 'После перезапуска подсказок нет' (-not (ById 'CardTitle-welcome' 2) -and -not (ById 'CardTitle-autostart' 2)); Stop-App
+    } finally {
+        if ($null -ne $asked) {
+            if (-not (Test-Path $mark)) { [void](New-Item $mark) }
+            Set-ItemProperty $mark -Name AutostartAsked -Value $asked -Type DWord
+        }
+        if ($prior) { Set-ItemProperty $run -Name Shtrihkadr -Value $prior }
+        else { Remove-ItemProperty $run -Name Shtrihkadr -ErrorAction SilentlyContinue }
+    }
 }
 
 Section 'Диагностика без путей и названий окон' {

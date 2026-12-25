@@ -326,29 +326,31 @@ Section 'Стабильность: меню и подсказки' { Ses-Guard '
     Ses-Start 'menus' @{ audio = (Ses-Audio $false $false) }; Pick-Scene; $camera = ById 'Camera' 5; $box = $camera.Current.BoundingRectangle
     $away = { [Native]::Hover(5, 900); Start-Sleep -Milliseconds 500 }; $title = $camera.Current.Name
     # Подсказка именно этой кнопки: у кнопки с фокусом бывает своя.
-    $hover = { [Native]::Hover($box.X + 14, $box.Y + 14); WaitFor { $shown = ById 'Tip' 0; if ($shown -and $shown.Current.Name.StartsWith($title)) { $shown } } 4 }
+    $hover = { [Native]::Hover($box.X + 14, $box.Y + 14); WaitFor { $shown = Tip-Window; if ($shown -and $shown.Current.Name.StartsWith($title)) { $shown } } 4 }
     & $away; $tip = & $hover; $text = $(if ($tip) { $tip.Current.Name }); $at = $(if ($tip) { $tip.Current.BoundingRectangle }); Shot 'подсказка'
     Check 'Подсказка при наведении называет действие' ([bool]$text) "«$text», кнопка «$title»"
     Check 'Подсказка не закрывает свою кнопку' ($at -and -not $at.IntersectsWith($box)) "подсказка $at, кнопка $box"
-    & $away; Check 'Подсказка исчезает, когда указатель ушёл' (-not (ById 'Tip' 0.3))
+    & $away; Check 'Подсказка исчезает, когда указатель ушёл' ([bool](WaitFor { -not (Tip-Window) } 1))
     [void](& $hover); Ses-Hot '^% '; Start-Sleep -Milliseconds 700
-    Check 'Подсказка исчезает вместе со скрытой панелью' (-not (ById 'Tip' 0.3) -and @([Native]::Affinity($script:App.Id) | Where-Object { $_ -like '*Popup*' }).Count -eq 0) ([Native]::Affinity($script:App.Id) -join ', ')
+    Check 'Подсказка исчезает вместе со свёрнутой панелью' (-not (Tip-Window) -and @([Native]::Affinity($script:App.Id) | Where-Object { $_ -like 'Shtrihkadr.Tip*' }).Count -eq 0) ([Native]::Affinity($script:App.Id) -join ', ')
     & $away; Ses-Hot '^% '; [void](ById 'Camera' 5)
     # Меню одно и то же: при новом открытии оно обязано показать свежее состояние, а сразу после Esc — открыться.
     $halo = { Press-Id 'More'; Press-Id 'MorePointer'; $item = Ses-Wait 'PointerHalo' 5; $item.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
-    $was = & $halo; Press-Id 'PointerHalo'; Start-Sleep -Milliseconds 500; $now = & $halo; Press-Id 'PointerHalo'; Start-Sleep -Milliseconds 500; $again = & $halo
+    # Отметка меню не закрывает, а повторное «Ещё» закрыло бы: перед новым открытием — Esc.
+    $mark = { Press-Id 'PointerHalo'; Keys '{ESC}'; Start-Sleep -Milliseconds 500 }
+    $was = & $halo; & $mark; $now = & $halo; & $mark; $again = & $halo
     Check 'Вложенное меню при новом открытии показывает новое состояние' ($was -ne $now -and $was -eq $again) "$was -> $now -> $again"
-    Keys '{ESC}'; Keys '{ESC}'; Start-Sleep -Milliseconds 400
-    # Подменю «Снимок» есть и на широкой панели, но скрыто: стрелки не должны на нём спотыкаться.
+    Keys '{ESC}'; Start-Sleep -Milliseconds 400
+    # Строки свёрнутой группы «Курсор и нажатия» в меню есть, но скрыты: стрелки не должны на них спотыкаться.
     Press-Id 'More'; $path = @(1..6 | ForEach-Object { Keys '{DOWN}'; $UIA::FocusedElement.Current.AutomationId }); $stop = [array]::IndexOf($path, 'MorePointer')
-    Check 'Стрелки проходят «Ещё» без пустых остановок' ($stop -ge 0 -and 'MoreShots' -notin $path -and '' -notin $path -and @($path | Select-Object -Unique).Count -eq $path.Count) ($path -join ' > ')
+    Check 'Стрелки проходят «Ещё» без пустых остановок' ($stop -ge 0 -and 'MoreShots' -notin $path -and 'PointerCursor' -notin $path -and '' -notin $path -and @($path | Select-Object -Unique).Count -eq $path.Count) ($path -join ' > ')
     Keys '{ESC}'; Start-Sleep -Milliseconds 400; [void](Use-Element (ById 'CameraModes')); [void](Ses-Wait 'ShotMonitor' 5)
     Ses-Hot '{ESC}'; Start-Sleep -Milliseconds 40; [void](Use-Element (ById 'CameraModes')); Start-Sleep -Milliseconds 600
     Check 'Меню открывается и сразу после закрытия' ([bool](Ses-Wait 'ShotMonitor' 3)); Keys '{ESC}'; Start-Sleep -Milliseconds 400
     $steps = [ordered]@{
         'меню снимка' = { Press-Id 'CameraModes'; [void](Ses-Wait 'ShotMonitor' 5); Keys '{ESC}'; Start-Sleep -Milliseconds 400 }
         'меню, закрытое щелчком мимо' = { Press-Id 'CameraModes'; [void](Ses-Wait 'ShotMonitor' 5); [Native]::Hover(5, 900); [Native]::Press(); Start-Sleep -Milliseconds 40; [Native]::Release(); Start-Sleep -Milliseconds 500 }
-        'меню «Ещё» с вложенным' = { Press-Id 'More'; Press-Id 'MorePointer'; [void](Ses-Wait 'PointerHalo' 5); Keys '{ESC}'; Keys '{ESC}'; Start-Sleep -Milliseconds 400 }
+        'меню «Ещё» с вложенным' = { Press-Id 'More'; Press-Id 'MorePointer'; [void](Ses-Wait 'PointerHalo' 5); Keys '{ESC}'; Start-Sleep -Milliseconds 400 }
         'подсказка' = { if (& $hover) { $script:Tips++ }; & $away }
     }; $script:Tips = 0
     foreach ($name in $steps.Keys) {

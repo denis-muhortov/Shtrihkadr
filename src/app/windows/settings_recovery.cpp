@@ -16,14 +16,15 @@ void RecoveryList::build(Form& form, HWND window, const FrameworkElement& root) 
     root_ = root;
     form.heading(L"Незавершённые записи");
     empty_ = form.note(L"Проверяем…");
-    list_ = column(12);
-    form.add(list_);
+    list_ = column(0);
+    setVisible(list_, false);  // пустой список не должен оставлять черту
+    form.join(list_);
     auto refresh = action(Icon::Refresh, L"Обновить", L"SettingsRecoveryRefresh", [weak = weak_from_this()] {
         if (const auto self = weak.lock()) self->reload();
     });
     ui::describeElement(refresh, L"Обновить список незавершённых записей");
     refresh.HorizontalAlignment(HorizontalAlignment::Left);
-    form.add(refresh);
+    form.join(refresh);
     refresh_ = refresh;
 }
 
@@ -48,6 +49,7 @@ void RecoveryList::show(std::vector<UnfinishedSession> sessions) {
     empty_.Text(sessions.empty() ? L"Незавершённых записей нет." : L"Готовые фрагменты сохранились.");
     int number = 0;
     for (const auto& session : sessions) append(session, number++);
+    setVisible(list_, !sessions.empty());
 }
 
 void RecoveryList::append(const UnfinishedSession& session, int number) {
@@ -94,8 +96,13 @@ void RecoveryList::append(const UnfinishedSession& session, int number) {
     buttons.Children().Append(restore);
     buttons.Children().Append(elsewhere);
     buttons.Children().Append(remove);
-    block.Children().Append(buttons);
-    list_.Children().Append(block);
+    block.Children().Append(wrapping(buttons));
+    Border item;  // та же черта, что между строками карточки
+    item.Style(ui::style(L"SkSettingsSlot"));
+    item.BorderThickness({0, number == 0 ? 0.0 : 1.0, 0, 0});
+    item.Padding({0, 8, 0, 8});
+    item.Child(block);
+    list_.Children().Append(item);
 }
 
 }  // namespace sk::prefs

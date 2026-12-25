@@ -237,6 +237,7 @@ void RecorderImpl::resumeMedia(std::uint64_t serial, std::uint64_t run) {
 void RecorderImpl::stopCapture(Session& s) {
     s.openDeadline = 0;
     closeTracker();
+    s.devices.reset();
     for (auto& capture : s.captures) capture.reset();
     // Остановка источника вне mutex_: она дожидается обратных вызовов.
     if (s.source) s.source->stop();

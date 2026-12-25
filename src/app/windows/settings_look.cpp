@@ -42,7 +42,11 @@ void buildShortcutList(Form& form) {
         box.MinWidth(0);
         box.MinHeight(36);
         box.Padding({8, 7, 0, 0});  // подпись вровень с квадратом: стандартный отступ рассчитан на другой шрифт
-        box.Content(winrt::box_value(winrt::hstring{hint.label}));
+        TextBlock caption;  // при крупном тексте переносится, а не обрезается
+        caption.TextWrapping(TextWrapping::Wrap);
+        caption.Text(winrt::hstring{hint.label});
+        box.Content(caption);
+        Automation::AutomationProperties::SetName(box, winrt::hstring{hint.label});
         const std::wstring id = L"SettingsShortcut" + std::wstring(hint.label);
         setId(box, id);
         Grid::SetRow(box, cell / kColumns);
@@ -69,24 +73,13 @@ public:
         buildPointer();
         form_.heading(L"Сочетания клавиш в ролике");
         form_.toggle({.title = L"Показывать сочетания", .id = L"SettingsShortcuts",
-                      .hint = L"Только отмеченные команды. Обычный набор текста не показывается",
-                      .icon = Icon::Keyboard},
+                      .hint = L"Обычный набор текста не показывается"},
                      [] { return app().settings().pointer.shortcuts; },
                      [](bool on) { app().updateSettings([on](Settings& s) { s.pointer.shortcuts = on; }); });
         buildShortcutList(form_);
+        watchShown(form_.last(), [] { return app().settings().pointer.shortcuts; });
         preview_->build(form_);
         buildInkSettings(form_);
-        form_.heading(L"Анимация");
-        form_.combo({.title = L"Уменьшенное движение", .id = L"SettingsReducedMotion"},
-                    {L"Как в Windows", L"Включено", L"Выключено"},
-                    [] {
-                        const int value = app().settings().reducedMotion;
-                        return value < 0 ? 0 : value == 1 ? 1 : 2;
-                    },
-                    [](int index) {
-                        app().updateSettings(
-                            [index](Settings& s) { s.reducedMotion = index == 0 ? -1 : index == 1 ? 1 : 0; });
-                    });
         preview_->sync();
     }
 
@@ -97,12 +90,18 @@ public:
     void shown() override { changed(AppChange::Theme); }
 
 private:
+    // Строка видна, только пока включено то, что она настраивает.
+    void watchShown(UIElement const& row, bool (*shown)()) {
+        form_.watch([row, shown] { reveal(row, shown()); });
+    }
+
     void buildPointer() {
+        const auto halo = [] { return app().settings().pointer.halo; };
         form_.heading(L"Указатель");
-        form_.toggle({.title = L"Показывать курсор", .id = L"SettingsCursor", .icon = Icon::Cursor},
+        form_.toggle({.title = L"Показывать курсор", .id = L"SettingsCursor"},
                      [] { return app().settings().pointer.showCursor; },
                      [](bool on) { app().updateSettings([on](Settings& s) { s.pointer.showCursor = on; }); });
-        form_.toggle({.title = L"Подсветить курсор", .id = L"SettingsHalo", .icon = Icon::Halo},
+        form_.toggle({.title = L"Подсветить курсор", .id = L"SettingsHalo"},
                      [] { return app().settings().pointer.halo; },
                      [](bool on) { app().updateSettings([on](Settings& s) { s.pointer.halo = on; }); });
         form_.slider({.title = L"Размер подсветки", .id = L"SettingsHaloSize"}, {24, 120, 4},
@@ -111,19 +110,21 @@ private:
                          app().updateSettings(
                              [value](Settings& s) { s.pointer.haloSize = static_cast<int>(value); });
                      });
+        watchShown(form_.last(), halo);
         colorPicker(form_, {.title = L"Цвет подсветки", .id = L"SettingsHaloColor"},
                     [] { return app().settings().pointer.haloColor; },
                     [](std::uint32_t color) {
                         app().updateSettings([color](Settings& s) { s.pointer.haloColor = color; });
                     });
+        watchShown(form_.last(), halo);
         form_.slider({.title = L"Непрозрачность подсветки", .id = L"SettingsHaloOpacity"}, {10, 90, 5, L"%"},
                      [] { return static_cast<double>(app().settings().pointer.haloOpacity); },
                      [](double value) {
                          app().updateSettings(
                              [value](Settings& s) { s.pointer.haloOpacity = static_cast<int>(value); });
                      });
-        form_.toggle({.title = L"Показывать клики мыши", .id = L"SettingsClicks",
-                      .hint = L"Левый — одно кольцо, правый — двойное", .icon = Icon::Click},
+        watchShown(form_.last(), halo);
+        form_.toggle({.title = L"Показывать клики мыши", .id = L"SettingsClicks"},
                      [] { return app().settings().pointer.clicks; },
                      [](bool on) { app().updateSettings([on](Settings& s) { s.pointer.clicks = on; }); });
     }

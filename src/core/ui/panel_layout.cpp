@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <utility>
 
 namespace sk {
 namespace {
@@ -133,6 +134,40 @@ PanelPlacement settlePanel(const std::vector<MonitorArea>& monitors, RectI& rect
 RectI keepVisible(const std::vector<MonitorArea>& monitors, RectI rect) {
     const MonitorArea* monitor = monitorOf(monitors, rect);
     return monitor ? fitIn(monitor->work, rect) : rect;
+}
+
+DockEdge nearestEdge(const MonitorArea& monitor, const RectI& rect) {
+    const RectI& work = monitor.work;
+    const std::pair<DockEdge, int> sides[] = {{DockEdge::Top, rect.y - work.y},
+                                              {DockEdge::Bottom, work.bottom() - rect.bottom()},
+                                              {DockEdge::Left, rect.x - work.x},
+                                              {DockEdge::Right, work.right() - rect.right()}};
+    auto best = sides[0];
+    for (const auto& side : sides) {
+        if (std::max(0, side.second) < std::max(0, best.second)) best = side;
+    }
+    return best.first;
+}
+
+RectI tabRect(const MonitorArea& monitor, const RectI& near, SizeI tabLogical, DockEdge edge) {
+    const RectI& work = monitor.work;
+    const SizeI size = physicalSize(tabLogical, monitor.dpi);
+    RectI rect{near.x + (near.w - size.w) / 2, near.y + (near.h - size.h) / 2, size.w, size.h};
+    // Вдоль края язычок не заходит в угол: там кнопки развёрнутых окон.
+    const int margin = toPhysical(kPanelMargin, monitor.dpi);
+    if (edge == DockEdge::Left || edge == DockEdge::Right)
+        rect.y = std::clamp(rect.y, work.y + margin, std::max(work.y + margin, work.bottom() - margin - rect.h));
+    else
+        rect.x = std::clamp(rect.x, work.x + margin, std::max(work.x + margin, work.right() - margin - rect.w));
+    dock(rect, work, edge, 0);
+    return fitIn(work, rect);
+}
+
+RectI panelFromTab(const MonitorArea& monitor, const RectI& tab, SizeI panelLogical, DockEdge edge) {
+    const SizeI size = physicalSize(panelLogical, monitor.dpi);
+    RectI rect{tab.x + (tab.w - size.w) / 2, tab.y + (tab.h - size.h) / 2, size.w, size.h};
+    dock(rect, monitor.work, edge, toPhysical(kPanelMargin, monitor.dpi));
+    return fitIn(monitor.work, rect);
 }
 
 RectI placeCard(const MonitorArea& monitor, const RectI& panel, SizeI cardPhysical, int alignX, int gapPhysical) {

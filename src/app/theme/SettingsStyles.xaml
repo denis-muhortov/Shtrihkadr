@@ -1,0 +1,229 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Окно настроек: карточки, сегменты и список разделов. -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="SkSegmentForeBrush" Color="#18332F"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="SkSegmentForeBrush" Color="#EFF9F4"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="SkSegmentForeBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <Style x:Key="SkSettingsGroup" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe UI"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{ThemeResource SkTextSecondaryBrush}"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Margin" Value="4,16,4,6"/>
+    </Style>
+    <Style x:Key="SkSettingsCard" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource SkSurfaceBrush}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource SkDividerBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="Padding" Value="16,4"/>
+    </Style>
+    <!-- Строка карточки. Толщину верхней черты задаёт код: над первой видимой строкой её нет. -->
+    <Style x:Key="SkSettingsSlot" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{ThemeResource SkDividerBrush}"/>
+    </Style>
+
+    <Style x:Key="SkSegmentTrack" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource SkTabTrackBrush}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource SkControlStrokeBrush}"/>
+        <Setter Property="BorderThickness" Value="{ThemeResource SkControlStroke}"/>
+        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="Padding" Value="2"/>
+    </Style>
+    <Style x:Key="SkSettingsSegment" TargetType="ToggleButton">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{ThemeResource SkTextBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="12,6,12,8"/>
+        <Setter Property="MinWidth" Value="36"/>
+        <Setter Property="MinHeight" Value="36"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource SkAccentBrush}"/>
+        <Setter Property="FocusVisualPrimaryThickness" Value="2"/>
+        <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SkSurfaceBrush}"/>
+        <Setter Property="FocusVisualSecondaryThickness" Value="2"/>
+        <Setter Property="FocusVisualMargin" Value="0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="10">
+                        <Grid.BackgroundTransition>
+                            <BrushTransition Duration="0:0:0.12"/>
+                        </Grid.BackgroundTransition>
+                        <Border x:Name="Selection" Background="{ThemeResource SkTabSelectedBrush}" CornerRadius="10" Opacity="0">
+                            <Border.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.16"/>
+                            </Border.OpacityTransition>
+                        </Border>
+                        <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}">
+                            <ContentPresenter.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.1"/>
+                            </ContentPresenter.OpacityTransition>
+                        </ContentPresenter>
+                        <Border x:Name="Mark" Width="20" Height="2" Margin="0,0,0,3" VerticalAlignment="Bottom"
+                                Background="{TemplateBinding Foreground}" Opacity="0">
+                            <Border.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.16"/>
+                            </Border.OpacityTransition>
+                        </Border>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal"/>
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource SkHoverBrush}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource SkPressedBrush}"/>
+                                        <Setter Target="Content.Opacity" Value="0.7"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Opacity" Value="0.4"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Checked">
+                                    <VisualState.Setters>
+                                        <Setter Target="Selection.Opacity" Value="1"/>
+                                        <Setter Target="Mark.Opacity" Value="1"/>
+                                        <Setter Target="Mark.Background" Value="{ThemeResource SkSegmentForeBrush}"/>
+                                        <Setter Target="Content.Foreground" Value="{ThemeResource SkSegmentForeBrush}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="CheckedPointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Selection.Opacity" Value="1"/>
+                                        <Setter Target="Mark.Opacity" Value="1"/>
+                                        <Setter Target="Mark.Background" Value="{ThemeResource SkSegmentForeBrush}"/>
+                                        <Setter Target="Content.Foreground" Value="{ThemeResource SkSegmentForeBrush}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="CheckedPressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Selection.Opacity" Value="1"/>
+                                        <Setter Target="Mark.Opacity" Value="1"/>
+                                        <Setter Target="Mark.Background" Value="{ThemeResource SkSegmentForeBrush}"/>
+                                        <Setter Target="Content.Foreground" Value="{ThemeResource SkSegmentForeBrush}"/>
+                                        <Setter Target="Content.Opacity" Value="0.7"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="CheckedDisabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Selection.Opacity" Value="1"/>
+                                        <Setter Target="Mark.Opacity" Value="1"/>
+                                        <Setter Target="Root.Opacity" Value="0.4"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Пункт списка разделов: выбранный отмечен подложкой, черта-указатель лежит поверх списка. -->
+    <Style x:Key="SkSettingsNav" TargetType="ToggleButton">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{ThemeResource SkTextBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="14,8,12,8"/>
+        <Setter Property="MinWidth" Value="36"/>
+        <Setter Property="MinHeight" Value="40"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource SkAccentBrush}"/>
+        <Setter Property="FocusVisualPrimaryThickness" Value="2"/>
+        <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource SkSurfaceBrush}"/>
+        <Setter Property="FocusVisualSecondaryThickness" Value="2"/>
+        <Setter Property="FocusVisualMargin" Value="0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="10">
+                        <Grid.BackgroundTransition>
+                            <BrushTransition Duration="0:0:0.14"/>
+                        </Grid.BackgroundTransition>
+                        <ContentPresenter x:Name="Content" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}">
+                            <ContentPresenter.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.1"/>
+                            </ContentPresenter.OpacityTransition>
+                        </ContentPresenter>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal"/>
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource SkHoverBrush}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource SkPressedBrush}"/>
+                                        <Setter Target="Content.Opacity" Value="0.7"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Opacity" Value="0.4"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Checked">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource SkRowSelectedBrush}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="CheckedPointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource SkRowSelectedBrush}"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="CheckedPressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource SkPressedBrush}"/>
+                                        <Setter Target="Content.Opacity" Value="0.7"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="CheckedDisabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource SkRowSelectedBrush}"/>
+                                        <Setter Target="Root.Opacity" Value="0.4"/>
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

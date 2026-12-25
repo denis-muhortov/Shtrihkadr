@@ -14,6 +14,7 @@
             <SolidColorBrush x:Key="SkHoverBrush" Color="#F0F4F1"/>
             <SolidColorBrush x:Key="SkPressedBrush" Color="#E4EEEA"/>
             <SolidColorBrush x:Key="SkActiveBackBrush" Color="#E4F5ED"/>
+            <SolidColorBrush x:Key="SkActiveHoverBrush" Color="#D3EEE2"/>
             <SolidColorBrush x:Key="SkActiveForeBrush" Color="#10594D"/>
             <SolidColorBrush x:Key="SkRecordBackBrush" Color="#BF383C"/>
             <SolidColorBrush x:Key="SkRecordHoverBrush" Color="#AD2F34"/>
@@ -52,6 +53,7 @@
             <SolidColorBrush x:Key="SkHoverBrush" Color="#263B39"/>
             <SolidColorBrush x:Key="SkPressedBrush" Color="#304643"/>
             <SolidColorBrush x:Key="SkActiveBackBrush" Color="#92E2C5"/>
+            <SolidColorBrush x:Key="SkActiveHoverBrush" Color="#A9EBD3"/>
             <SolidColorBrush x:Key="SkActiveForeBrush" Color="#153B34"/>
             <SolidColorBrush x:Key="SkRecordBackBrush" Color="#FF8974"/>
             <SolidColorBrush x:Key="SkRecordHoverBrush" Color="#FF9B89"/>
@@ -90,6 +92,7 @@
             <SolidColorBrush x:Key="SkHoverBrush" Color="{ThemeResource SystemColorButtonFaceColor}"/>
             <SolidColorBrush x:Key="SkPressedBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
             <SolidColorBrush x:Key="SkActiveBackBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+            <SolidColorBrush x:Key="SkActiveHoverBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
             <SolidColorBrush x:Key="SkActiveForeBrush" Color="{ThemeResource SystemColorHighlightTextColor}"/>
             <SolidColorBrush x:Key="SkRecordBackBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
             <SolidColorBrush x:Key="SkRecordHoverBrush" Color="{ThemeResource SystemColorHighlightColor}"/>

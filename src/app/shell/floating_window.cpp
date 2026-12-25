@@ -123,7 +123,19 @@ void FloatingWindow::updateRegion() {
     RECT r{};
     GetWindowRect(hwnd_, &r);
     const int radius = toPhysical(options_.radius + options_.shadow, dpi()) * 2;
-    SetWindowRgn(hwnd_, CreateRoundRectRgn(0, 0, r.right - r.left + 1, r.bottom - r.top + 1, radius, radius), TRUE);
+    const HRGN region = CreateRoundRectRgn(0, 0, r.right - r.left + 1, r.bottom - r.top + 1, radius, radius);
+    if (!clip_.empty()) {
+        const HRGN inside = CreateRectRgn(clip_.x - r.left, clip_.y - r.top, clip_.right() - r.left, clip_.bottom() - r.top);
+        CombineRgn(region, region, inside, RGN_AND);
+        DeleteObject(inside);
+    }
+    SetWindowRgn(hwnd_, region, TRUE);
+}
+
+void FloatingWindow::clip(const RectI& bounds) {
+    if (clip_ == bounds) return;
+    clip_ = bounds;
+    updateRegion();
 }
 
 void FloatingWindow::show(bool activate) {

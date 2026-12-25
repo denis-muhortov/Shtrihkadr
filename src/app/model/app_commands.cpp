@@ -13,14 +13,19 @@ CommandInfo describe(Command command, const AppState& state) {
     const auto& pointer = app().settings().pointer;
     switch (command) {
     case Command::TogglePanel:
-        return state.panelVisible ? info(Icon::EyeOff, L"Скрыть панель", HotkeyCommand::TogglePanel)
-                                  : info(Icon::Eye, L"Показать панель", HotkeyCommand::TogglePanel);
+        return state.panelVisible && !state.compact
+                   ? info(Icon::Compact, L"Свернуть панель", HotkeyCommand::TogglePanel)
+                   : info(Icon::Eye, L"Показать панель", HotkeyCommand::TogglePanel);
     case Command::ShowPanel: return info(Icon::Eye, L"Показать панель", HotkeyCommand::TogglePanel);
-    case Command::HidePanel: return info(Icon::Minimize, L"Скрыть панель", HotkeyCommand::TogglePanel);
+    case Command::HidePanel: return info(Icon::Minimize, L"Убрать в трей");
     case Command::ToggleCompact:
-        return state.compact ? info(Icon::Expand, L"Развернуть панель") : info(Icon::Compact, L"Компактный режим");
+        return state.compact ? info(Icon::Expand, L"Развернуть панель", HotkeyCommand::TogglePanel)
+                             : info(Icon::Compact, L"Свернуть панель", HotkeyCommand::TogglePanel);
     case Command::TogglePin:
         return state.pinned ? info(Icon::PinOff, L"Открепить") : info(Icon::Pin, L"Закрепить поверх окон");
+    case Command::ToggleFrame:
+        return app().settings().general.sourceFrame ? info(Icon::Region, L"Не показывать рамку записи")
+                                                    : info(Icon::Region, L"Показывать рамку записи");
     case Command::ChooseSource: return info(Icon::Monitor, L"Выбрать источник");
     case Command::StartRecording: return info(Icon::Record, L"Начать запись", HotkeyCommand::StartRecording);
     case Command::SkipCountdown: return info(Icon::Record, L"Начать сразу");
@@ -115,11 +120,18 @@ void AppCore::execute(Command command) {
         });
     };
     switch (command) {
-    case Command::TogglePanel: execute(state_.panelVisible ? Command::HidePanel : Command::ShowPanel); return;
+    case Command::TogglePanel:
+        if (!state_.panelVisible || state_.compact) {
+            execute(Command::ShowPanel);
+            return;
+        }
+        setCompact(true);
+        windows_->leavePanel();
+        return;
     case Command::ShowPanel:
         state_.panelVisible = true;
-        windows_->showPanel(true);
-        notify(AppChange::Panel);
+        setCompact(false);  // раньше показа: панель раскрывается из язычка, а не появляется сразу целиком
+        revealPanel();
         showPanelCards();
         return;
     case Command::HidePanel:
@@ -128,12 +140,13 @@ void AppCore::execute(Command command) {
         notify(AppChange::Panel);
         return;
     case Command::ToggleCompact:
-        state_.compact = !state_.compact;
-        updateSettings([this](Settings& s) { s.panel.compact = state_.compact; });
-        notify(AppChange::Panel);
+        setCompact(!state_.compact);
         return;
     case Command::TogglePin:
         updateSettings([](Settings& s) { s.general.alwaysOnTop = !s.general.alwaysOnTop; });
+        return;
+    case Command::ToggleFrame:
+        updateSettings([](Settings& s) { s.general.sourceFrame = !s.general.sourceFrame; });
         return;
     case Command::ChooseSource:
         if (!canExecute(command)) return;

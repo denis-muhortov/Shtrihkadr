@@ -43,6 +43,7 @@ Section 'A19 · Стандартные папки' {
         Remove-Item "$env:TEMP\sk-ui-light-True-0-st-a19n" -Recurse -Force -ErrorAction SilentlyContinue
         Start-App 'light' $true '' @{} '-st-a19n' -Keep  # без settings.json: настоящий первый запуск
         Check 'Показана подсказка первого запуска' ((Card-Title 'welcome' 15) -like '*Выберите, что записать'); Press-Id 'CardAction-welcome-0'  # папки не выбираются
+        [void](Use-Element (ById 'CardAction-autostart-1' 3))  # вопрос об автозапуске, если установщик его не задавал
         Pick-Scene; Check 'Без выбора папок ролик в «Видео»' ([bool](St-Record (Join-Path $videos 'Штрихкадр')))
         Check 'Без выбора папок снимок в «Изображения»' ([bool](St-Take (Join-Path $pictures 'Штрихкадр'))); Stop-App
         St-Start 'a19' @{ folders = @{ mode = 'standard' } }; Pick-Scene; $video = St-Record (Join-Path $videos 'Штрихкадр')

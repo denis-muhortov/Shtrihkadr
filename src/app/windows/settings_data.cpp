@@ -47,7 +47,7 @@ private:
     void buildHistory() {
         form_.heading(L"История");
         form_.toggle({.title = L"Хранить историю", .id = L"SettingsHistory",
-                      .hint = L"До 20 последних записей и снимков", .icon = Icon::History},
+                      .hint = L"До 20 записей и снимков"},
                      [] { return app().settings().historyEnabled; },
                      [](bool on) { app().updateSettings([on](Settings& s) { s.historyEnabled = on; }); });
         auto buttons = line(8);
@@ -62,7 +62,7 @@ private:
         });
         buttons.Children().Append(list);
         buttons.Children().Append(clear_);
-        form_.add(buttons);
+        form_.join(wrapping(buttons));
     }
 
     void buildAbout() {
@@ -77,7 +77,7 @@ private:
         setId(version, L"SettingsVersion");
         auto manual = action(Icon::Help, L"Справка", L"SettingsHelp", [] { app().execute(Command::OpenHelp); });
         manual.HorizontalAlignment(HorizontalAlignment::Left);
-        form_.add(manual);
+        form_.join(manual);
     }
 
     void paintBrand() { help::showBrand(wordmark_, L"wordmark.svg", root_); }

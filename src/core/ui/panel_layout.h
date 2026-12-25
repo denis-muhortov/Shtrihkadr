@@ -31,6 +31,14 @@ PanelPlacement settlePanel(const std::vector<MonitorArea>& monitors, RectI& rect
 // Прямоугольник полностью внутри рабочей области ближайшего монитора.
 RectI keepVisible(const std::vector<MonitorArea>& monitors, RectI rect);
 
+// Свёрнутая панель: язычок вплотную к ближайшему краю рабочей области. При равных расстояниях
+// верх и низ важнее боков: у длинной панели в углу язычок остаётся там, где она стояла.
+DockEdge nearestEdge(const MonitorArea& monitor, const RectI& rect);
+// near — панель, из которой он получился, или сам язычок: середина вдоль края сохраняется.
+RectI tabRect(const MonitorArea& monitor, const RectI& near, SizeI tabLogical, DockEdge edge);
+// Панель, которая раскроется из перенесённого язычка: у того же края, с обычным отступом.
+RectI panelFromTab(const MonitorArea& monitor, const RectI& tab, SizeI panelLogical, DockEdge edge);
+
 // Всплывающая карточка рядом с панелью: раскрывается туда, где больше места.
 // alignX — физическая координата X, к которой выравнивается левый край карточки.
 RectI placeCard(const MonitorArea& monitor, const RectI& panel, SizeI cardPhysical, int alignX, int gapPhysical);

@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "window_host.h"
 
+#include "../overlay/source_frame.h"
 #include "../windows/views.h"
 
 namespace sk {
@@ -27,7 +28,17 @@ public:
         if (picker_.existing()) (*picker_).close();
         (*panel_).hide();
     }
-    void showSourcePicker() override { (*picker_).show(); }
+    void leavePanel() override {
+        if (panel_.existing()) (*panel_).leave();
+    }
+    void showSourcePicker() override {
+        if (panel_.existing()) (*panel_).closeMenus();
+        (*picker_).show();
+    }
+    void closePopups() override {
+        if (panel_.existing()) (*panel_).closeMenus();
+        if (picker_.existing()) (*picker_).closeTabs();
+    }
     void showCard(CardContent card) override { (*cards_).show(std::move(card)); }
     void closeCard(const std::string& tag) override {
         if (cards_.existing()) (*cards_).close(tag);
@@ -49,7 +60,14 @@ public:
     }
     void pickRegion(std::vector<FrozenMonitor> frozen, std::optional<RegionChoice> last,
                     std::function<void(std::optional<RegionChoice>)> done) override {
-        (*region_).pick(std::move(frozen), std::move(last), std::move(done));
+        ++picks_;
+        holdOutline();
+        (*region_).pick(std::move(frozen), std::move(last),
+                        [this, done = std::move(done)](std::optional<RegionChoice> choice) {
+                            --picks_;
+                            holdOutline();
+                            done(std::move(choice));
+                        });
     }
     void pickMonitor(std::function<void(std::optional<std::wstring>)> done) override {
         (*picker_).pickMonitor(std::move(done));
@@ -83,7 +101,10 @@ public:
         if (frame_.existing()) (*frame_).close();
     }
     void setAway(bool away) override {
+        away_ = away;
+        holdOutline();
         if (away) {
+            closePopups();
             if (picker_.existing()) (*picker_).close();
             if (region_.existing()) (*region_).cancel();
             closeFrameCheck();
@@ -100,6 +121,14 @@ private:
         if (cards_.existing()) (*cards_).closeResults();
     }
 
+    // Рамка источника прячется на время выделения и блокировки. Ответ выделения приходит отложенно, и отменённое
+    // вернуло бы рамку поверх нового: поэтому счётчик, а не признак.
+    void holdOutline() {
+        if (outline_) outline_->suspend(picks_ > 0 || away_);
+    }
+
+    int picks_ = 0;
+    bool away_ = false;
     Lazy<PanelView> panel_;
     Lazy<SourcePickerView> picker_;
     Lazy<CardStackView> cards_;
@@ -111,6 +140,7 @@ private:
     Lazy<ShotEditorView> shots_;
     Lazy<MaskEditorView> masks_;
     Lazy<FrameCheckView> frame_;
+    std::unique_ptr<SourceHighlight> outline_ = SourceHighlight::create();  // последним: уходит первым
 };
 
 }  // namespace

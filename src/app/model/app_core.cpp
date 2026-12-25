@@ -3,6 +3,8 @@
 #undef GetCurrentTime  // макрос winbase.h мешает Storyboard::GetCurrentTime
 #include <winrt/Microsoft.UI.Xaml.h>
 
+#include <utility>
+
 #include "../../core/base/text.h"
 #include "../../engine/platform/journal.h"
 #include "../../engine/platform/shell.h"
@@ -129,7 +131,7 @@ void AppCore::createServices() {
     tick_.Interval(std::chrono::milliseconds(100));
     tick_.Tick([this](auto&&, auto&&) {
         if (!recorder_) return;
-        state_.recorder = recorder_->status();
+        readRecorder();
         refreshTray();
         notify(AppChange::Tick);
     });
@@ -137,59 +139,6 @@ void AppCore::createServices() {
     saveTimer_.Interval(std::chrono::milliseconds(400));
     saveTimer_.IsRepeating(false);
     saveTimer_.Tick([this](auto&&, auto&&) { flush(); });
-}
-
-void AppCore::showStartupCards() {
-    if (!recorder_) {
-        CardContent card;
-        card.kind = CardKind::Error;
-        card.tag = "engine";
-        card.title = L"Запись недоступна";
-        card.text = L"Не удалось подготовить видеокарту или компоненты Windows. Перезапустите программу. "
-                    L"Если не поможет, обновите драйвер видеокарты. Снимки и настройки работают.";
-        card.actions.push_back({L"Диагностика", Icon::Info, [this] {
-                                    windows_->showSettings(static_cast<int>(SettingsSection::Data));
-                                }, true, true});
-        card.actions.push_back({L"Выйти", Icon::Exit, [this] { execute(Command::Exit); }});
-        windows_->showCard(std::move(card));
-    }
-    if (state_.panelVisible) showPanelCards();
-    offerRecovery();
-}
-
-void AppCore::showPanelCards() {
-    if (!std::exchange(panelCardsDue_, false)) return;
-    if (!settings_.general.firstRunDone) {
-        CardContent card;
-        card.tag = "welcome";
-        card.title = L"Выберите, что записать";
-        card.text = L"Звук и микрофон включаются отдельно.\n\nВидео: " + folder(MediaKind::Video).wstring() +
-                    L"\nСнимки: " + folder(MediaKind::Shot).wstring();
-        const auto done = [this] { updateSettings([](Settings& s) { s.general.firstRunDone = true; }); };
-        card.actions.push_back({L"Понятно", Icon::Check, done, true});
-        card.actions.push_back({L"Попробовать снимок", Icon::Screenshot,
-                                [this, done] { done(); execute(Command::ShotRegion); }});
-        card.actions.push_back({L"Выбрать папку", Icon::Folder,
-                                [this, done] { done(); execute(Command::OpenFolderSettings); }});
-        windows_->showCard(std::move(card));
-    }
-    std::wstring busy;
-    for (std::size_t i = 0; i < kHotkeyCount; ++i) {
-        const auto command = static_cast<HotkeyCommand>(i);
-        if (!hotkeyBusy(command)) continue;
-        if (!busy.empty()) busy += L"\n";
-        busy += hotkeyText(settings_.hotkeys[i]) + L" — " + hotkeyTitle(command);
-    }
-    if (!busy.empty()) {
-        CardContent card;
-        card.kind = CardKind::Attention;
-        card.tag = "hotkeys";
-        card.title = L"Сочетание занято";
-        card.text = busy + L"\n\nОстальные сочетания работают.";
-        card.actions.push_back({L"Изменить", Icon::Hotkey, [this] { execute(Command::OpenHotkeySettings); }, true});
-        card.actions.push_back({L"Закрыть", Icon::Close, {}});
-        windows_->showCard(std::move(card));
-    }
 }
 
 int AppCore::subscribe(Listener listener) {
@@ -213,8 +162,17 @@ void AppCore::notify(AppChange change) {
     }
 }
 
+void AppCore::readRecorder() {
+    const RecorderStatus before = std::exchange(state_.recorder, recorder_->status());
+    const RecorderStatus& r = state_.recorder;
+    if (r.state != SessionState::Recording && r.state != SessionState::Paused) return;
+    // Канал снова пишется: «Оставить без звука» в прежней карточке выключило бы уже работающий.
+    if (before.speakerFailed && !r.speakerFailed) windows_->closeCard("speaker");
+    if (before.microphoneFailed && !r.microphoneFailed) windows_->closeCard("microphone");
+}
+
 void AppCore::refreshMode() {
-    if (recorder_) state_.recorder = recorder_->status();
+    if (recorder_) readRecorder();
     const RecorderStatus& r = state_.recorder;
     state_.attention.clear();
     switch (r.state) {
@@ -359,6 +317,27 @@ void AppCore::resetHotkeys() {
 void AppCore::suspendHotkeys(bool suspended) {
     if (hotkeys_) hotkeys_->suspend(suspended);
     if (!suspended) notify(AppChange::Settings);
+}
+
+void AppCore::setPopup(PanelPopup popup, bool open) {
+    if (open == (state_.popup == popup)) return;
+    state_.popup = open ? popup : PanelPopup::None;
+    notify(AppChange::Popup);
+}
+
+void AppCore::setCompact(bool on) {
+    if (state_.compact == on) return;
+    windows_->closePopups();
+    state_.compact = on;
+    updateSettings([on](Settings& s) { s.panel.compact = on; });
+    notify(AppChange::Panel);
+}
+
+// Показать, не меняя вида: свёрнутая панель остаётся язычком, и вопрос программы встаёт рядом с ним.
+void AppCore::revealPanel() {
+    state_.panelVisible = true;
+    windows_->showPanel(true);
+    notify(AppChange::Panel);
 }
 
 void AppCore::scheduleSave() {
